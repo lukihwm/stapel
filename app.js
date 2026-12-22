@@ -518,6 +518,8 @@
     delete y.id;
     delete y.reason;
     delete y.stars;
+    delete y.log;
+    delete y.en;
     delete y.score;
     for (const k in y) if (y[k] === undefined) delete y[k];
     return y;
@@ -548,7 +550,7 @@
       ).join(''),
   ];
   const cors = (u) =>
-    /^https:\/\/(covers\.openlibrary\.org|image\.tmdb\.org|[\w-]+\.supabase\.co)\//.test(u) ? ' crossorigin="anonymous"' : '';
+    /^https:\/\/(covers\.openlibrary\.org|image\.tmdb\.org|is\d-ssl\.mzstatic\.com|[\w-]+\.supabase\.co)\//.test(u) ? ' crossorigin="anonymous"' : '';
   const okUrl = (u) => /^(https:\/\/|data:image\/)/.test(u || ''),
     picOf = (x) => (okUrl(x.cover) ? x.cover : okUrl(x.img) ? x.img : '');
   const hues = (x) => {
@@ -884,7 +886,7 @@
   <form id="sf"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="${{ book: 'Titel, Autor oder ISBN', film: 'Filmtitel', series: 'Serientitel' }[S.kind]}" aria-label="Suchen" value="${esc(S.q)}"><button class="btn w" style="margin-top:12px">Suchen</button></form>
   <div aria-live="polite">${S.busy.add ? `<p class="load">${S.busy.add}</p>` : S.err.add ? `<p class="note" style="margin:20px 0 0">${esc(S.err.add)}</p>` : S.res ? (S.res.length ? `<div style="margin-top:14px">${S.res.map((x, i) => item(x, i, 'res')).join('')}</div>` : `<p class="empty">Dazu habe ich nichts Sicheres gefunden.</p>`) : ''}</div>
   <p style="margin-top:10px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>
-  <p class="mut sm src" style="margin-top:22px">${S.kind === 'book' ? 'Buchdaten und Cover von <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`;
+  <p class="mut sm src" style="margin-top:22px">${S.kind === 'book' ? 'Buchdaten und Cover von der Deutschen Nationalbibliothek, Apple Books und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`;
   const tmdbNote =
     'Daten und Bilder von <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Diese App nutzt die TMDB-Schnittstelle, wird von TMDB aber weder unterstützt noch geprüft.';
 
@@ -1483,7 +1485,7 @@
   ${I?.run ? `<p class="load">${esc(I.run)}</p>` : I ? `<p class="note">${esc(I.text)}</p>${I.rows.length ? `<div class="two"><button class="btn" data-a="imp">Übernehmen</button><button class="btn s" data-a="impx">Abbrechen</button></div>` : `<button class="btn s" data-a="impx">Andere Datei</button>`}` : `<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file" accept=".csv,.json,text/csv,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}</section>
   <section class="sec"><h2>Deine Daten sichern</h2><p style="margin:8px 0 16px">${n ? `${nf(n)} Titel. ` : ''}Die JSON-Datei kannst du oben wieder einlesen. Die CSV-Datei öffnet Excel.</p>${n ? `<div class="two"><button class="btn s" data-a="exp" data-v="json">JSON sichern</button><button class="btn s" data-a="exp" data-v="csv">CSV sichern</button></div>` : `<p class="mut sm">${n ? 'Hier gerade nicht verfügbar.' : 'Es gibt noch nichts zu sichern.'}</p>`}</section>
   ${Store.cloud ? `<section class="sec"><h2>Dein Konto</h2><p class="mut" style="margin:4px 0 14px">${esc(Store.user?.email)}</p><form id="nf"><label class="lab" for="myname">So sehen dich Freunde</label><div style="display:flex;gap:10px"><input id="myname" maxlength="40" value="${esc(S.name)}"><button class="btn s">Sichern</button></div></form><p style="margin-top:14px"><button class="btn s w" data-a="out">Abmelden</button></p>${S.del === 'konto' ? `<div class="note" style="margin-top:16px"><p style="margin-bottom:12px">Dein Konto und alle Titel, Bewertungen, Notizen und Zitate werden endgültig gelöscht. Sichere sie vorher, wenn du sie behalten willst.</p><span class="two"><button class="btn" data-a="delacc" style="text-decoration:none">Endgültig löschen</button><button class="btn s" data-a="del0" style="text-decoration:none">Behalten</button></span></div>` : '<p style="margin-top:8px"><button class="mut" data-a="askacc" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Konto löschen</button></p>'}</section>` : `<section class="sec"><h2>Nur auf diesem Gerät</h2><p style="margin-top:8px">Deine Daten liegen zurzeit nur in diesem Browser. Sobald in der Datei config.js deine Supabase-Zugänge stehen, kannst du dich anmelden, Geräte abgleichen und Freunde einladen.</p></section>`}
-  <section class="sec"><h2>Quellen</h2><p class="src" style="margin-top:8px">Bücher: <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, Wikipedia (CC BY-SA) und Wikidata. ${tmdbNote} Streaminganbieter von JustWatch.</p></section></div>`;
+  <section class="sec"><h2>Quellen</h2><p class="src" style="margin-top:8px">Bücher: Deutsche Nationalbibliothek, Apple Books, <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, Wikipedia (CC BY-SA) und Wikidata. ${tmdbNote} Streaminganbieter von JustWatch.</p></section></div>`;
   };
 
   /* Nachricht vom Speicher: nicht neu zeichnen, solange getippt oder gedrückt wird */
@@ -1601,30 +1603,31 @@
     });
     app.replaceChildren(t.content);
   }
-  /* Cover gleitet vom Regal auf die Titelseite und zurück */
+  /* Cover gleitet vom Regal auf die Titelseite. Zurück geht es sofort, ohne Bewegung. */
   function move() {
     const r = route(),
       isD = (q) => /^[td]-/.test(q || ''),
-      a = isD(cur),
-      b = isD(r),
-      src = b && !a ? S.src : a && !b ? $('.hero .cv') : null,
-      from = cur;
+      src = isD(r) && !isD(cur) ? S.src : null;
     S.src = null;
     if (!document.startViewTransition || calm() || !S.ready || !src?.isConnected || cur === r) {
+      /* wer schnell zurückgeht, soll das Ende der Öffnen-Bewegung nicht mehr sehen */
+      move.t?.skipTransition();
       render();
       return;
     }
     src.style.viewTransitionName = 'cov';
-    const t = document.startViewTransition(() => {
+    const t = (move.t = document.startViewTransition(() => {
       render();
-      const o = b ? null : app.querySelector(`[data-v="${from}"]`),
-        el = b ? $('.hero .cv') : o?.querySelector('.cv') || (o?.matches('.sp,.bk') ? o : null);
+      const el = $('.hero .cv');
       if (el) el.style.viewTransitionName = 'cov';
-    });
+    }));
     t.ready.catch(() => {});
     t.finished
       .catch(() => {})
-      .then(() => document.querySelectorAll('.cv,.sp,.bk').forEach((e) => (e.style.viewTransitionName = '')));
+      .then(() => {
+        if (move.t === t) move.t = null;
+        document.querySelectorAll('.cv,.sp,.bk').forEach((e) => (e.style.viewTransitionName = ''));
+      });
   }
   function render() {
     const r = route(),
@@ -1931,7 +1934,8 @@
   function autoSum() {
     const { id, draft, x } = curItem();
     if (!/^[td]-/.test(route()) || !x?.title || S.edit || S.auto[id] || S.busy['sum' + id]) return;
-    const old = x.type !== 'book' && (!x.watch || (Date.now() - new Date(x.watch.at)) / 864e5 > 7);
+    /* am iPhone gemerkte Bücher bekommen auf einem anderen Gerät noch das deutsche Cover */
+    const old = x.type === 'book' ? Api.apple && !x.cover && (!x.img || x.enCover) : (!x.watch || (Date.now() - new Date(x.watch.at)) / 864e5 > 7);
     if (x.full && !old) return;
     S.auto[id] = 1;
     details(id, draft, x);
@@ -2990,19 +2994,27 @@
       afterLogin();
     } catch (e) {
       delete S.busy.auth;
-      S.err.auth = /already|registered|exists/i.test(e.message)
-        ? 'Zu dieser E-Mail gibt es schon ein Konto. Melde dich an.'
-        : /invalid.*credentials/i.test(e.message)
-          ? 'E-Mail oder Passwort stimmt nicht.'
-          : /confirm/i.test(e.message)
-            ? 'Bestätige zuerst die E-Mail, die wir dir geschickt haben.'
-            : /password/i.test(e.message)
-              ? 'Das Passwort ist zu kurz oder zu einfach.'
-              : /rate|429/i.test(e.message)
-                ? 'Zu viele Versuche. Warte einen Moment.'
-                : 'Das hat nicht geklappt. Prüfe deine Verbindung.';
+      const m = e.message || '';
+      S.err.auth = /provider.*disabled|logins are disabled|signups are disabled/i.test(m)
+        ? 'In Supabase ist die Anmeldung per E-Mail ausgeschaltet. Schalte sie unter Authentication, Sign In / Providers, Email ein.'
+        : /signups? not allowed/i.test(m)
+          ? 'Neue Konten sind in Supabase gerade ausgeschaltet.'
+          : /already|registered|exists/i.test(e.message)
+            ? 'Zu dieser E-Mail gibt es schon ein Konto. Melde dich an.'
+            : /invalid.*credentials/i.test(e.message)
+              ? 'E-Mail oder Passwort stimmt nicht.'
+              : /confirm/i.test(e.message)
+                ? 'Bestätige zuerst die E-Mail, die wir dir geschickt haben.'
+                : /password/i.test(e.message)
+                  ? 'Das Passwort ist zu kurz oder zu einfach.'
+                  : /rate|429/i.test(e.message)
+                    ? 'Zu viele Versuche. Warte einen Moment.'
+                    : /fetch|network|load failed/i.test(m)
+                      ? 'Keine Verbindung. Prüfe dein Internet und versuch es noch einmal.'
+                      : 'Das hat nicht geklappt. Meldung von Supabase: ' + (m || 'keine');
       render();
       if ($('#l-mail')) $('#l-mail').value = mail;
+      if ($('#l-name')) $('#l-name').value = name || '';
     }
   }
   async function afterLogin() {

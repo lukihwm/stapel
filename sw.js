@@ -17,6 +17,6 @@ async function shell(req) {
 }
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return; const u = new URL(e.request.url);
-  if (['covers.openlibrary.org', 'image.tmdb.org'].includes(u.host) || u.pathname.includes('/storage/v1/object/public/covers/')) e.respondWith(picture(e.request));
+  if (/^(covers\.openlibrary\.org|image\.tmdb\.org|is\d-ssl\.mzstatic\.com)$/.test(u.host) || u.pathname.includes('/storage/v1/object/public/covers/')) e.respondWith(picture(e.request));
   else if (u.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(u.host)) e.respondWith(shell(e.request));
 });
