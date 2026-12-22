@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Stapel</title>
+<meta name="description" content="Deine Bücher, Filme und Serien an einem Ort">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stapel">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"><p class="load">Dein Stapel wird geladen</p></main>
+<nav aria-label="Bereiche">
+<a href="#regal"><svg class="i" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.5 4.6l4.8 15M3 20h18"/></svg>Regal</a>
+<a href="#entdecken"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Entdecken</a>
+<a href="#neu"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/></svg>Neu</a>
+<a href="#statistik"><svg class="i" viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Statistik</a>
+</nav>
+<div id="toast" role="status" hidden></div>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="api.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
