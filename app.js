@@ -147,10 +147,8 @@
       '<circle cx="9" cy="8.500" r="3.500"/><path d="M2.500 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.700 3.500 5.500"/>',
     cover:
       '<rect x="4" y="4" width="6.500" height="7" rx="1"/><rect x="13.500" y="4" width="6.500" height="7" rx="1"/><rect x="4" y="14" width="6.500" height="6" rx="1"/><rect x="13.500" y="14" width="6.500" height="6" rx="1"/>',
-    film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.500 4v16M16.500 4v16M3 9.300h4.500M3 14.700h4.500M16.500 9.300H21M16.500 14.700H21"/>',
-    series: '<rect x="3" y="4.500" width="18" height="12.500" rx="2"/><path d="M8.500 20.500h7"/>',
+    list: '<path d="M4 5h3.500v4H4zM4 15h3.500v4H4zM11 7h9M11 17h9"/>',
     spine: '<path d="M4 4h4v15H4zM8 7h4v12H8zM14 6.500l3.800-1 3.400 13-3.800 1zM3 21.500h18"/>',
-    stack: '<path d="M4 15.500h15V20H4zM6 11h14v4.500H6zM5 6.500h13V11H5z"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
     edit: '<path d="M4 20l1-4L16.5 4.500a2 2 0 0 1 3 3L8 19z"/>',
     share: '<path d="M12 15V3.500M8 7l4-3.500L16 7M8 10.500H5.500V20.500h13V10.500H16"/>',
@@ -467,7 +465,7 @@
     look: 'cover',
     look2: 'cover',
     per: {},
-    ch: { book: 'sb', film: 'imdb', series: 'imdbs' },
+    ch: { book: 'pop', film: 'top', series: 'tops' },
     cg: '',
     charts: {},
     bf: { year: String(new Date().getFullYear() - 1), art: 'all', genre: '' },
@@ -489,7 +487,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '23.12.2026, 15:45 Uhr';
+  const VERSION = '23.12.2026, 16:30 Uhr';
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -525,6 +523,7 @@
     delete y.id;
     delete y.reason;
     delete y.stars;
+    delete y.count;
     delete y.log;
     delete y.en;
     delete y.score;
@@ -708,53 +707,21 @@
         return `<button class="bk" ${tid(x)} style="${vars(x)};--i:${Math.min(l.length - 1 - i, 18)};width:${w}%;height:${Math.round(h)}px;margin-left:${clamp(0, (100 - w) / 2 + ((k % 7) - 3) * 1.6, 100 - w).toFixed(1)}%"><b style="font-size:${f.toFixed(1)}px">${esc(x.title)}</b></button>`;
       })
       .join('')}</div>`;
-  function stacks(l) {
-    const W = Math.min(560, app.clientWidth - 40),
-      m = {};
-    for (const x of l) (m[x.finished?.slice(0, 4) || ''] ??= []).push(x);
-    return Object.keys(m)
-      .sort()
-      .reverse()
-      .map(
-        (y) =>
-          `<section style="max-width:560px;margin-inline:auto"><div class="ph"><h2 class="num">${y || (S.shelf === 'done' ? 'Ohne Datum' : label(m[y][0]))}</h2><span class="mut sm num">${m[y].length} ${kn('book', m[y].length)}${cm(m[y]) ? `, etwa ${cm(m[y])} cm hoch` : ''}</span></div>${pile(m[y], W)}</section>`,
-      )
-      .join('');
-  }
-  /* Filme als Filmstreifen, Serien als Bildschirme, jeweils mit Szenenbild */
-  const shot = (x) => {
-    const u = okUrl(x.back) ? x.back : picOf(x);
-    return `<span class="shot" style="background:${tone(x)}">${u ? image(u, u === x.back ? '' : 'po') : ''}</span>`;
-  };
-  const year1 = (x) => (x.year ? `<span class="num">${x.year}</span>` : '');
-  function strips(l) {
-    const n = app.clientWidth > 760 ? 2 : 1;
-    return `<div class="strips">${Array.from({ length: n }, (_, k) => l.filter((_, i) => i % n === k))
-      .filter((c) => c.length)
-      .map(
-        (c, k) =>
-          `<div class="strip">${c.map((x, i) => `<button ${tid(x)} style="--i:${Math.min(i * n + k, 14)}">${shot(x)}<span class="scap"><b>${esc(x.title)}</b><span>${year1(x)}${x.rating ? stars(x.rating) : ''}</span></span></button>`).join('')}</div>`,
-      )
-      .join('')}</div>`;
-  }
-  const screens = (l) =>
-    `<div class="screens">${l
+  /* Liste: kleines Cover, Titel, Autor und Jahr, rechts die Sterne */
+  const rowsOf = (l) =>
+    `<div class="rows">${l
       .map(
         (x, i) =>
-          `<button ${tid(x)} style="--i:${Math.min(i, 14)}"><span class="tv">${shot(x)}${x.status === 'now' && pct(x) ? `<i style="width:${pct(x)}%"></i>` : ''}</span><b>${esc(x.title)}</b>${x.rating ? stars(x.rating) : ''}</button>`,
+          `<button ${tid(x)} style="--i:${Math.min(i, 16)}">${cover(x)}<span><b>${esc(x.title)}</b><span class="mut sm num">${esc([x.author, x.year].filter(Boolean).join(', '))}</span></span>${x.rating ? stars(x.rating) : x.status === 'now' && pct(x) ? `<span class="mut sm num">${pct(x)} %</span>` : '<span></span>'}</button>`,
       )
       .join('')}</div>`;
   const look = () => (S.kind === 'book' ? S.look : S.look2);
   const shelfView = (l) =>
-    look() === 'scene'
-      ? S.kind === 'film'
-        ? strips(l)
-        : screens(l)
-      : look() === 'spine'
-        ? spines(l)
-        : look() === 'stack'
-          ? stacks(l)
-          : `<div class="grid" id="grid">${l.map((x, i) => `<button style="--i:${Math.min(i, 16)}" data-a="go" data-v="t-${x.id}" aria-label="${esc(x.title)}, ${esc(x.author)}">${cover(x)}${x.rating ? stars(x.rating) : ''}</button>`).join('')}</div>`;
+    look() === 'spine'
+      ? spines(l)
+      : look() === 'list'
+        ? rowsOf(l)
+        : `<div class="grid" id="grid">${l.map((x, i) => `<button style="--i:${Math.min(i, 16)}" data-a="go" data-v="t-${x.id}" aria-label="${esc(x.title)}, ${esc(x.author)}">${cover(x)}${x.rating ? stars(x.rating) : ''}</button>`).join('')}</div>`;
   /* Szenenbild von TMDB, sonst eine gezeichnete Kulisse */
   function scene(x) {
     if (okUrl(x.back)) return `<div class="scn real" style="--a:${tone(x)}" aria-hidden="true">${image(x.back)}</div>`;
@@ -848,16 +815,16 @@
           ? [
               ['cover', 'Als Cover'],
               ['spine', 'Als Buchrücken'],
-              ['stack', 'Als Stapel'],
+              ['list', 'Als Liste'],
             ]
           : [
               ['cover', 'Als Plakate'],
-              ['scene', S.kind === 'film' ? 'Als Filmstreifen' : 'Als Bildschirme'],
+              ['list', 'Als Liste'],
             ]
         )
           .map(
             ([v, l]) =>
-              `<button class="ic" data-a="look" data-v="${v}" aria-label="${l}" title="${l}" aria-pressed="${look() === v}">${ico(v === 'scene' ? S.kind : v)}</button>`,
+              `<button class="ic" data-a="look" data-v="${v}" aria-label="${l}" title="${l}" aria-pressed="${look() === v}">${ico(v)}</button>`,
           )
           .join('')}</div>`
       : ''
@@ -871,7 +838,7 @@
   const label = (x) => (stOf(x).find((s) => s[0] === x.status) || [])[1] || '';
   const item = (x, i, src, rk) => {
     const h = has(x);
-    return `<button class="li${rk ? ' rk' : ''}" style="--i:${i}" data-a="open" data-v="${src}:${i}">${rk ? `<span class="num">${i + 1}</span>` : ''}${cover(h || x)}<span><strong>${esc(x.title)}</strong>${x.titleEn ? `<span class="mut sm" style="display:block;line-height:1.3">${esc(x.titleEn)}</span>` : ''}<span class="mut sm">${esc([src === 'per' ? '' : x.author, x.year].filter(Boolean).join(', '))}</span>${x.imdb ? `<p class="sm num" style="font-weight:600">IMDb ${nf(x.imdb, 1)}</p>` : x.score ? `<p class="sm num" style="font-weight:600">TMDB ${nf(x.score, 1)}</p>` : x.stars ? `<p style="margin-top:4px">${stars(x.stars)}</p>` : ''}${x.reason ? `<p>${esc(x.reason)}</p>` : ''}${h ? `<p class="sm" style="font-weight:600">${label(h)}${h.rating ? ', ' + nf(h.rating, 2) + ' Sterne' : ''}</p>` : ''}</span></button>`;
+    return `<button class="li${rk ? ' rk' : ''}" style="--i:${i}" data-a="open" data-v="${src}:${i}">${rk ? `<span class="num">${i + 1}</span>` : ''}${cover(h || x)}<span><strong>${esc(x.title)}</strong>${x.titleEn ? `<span class="mut sm" style="display:block;line-height:1.3">${esc(x.titleEn)}</span>` : ''}<span class="mut sm">${esc([src === 'per' ? '' : x.author, x.year].filter(Boolean).join(', '))}</span>${x.imdb ? `<p class="sm num" style="font-weight:600">IMDb ${nf(x.imdb, 1)}</p>` : x.score ? `<p class="sm num" style="font-weight:600">TMDB ${nf(x.score, 1)}</p>` : x.stars ? `<p style="margin-top:4px">${stars(x.stars)}${x.count ? ` <span class="mut sm num">${nf(x.count)}</span>` : ''}</p>` : ''}${x.reason ? `<p>${esc(x.reason)}</p>` : ''}${h ? `<p class="sm" style="font-weight:600">${label(h)}${h.rating ? ', ' + nf(h.rating, 2) + ' Sterne' : ''}</p>` : ''}</span></button>`;
   };
   /* Jahresziel */
   const GY = () => new Date().getFullYear(),
@@ -935,12 +902,10 @@
   const CH = {
     book: [
       ['pop', 'Gerade beliebt'],
-      ['nf', 'New York Times Romane'],
-      ['nn', 'New York Times Sachbuch'],
       ['sp', 'SPIEGEL'],
     ],
-    film: [['imdb', 'IMDb']],
-    series: [['imdbs', 'IMDb']],
+    film: [['top', 'Top 100']],
+    series: [['tops', 'Top 100']],
   };
   const cdef = () => CH[S.kind].find((e) => e[0] === S.ch[S.kind]) || CH[S.kind][0],
     ckey = () => cdef()[0] + (S.kind !== 'book' && S.cg ? '|' + S.cg : '');
@@ -962,9 +927,8 @@
       .join(', ');
   const chartView = () => {
     const c = chart(),
-      k = S.kind,
-      imdb = c?.imdb;
-    return `${k === 'book' ? `<div class="chips">${CH.book.map(([v, l]) => `<button class="chip" data-a="ch" data-v="${v}" aria-pressed="${cdef()[0] === v}">${l}</button>`).join('')}</div>` : `<h2 style="margin-bottom:14px">${c && !imdb ? `Bestbewertete ${KD[k].many}` : `Beste ${KD[k].many} bei IMDb`}</h2><label class="lab" for="cg">Genre</label><select id="cg"><option value="">Alle Genres</option>${(k === 'series' ? G.series.filter((g) => Api.tvGenres.includes(g)) : G.film).map((g) => `<option${S.cg === g ? ' selected' : ''}>${g}</option>`).join('')}</select>`}
+      k = S.kind;
+    return `${k === 'book' ? `<div class="chips">${CH.book.map(([v, l]) => `<button class="chip" data-a="ch" data-v="${v}" aria-pressed="${cdef()[0] === v}">${l}</button>`).join('')}</div>` : `<h2 style="margin-bottom:14px">${(c?.list?.length || 0) < 100 && c ? 'Beste' : 'Top 100'} ${KD[k].many}</h2><label class="lab" for="cg">Genre</label><select id="cg"><option value="">Alle Genres</option>${(k === 'series' ? G.series.filter((g) => Api.tvGenres.includes(g)) : G.film).map((g) => `<option${S.cg === g ? ' selected' : ''}>${g}</option>`).join('')}</select>`}
   ${
     cdef()[0] === 'sp'
       ? `<p style="margin:22px 0 16px">Der SPIEGEL bietet seine Bestsellerliste nicht zum kostenlosen Einbinden an. Du findest sie jede Woche hier und kannst Titel danach über „Neu“ hinzufügen.</p><p class="fl" style="gap:10px"><a class="btn s w" href="https://www.bestsellerliste.de/spiegel-bestseller/" target="_blank" rel="noopener">SPIEGEL-Bestseller öffnen</a></p>`
@@ -1026,9 +990,18 @@
     .join(
       '',
     )}</select></div><div><label class="lab" for="bg">Genre</label><select id="bg"><option value="">Alle Genres</option>${gs.map((g) => `<option${S.bf.genre === g ? ' selected' : ''}>${g}</option>`).join('')}</select></div></div>
-  <button class="btn w"${S.busy.best ? ' disabled' : ''}>${b ? 'Neu laden' : 'Bestenliste zeigen'}</button></form>
+  ${b || S.busy.best ? '' : '<button class="btn w">Bestenliste zeigen</button>'}</form>
   <div aria-live="polite">${S.busy.best ? `<p class="load">${S.busy.best}</p>` : S.err.best ? `<p class="note" style="margin:20px 0 0">${esc(S.err.best)}</p>` : ''}</div>
-  ${b?.list?.length ? `<div style="margin-top:14px">${b.list.map((x, i) => item(x, i, 'best')).join('')}</div><p class="mut sm" style="margin-top:14px">${k === 'book' ? 'Sortiert nach den Bewertungen bei Open Library, mit Titeln, die es auch auf Deutsch gibt.' : 'Sortiert nach den Bewertungen bei TMDB.'}</p>` : ''}`
+  ${
+    b?.list?.length && !S.busy.best
+      ? `<p class="mut sm" style="margin-top:18px">${nf(b.list.length)} Titel. ${b.stand ? `Sortiert nach Sternen und Zahl der Bewertungen bei Apple Books in Deutschland (Stand ${dd(b.stand)}). Wer nur wenige Bewertungen hat, rutscht nach hinten.` : k === 'book' ? 'Sortiert nach den Bewertungen bei Open Library, mit Titeln, die es auch auf Deutsch gibt.' : 'Sortiert nach den Bewertungen bei TMDB.'}</p><div>${b.list
+          .slice(0, b.n || 20)
+          .map((x, i) => item(x, i, 'best', true))
+          .join(
+            '',
+          )}</div>${b.list.length > (b.n || 20) ? '<p style="margin-top:18px"><button class="btn s w" data-a="bmore">Mehr anzeigen</button></p>' : ''}`
+      : ''
+  }`
   }`;
   };
   const small = (y, v) =>
@@ -1670,7 +1643,7 @@
       n = Object.keys(S.items).length;
     return `<div class="top"><button class="ic" data-a="go" data-v="${S.tab || 'regal'}" aria-label="Zurück">${ico('back')}</button><h1>Mehr</h1></div><div style="max-width:600px"><div style="margin-bottom:34px"><button class="kv" data-a="go" data-v="zitate"><span>Zitate</span><b class="num">${list().reduce((s, x) => s + (x.quotes?.length || 0), 0)}</b></button><button class="kv" data-a="recap"><span>Jahresrückblick</span><b class="num">${GY()}</b></button></div>
   ${miss().length && !S.demo ? `<section style="margin-bottom:34px"><h2>Cover und Angaben ergänzen</h2><p style="margin:8px 0 16px">Bei ${miss().length} Titeln fehlen Cover, Genre oder Seitenzahl. Die App sucht sie nacheinander heraus.</p><button class="btn s" data-a="fill"${S.busy.gen ? ' disabled' : ''}>${S.busy.gen || 'Jetzt ergänzen'}</button></section>` : ''}
-  ${canHome() ? `<section style="margin-bottom:34px"><h2>Auf den Home-Bildschirm</h2>${homeSteps()}</section>` : ''}<section id="gr"><h2>Goodreads-Liste mitnehmen</h2><p style="margin:8px 0 0">Goodreads gibt dir deine Bücher als CSV-Datei. Die Goodreads-App kann das nicht, du brauchst die Webseite.</p><h3 class="sub">Am Computer</h3><ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an. Du findest die Seite auch über „My Books“, links unter „Tools“.</li><li>Klicke auf <b>Export Library</b>. Bei vielen Büchern dauert es ein paar Minuten.</li><li>Darunter erscheint ein Link mit Datum. Klicke darauf, dann lädt die CSV-Datei herunter.</li><li>Öffne Stapel am selben Computer und wähle die Datei hier aus. Die Bücher sind danach auch auf deinem Handy.</li></ol><h3 class="sub">Am iPhone</h3><ol class="steps"><li>Öffne <b>goodreads.com</b> in Safari und melde dich an.</li><li>Tippe in der Adresszeile auf das Seitenmenü und wähle <b>Desktop-Website anfordern</b>.</li><li>Gib oben <b>goodreads.com/review/import</b> ein und tippe auf <b>Export Library</b>.</li><li>Warte auf den Link mit Datum und tippe darauf. Kommt er nicht, lade die Seite neu. Die Datei landet in der App „Dateien“ unter „Downloads“.</li><li>Wähle sie hier aus.</li></ol><p class="mut sm" style="margin:0 0 16px">Bewertungen, Lesedaten und deine Rezensionen kommen mit. Eine Sicherung aus Stapel (JSON) kannst du hier auch einlesen.</p>
+  ${canHome() ? `<section style="margin-bottom:34px"><h2>Auf den Home-Bildschirm</h2>${homeSteps()}</section>` : ''}<section id="gr"><h2>Goodreads-Liste mitnehmen</h2><p style="margin:8px 0 0">Goodreads gibt dir deine Bücher als CSV-Datei. Die Goodreads-App kann das nicht, du brauchst die Webseite.</p><h3 class="sub">Am Computer</h3><ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an. Du findest die Seite auch über „My Books“, links unter „Tools“.</li><li>Klicke auf <b>Export Library</b>. Bei vielen Büchern dauert es ein paar Minuten.</li><li>Darunter erscheint ein Link mit Datum. Klicke darauf, dann lädt die CSV-Datei herunter.</li><li>Öffne Stapel am selben Computer und wähle die Datei hier aus. Die Bücher sind danach auch auf deinem Handy.</li></ol><h3 class="sub">Am iPhone</h3><ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an.</li><li>Tippe auf <b>Export Library</b>. Fehlt der Knopf, tippe in der Adresszeile auf das Seitenmenü und wähle <b>Desktop-Website anfordern</b>.</li><li>Warte auf den Link mit Datum und tippe darauf. Kommt er nicht, lade die Seite neu. Die Datei landet in der App „Dateien“ unter „Downloads“.</li><li>Wähle sie hier aus.</li></ol><p class="mut sm" style="margin:0 0 16px">Bewertungen, Lesedaten und deine Rezensionen kommen mit. Eine Sicherung aus Stapel (JSON) kannst du hier auch einlesen.</p>
   ${I?.run ? `<p class="load">${esc(I.run)}</p>` : I ? `<p class="note">${esc(I.text)}</p>${I.rows.length ? `<div class="two"><button class="btn" data-a="imp">Übernehmen</button><button class="btn s" data-a="impx">Abbrechen</button></div>` : `<button class="btn s" data-a="impx">Andere Datei</button>`}` : `<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file" accept=".csv,.json,text/csv,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}</section>
   <section class="sec"><h2>Deine Daten sichern</h2><p style="margin:8px 0 16px">${n ? `${nf(n)} Titel. ` : ''}Die JSON-Datei kannst du oben wieder einlesen. Die CSV-Datei öffnet Excel.</p>${n ? `<div class="two"><button class="btn s" data-a="exp" data-v="json">JSON sichern</button><button class="btn s" data-a="exp" data-v="csv">CSV sichern</button></div>` : `<p class="mut sm">${n ? 'Hier gerade nicht verfügbar.' : 'Es gibt noch nichts zu sichern.'}</p>`}</section>
   ${Store.cloud ? `<section class="sec"><h2>Dein Konto</h2><p class="mut" style="margin:4px 0 14px">${esc(Store.user?.email)}</p><form id="nf"><label class="lab" for="myname">So sehen dich Freunde</label><div style="display:flex;gap:10px"><input id="myname" maxlength="40" value="${esc(S.name)}"><button class="btn s">Sichern</button></div></form><p style="margin-top:14px"><button class="btn s w" data-a="out">Abmelden</button></p>${S.del === 'konto' ? `<div class="note" style="margin-top:16px"><p style="margin-bottom:12px">Dein Konto und alle Titel, Bewertungen, Notizen und Zitate werden endgültig gelöscht. Sichere sie vorher, wenn du sie behalten willst.</p><span class="two"><button class="btn" data-a="delacc" style="text-decoration:none">Endgültig löschen</button><button class="btn s" data-a="del0" style="text-decoration:none">Behalten</button></span></div>` : '<p style="margin-top:8px"><button class="mut" data-a="askacc" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Konto löschen</button></p>'}</section>` : `<section class="sec"><h2>Nur auf diesem Gerät</h2><p style="margin-top:8px">Deine Daten liegen zurzeit nur in diesem Browser. Sobald in der Datei config.js deine Supabase-Zugänge stehen, kannst du dich anmelden, Geräte abgleichen und Freunde einladen.</p></section>`}
@@ -2038,15 +2011,28 @@
       },
     );
   }
+  /* Bestenliste eines Jahres: Der Laptop holt sie bei Apple und legt sie mit in den Abgleich, dann hat sie auch das Handy */
+  const oldShelf = (m) => !m || (Date.now() - new Date(m.at)) / 864e5 > 45;
+  async function yearShelf(y) {
+    let m = Store.meta('best-' + y);
+    if (Api.apple && oldShelf(m) && !(await Api.bestFile())) {
+      const b = await Api.harvest(y).catch(() => []);
+      if (b.length > 19) {
+        m = { at: today(), b };
+        Store.setMeta('best-' + y, m);
+      }
+    }
+    return m;
+  }
   function best() {
     const k = S.kind,
       key = bkey();
     load(
       'best',
       'Die Liste wird geladen',
-      () => Api.best(k, S.bf),
+      async () => Api.best(k, S.bf, k === 'book' && +S.bf.year ? await yearShelf(S.bf.year) : null),
       (l) => {
-        if (l.length) S.best[key] = { list: l, at: Date.now() };
+        if (l.length) S.best[key] = { list: l, stand: l.stand, at: Date.now() };
         else S.err.best = 'Dazu gibt es zu wenige Bewertungen. Probiere einen größeren Zeitraum.';
       },
     );
@@ -2058,11 +2044,6 @@
       a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
     S.err.cha = '';
     if (d === 'sp' || (S.charts[c] && Date.now() - S.charts[c].at < 36e5 * 6)) return;
-    if ((d === 'nf' || d === 'nn') && !Api.keys.nyt) {
-      S.err.cha = 'Für diese Liste fehlt noch der kostenlose Schlüssel der New York Times.';
-      render();
-      return;
-    }
     load(
       'cha',
       'x',
@@ -2071,19 +2052,6 @@
           return {
             list: await Api.trendingBooks(),
             src: 'Diese Woche beliebt bei ' + a('https://openlibrary.org/trending/weekly', 'Open Library'),
-          };
-        if (d === 'nf' || d === 'nn')
-          return {
-            ...(await Api.nyt(d === 'nf' ? 'combined-print-and-e-book-fiction' : 'combined-print-and-e-book-nonfiction')),
-            src: 'Quelle: ' + a('https://www.nytimes.com/books/best-sellers/', 'The New York Times'),
-          };
-        const row = await Store.chart(c).catch(() => null);
-        if (row?.data?.list?.length)
-          return {
-            imdb: true,
-            stand: row.updated_at,
-            list: row.data.list,
-            src: 'Berechnet aus den Bewertungen von ' + a('https://www.imdb.com', 'IMDb') + ', nur für den privaten Gebrauch.',
           };
         return {
           list: await Api.best(k, { year: 'all', genre: S.cg }),
@@ -2363,6 +2331,7 @@
       fx = 1;
       render();
       if (route() === 'entdecken' && S.disc === 'ch') loadChart();
+      if (route() === 'entdecken' && S.disc === 'best' && !S.best[bkey()]) best();
     },
     shelf(v) {
       S.shelf = v;
@@ -2469,7 +2438,7 @@
       S.live[n] = S.live[id];
       save(n, y);
       delete S.drafts[id];
-      toast(v === 'want' ? 'Gemerkt' : 'Im Regal');
+      if (v !== 'want') toast('Im Regal');
       /* dieselbe Seite unter neuer Adresse: Die Knöpfe bleiben unter dem Finger, nichts springt nach oben */
       const at = () => $('[data-a="status"]')?.getBoundingClientRect().top || 0,
         was = at();
@@ -2500,6 +2469,7 @@
       fx = 1;
       render();
       if (v === 'ch') loadChart();
+      if (v === 'best' && !S.best[bkey()]) best();
     },
     ch(v) {
       S.ch[S.kind] = v;
@@ -2516,10 +2486,17 @@
       } catch {}
       render();
     },
+    bmore() {
+      const b = S.best[bkey()];
+      b.n = (b.n || 20) + 20;
+      render();
+    },
     art(v) {
       S.bf.art = v;
       S.bf.genre = '';
-      render();
+      S.err.best = '';
+      if (S.best[bkey()]) render();
+      else best();
     },
     ge() {
       S.ge = true;
@@ -3079,6 +3056,7 @@
         v = t.value,
         old = curItem().x[f] || '';
       patch({ [f]: !v ? '' : old.startsWith(v) ? old : +v === GY() ? today() : v + '-12-31' });
+      t.blur();
       render();
     }
     if (t.dataset.f) {
@@ -3095,7 +3073,8 @@
       S.bf[t.id === 'by' ? 'year' : 'genre'] = t.value;
       S.err.best = '';
       t.blur();
-      render();
+      if (S.best[bkey()]) render();
+      else best();
     }
     if (t.id === 'note') flush();
     if (t.id === 'cov' && t.files[0]) setCover(t.files[0]);
@@ -3471,8 +3450,9 @@
   async function boot() {
     try {
       const l = localStorage.getItem('regal-look');
-      if (/^(cover|spine|stack)$/.test(l)) S.look = l;
-      if (localStorage.getItem('regal-look2') === 'scene') S.look2 = 'scene';
+      if (/^(cover|spine|list)$/.test(l)) S.look = l;
+      if (l === 'stack') S.look = 'list';
+      if (/^(list|scene)$/.test(localStorage.getItem('regal-look2'))) S.look2 = 'list';
       pendingInvite = localStorage.getItem('stapel-inv') || '';
       if (pendingInvite) S.auth = 'up';
     } catch {}
@@ -3638,6 +3618,14 @@
     if (x.id === openId()) soft();
   }
   setInterval(texts, 1500);
+  /* Bestenlisten der letzten Jahre nach und nach vorbereiten, alle vier Minuten ein Jahr */
+  let shelfAt = Date.now() + 6e4;
+  setInterval(async () => {
+    if (!Api.apple || S.demo || !S.ready || document.hidden || S.imp || S.busy.best || S.busy.add || Date.now() < shelfAt) return;
+    shelfAt = Date.now() + 24e4;
+    const y = Array.from({ length: 12 }, (_, i) => String(GY() - i)).find((v) => oldShelf(Store.meta('best-' + v)));
+    if (y) await yearShelf(y);
+  }, 10000);
 
   /* Neue Version selbst holen: beim Zurückkommen in die App und alle fünf Minuten nachsehen.
      Neu geladen wird nur, wenn gerade nichts eingegeben, gesucht oder importiert wird. */

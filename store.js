@@ -64,7 +64,7 @@ window.Store = (() => {
     if (!failed && Object.keys(queue).length) { clearTimeout(timer); timer = setTimeout(sync, 300); }
   }
   async function appKeys() {
-    Object.assign(window.Api.keys, read('keys', {}), Object.fromEntries(['tmdb', 'nyt', 'google'].filter(k => cfg[k]).map(k => [k, cfg[k]])));
+    Object.assign(window.Api.keys, read('keys', {}), Object.fromEntries(['tmdb', 'google'].filter(k => cfg[k]).map(k => [k, cfg[k]])));
     if (!cloud || !user) return;
     const { data } = await sb.from('app_config').select('key,value');
     if (data && user) { const o = Object.fromEntries(data.map(r => [r.key, r.value.trim()])); put('keys', o); Object.assign(window.Api.keys, o); }
