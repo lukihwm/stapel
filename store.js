@@ -105,7 +105,7 @@ window.Store = (() => {
     async deleteAccount() { const { error } = await sb.rpc('delete_account'); if (error) fail(error); wipe(); await sb.auth.signOut({ scope: 'local' }).catch(() => {}); },
     async profile(name) { if (name) { const { error } = await sb.from('profiles').upsert({ user_id: user.id, name }); if (error) fail(error); return name; } const { data } = await sb.from('profiles').select('name').maybeSingle(); if (data) return data.name; const n = (user.user_metadata?.name || user.email.split('@')[0]).slice(0, 40); await sb.from('profiles').upsert({ user_id: user.id, name: n }); return n; },
     /* der noch gültige Link. Ein neuer macht den alten ungültig, deshalb nur auf ausdrücklichen Wunsch. */
-    async openInvite() { const { data } = await sb.from('invites').select('code,expires_at').eq('user_id', user.id).gt('expires_at', new Date().toISOString()).limit(1); return data?.[0]?.code || null; },
+    async openInvite() { const { data } = await sb.from('invites').select('code,expires_at').eq('user_id', user.id).gt('expires_at', new Date().toISOString()).order('expires_at', { ascending: false }).limit(1); return data?.[0]?.code || null; },
     async invite() { const { data, error } = await sb.rpc('create_invite'); if (error) fail(error); return data; },
     async accept(code) { const { data, error } = await sb.rpc('accept_invite', { invite: code }); if (error) fail(error); return data; },
     async friends() { const { data, error } = await sb.rpc('friends_overview'); if (error) fail(error); return data || []; },

@@ -1385,8 +1385,8 @@ nav a[aria-current] svg {
 }
 .fr {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
   align-items: center;
   width: 100%;
   padding: 18px 0;
@@ -1735,4 +1735,22 @@ a.btn {
 }
 .hb #app {
   padding-bottom: calc(250px + env(safe-area-inset-bottom));
+}
+
+/* Avatar */
+.av {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1;
+}
+.sub {
+  font-size: 16px;
+  font-weight: 650;
+  margin: 20px 0 0;
 }
