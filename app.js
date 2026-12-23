@@ -147,6 +147,8 @@
       '<circle cx="9" cy="8.500" r="3.500"/><path d="M2.500 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.700 3.500 5.500"/>',
     cover:
       '<rect x="4" y="4" width="6.500" height="7" rx="1"/><rect x="13.500" y="4" width="6.500" height="7" rx="1"/><rect x="4" y="14" width="6.500" height="6" rx="1"/><rect x="13.500" y="14" width="6.500" height="6" rx="1"/>',
+    film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.500 4v16M16.500 4v16M3 9.300h4.500M3 14.700h4.500M16.500 9.300H21M16.500 14.700H21"/>',
+    series: '<rect x="3" y="4.500" width="18" height="12.500" rx="2"/><path d="M8.500 20.500h7"/>',
     spine: '<path d="M4 4h4v15H4zM8 7h4v12H8zM14 6.500l3.800-1 3.400 13-3.800 1zM3 21.500h18"/>',
     stack: '<path d="M4 15.500h15V20H4zM6 11h14v4.500H6zM5 6.500h13V11H5z"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
@@ -462,6 +464,7 @@
     del: null,
     disc: 'me',
     look: 'cover',
+    look2: 'cover',
     ch: { book: 'sb', film: 'imdb', series: 'imdbs' },
     cg: '',
     charts: {},
@@ -484,7 +487,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '23.12.2026, 11:30 Uhr';
+  const VERSION = '23.12.2026, 13:10 Uhr';
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -684,9 +687,8 @@
                 av = h - 44,
                 two = t >= (x.title.length > 26 ? 26 : 38) && x.title.length > 16,
                 f = clamp(8.5, Math.min(two ? t * 0.4 : t * 0.56, (av * (two ? 1.7 : 1)) / (x.title.length * 0.6)), 19),
-                fit = !two && t >= 24 && x.title.length * f * 0.62 + last(x.author).length * 6.5 + 14 < av,
                 lean = i > 2 && i === r.length - 1 && W - r.w > 44;
-              return `<button class="sp" ${tid(x)} style="${vars(x)};--i:${Math.min(n++, 26)};width:${t}px;height:${h}px;${lean ? `rotate:-6deg;margin-left:${Math.round(h * 0.1)}px;transform-origin:0 100%;` : ''}"><b lang="de" style="font-size:${f.toFixed(1)}px;${two ? `max-height:${av}px;text-align:start;hyphens:auto` : `max-height:${av}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}">${esc(x.title)}</b>${fit ? `<i style="font-size:10px">${esc(last(x.author))}</i>` : ''}</button>`;
+              return `<button class="sp" ${tid(x)} style="${vars(x)};--i:${Math.min(n++, 26)};width:${t}px;height:${h}px;${lean ? `rotate:-6deg;margin-left:${Math.round(h * 0.1)}px;transform-origin:0 100%;` : ''}"><b lang="de" style="font-size:${f.toFixed(1)}px;${two ? `max-height:${av}px;text-align:start;hyphens:auto` : `max-height:${av}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}">${esc(x.title)}</b></button>`;
             })
             .join('')}</div>`,
       )
@@ -717,13 +719,40 @@
       )
       .join('');
   }
-  const look = () => (S.kind !== 'book' && S.look === 'stack' ? 'cover' : S.look);
+  /* Filme als Filmstreifen, Serien als Bildschirme, jeweils mit Szenenbild */
+  const shot = (x) => {
+    const u = okUrl(x.back) ? x.back : picOf(x);
+    return `<span class="shot" style="background:${tone(x)}">${u ? image(u, u === x.back ? '' : 'po') : ''}</span>`;
+  };
+  const year1 = (x) => (x.year ? `<span class="num">${x.year}</span>` : '');
+  function strips(l) {
+    const n = app.clientWidth > 760 ? 2 : 1;
+    return `<div class="strips">${Array.from({ length: n }, (_, k) => l.filter((_, i) => i % n === k))
+      .filter((c) => c.length)
+      .map(
+        (c, k) =>
+          `<div class="strip">${c.map((x, i) => `<button ${tid(x)} style="--i:${Math.min(i * n + k, 14)}">${shot(x)}<span class="scap"><b>${esc(x.title)}</b><span>${year1(x)}${x.rating ? stars(x.rating) : ''}</span></span></button>`).join('')}</div>`,
+      )
+      .join('')}</div>`;
+  }
+  const screens = (l) =>
+    `<div class="screens">${l
+      .map(
+        (x, i) =>
+          `<button ${tid(x)} style="--i:${Math.min(i, 14)}"><span class="tv">${shot(x)}${x.status === 'now' && pct(x) ? `<i style="width:${pct(x)}%"></i>` : ''}</span><b>${esc(x.title)}</b>${x.rating ? stars(x.rating) : ''}</button>`,
+      )
+      .join('')}</div>`;
+  const look = () => (S.kind === 'book' ? S.look : S.look2);
   const shelfView = (l) =>
-    look() === 'spine'
-      ? spines(l)
-      : look() === 'stack'
-        ? stacks(l)
-        : `<div class="grid" id="grid">${l.map((x, i) => `<button style="--i:${Math.min(i, 16)}" data-a="go" data-v="t-${x.id}" aria-label="${esc(x.title)}, ${esc(x.author)}">${cover(x)}${x.rating ? stars(x.rating) : ''}</button>`).join('')}</div>`;
+    look() === 'scene'
+      ? S.kind === 'film'
+        ? strips(l)
+        : screens(l)
+      : look() === 'spine'
+        ? spines(l)
+        : look() === 'stack'
+          ? stacks(l)
+          : `<div class="grid" id="grid">${l.map((x, i) => `<button style="--i:${Math.min(i, 16)}" data-a="go" data-v="t-${x.id}" aria-label="${esc(x.title)}, ${esc(x.author)}">${cover(x)}${x.rating ? stars(x.rating) : ''}</button>`).join('')}</div>`;
   /* Szenenbild von TMDB, sonst eine gezeichnete Kulisse */
   function scene(x) {
     if (okUrl(x.back)) return `<div class="scn real" style="--a:${tone(x)}" aria-hidden="true">${image(x.back)}</div>`;
@@ -813,15 +842,20 @@
           ['author', 'Nach ' + KD[S.kind].by],
         ]
           .map(([v, l]) => `<option value="${v}"${S.sort === v ? ' selected' : ''}>${l}</option>`)
-          .join('')}</select></label>${[
-          ['cover', 'Als Cover'],
-          ['spine', S.kind === 'book' ? 'Als Buchrücken' : 'Als Hüllen'],
-          ['stack', 'Als Stapel'],
-        ]
-          .filter((l) => S.kind === 'book' || l[0] !== 'stack')
+          .join('')}</select></label>${(S.kind === 'book'
+          ? [
+              ['cover', 'Als Cover'],
+              ['spine', 'Als Buchrücken'],
+              ['stack', 'Als Stapel'],
+            ]
+          : [
+              ['cover', 'Als Plakate'],
+              ['scene', S.kind === 'film' ? 'Als Filmstreifen' : 'Als Bildschirme'],
+            ]
+        )
           .map(
             ([v, l]) =>
-              `<button class="ic" data-a="look" data-v="${v}" aria-label="${l}" title="${l}" aria-pressed="${look() === v}">${ico(v)}</button>`,
+              `<button class="ic" data-a="look" data-v="${v}" aria-label="${l}" title="${l}" aria-pressed="${look() === v}">${ico(v === 'scene' ? S.kind : v)}</button>`,
           )
           .join('')}</div>`
       : ''
@@ -829,7 +863,10 @@
   ${sh.length ? `${shelfView(sh.slice(0, S.limit))}${sh.length > S.limit ? `<p style="margin-top:26px"><button class="btn s w" data-a="limit">Mehr anzeigen</button></p>` : ''}` : `<div class="empty">${q ? 'Dazu ist nichts in deinem Regal.' : S.shelf === 'want' ? 'Hier landet, was du dir für später merkst.' : 'Hier ist noch nichts.'}<br><button class="btn" data-a="go" data-v="${S.shelf === 'want' && !q ? 'entdecken' : 'neu'}">${S.shelf === 'want' && !q ? 'Vorschläge ansehen' : 'Titel hinzufügen'}</button></div>`}`;
   };
 
-  const label = (x) => (ST[x.type].find((s) => s[0] === x.status) || [])[1] || '';
+  /* bei Hörbüchern heißt es gehört statt gelesen */
+  const stOf = (x) =>
+    x.format === 'audio' ? ST.book.map(([k, l]) => [k, { done: 'Gehört', now: 'Höre ich' }[k] || l]) : ST[x.type];
+  const label = (x) => (stOf(x).find((s) => s[0] === x.status) || [])[1] || '';
   const item = (x, i, src, rk) => {
     const h = has(x);
     return `<button class="li${rk ? ' rk' : ''}" style="--i:${i}" data-a="open" data-v="${src}:${i}">${rk ? `<span class="num">${i + 1}</span>` : ''}${cover(h || x)}<span><strong>${esc(x.title)}</strong>${x.titleEn ? `<span class="mut sm" style="display:block;line-height:1.3">${esc(x.titleEn)}</span>` : ''}<span class="mut sm">${esc([x.author, x.year].filter(Boolean).join(', '))}</span>${x.imdb ? `<p class="sm num" style="font-weight:600">IMDb ${nf(x.imdb, 1)}</p>` : x.score ? `<p class="sm num" style="font-weight:600">TMDB ${nf(x.score, 1)}</p>` : x.stars ? `<p style="margin-top:4px">${stars(x.stars)}</p>` : ''}${x.reason ? `<p>${esc(x.reason)}</p>` : ''}${h ? `<p class="sm" style="font-weight:600">${label(h)}${h.rating ? ', ' + nf(h.rating, 2) + ' Sterne' : ''}</p>` : ''}</span></button>`;
@@ -1037,7 +1074,7 @@
   ${own && S.demo ? '<p class="note">Das ist nur ein Beispiel. Deine Änderungen hier werden nicht gespeichert.</p>' : ''}<div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own && !S.demo ? `${coverBox(x, id)}` : ''}</div><div>
   <h1 lang="de" style="hyphens:auto;overflow-wrap:anywhere">${esc(x.title)}</h1>${x.titleEn ? `<p class="en" lang="en">${esc(x.titleEn)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${esc(x.author)}</p><p class="meta num">${info(x)}</p>
   ${x.reason ? `<p style="margin:-6px 0 22px;font-weight:550">${esc(x.reason)}</p>` : ''}
-  ${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', ST[x.type], x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
+  ${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', stOf(x), x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
   ${own && !now ? `<div class="rate"><span class="st" id="rate" role="slider" tabindex="0" aria-label="Bewertung" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${x.rating || 0}" aria-valuetext="${nf(x.rating, 2)} von 5 Sternen" style="--r:${(x.rating || 0) * 20}%"></span><output class="num">${x.rating ? nf(x.rating, 2) : ''}</output></div>${x.rating ? `<div class="fine"><button data-a="rless" aria-label="Viertelstern weniger"${x.rating <= 0.25 ? ' disabled' : ''}>−</button><span class="mut sm">Viertelstern</span><button data-a="rplus" aria-label="Viertelstern mehr"${x.rating >= 5 ? ' disabled' : ''}>+</button><button class="mut sm txt" data-a="unrate">Entfernen</button></div>` : ''}` : ''}
   ${own && now ? `<div style="margin:22px 0"><label class="lab num" for="pos" id="posl">${posText(x)}</label><input id="pos" type="range" min="0" max="${total(x) || 100}" value="${x.pos || 0}" style="--p:${pct(x)}%">${ser ? `<div class="two" style="margin-top:10px"><button class="btn" data-a="plus">Folge gesehen</button><button class="btn s" data-a="finish">Fertig geschaut</button></div>` : `<button class="btn w" data-a="finish" style="margin-top:10px">${au ? 'Zu Ende gehört' : 'Ausgelesen'}</button>`}</div>` : ''}
   ${
@@ -1068,7 +1105,7 @@
   )}</div></div>${days > 0 ? `<p class="mut sm" style="margin-top:12px">${days === 1 ? 'An einem Tag' : `In ${nf(days)} Tagen`} ${ser ? 'geschaut' : au ? 'gehört' : 'gelesen'}</p>` : ''}`
       : ''
   }
-  ${own && !film && au && !x.minutes ? '<p class="note" style="margin:16px 0 0">Trag über den Stift oben die Hörzeit ein, dann zählt das Hörbuch in deiner Statistik mit.</p>' : ''}
+  ${own && !film && au && !x.minutes ? '<p class="note" style="margin:16px 0 0">' + (heard(x) ? `Hörzeit etwa ${Math.max(1, Math.round(heard(x) / 60))} Stunden, geschätzt. Über den Stift oben kannst du sie genau eintragen.` : 'Trag über den Stift oben die Hörzeit ein, dann zählt das Hörbuch in deiner Statistik mit.') + '</p>' : ''}
   <section class="sec"><h2>Worum es geht</h2>${x.summary ? txt(x.summary) + (x.sumSrc ? `<p class="mut sm src" style="margin-top:10px">Quelle: ${okUrl(x.sumSrc.url) ? `<a href="${esc(x.sumSrc.url)}" target="_blank" rel="noopener">${esc(x.sumSrc.name)}</a>` : esc(x.sumSrc.name)}</p>` : '') : S.busy[ss] ? '' : '<p class="mut">Dazu gibt es noch keinen Text. Über den Stift oben kannst du selbst einen eintragen.</p>'}${S.busy[ss] ? '<p class="load">Angaben werden geladen</p>' : S.err[ss] ? `<p class="mut sm" style="margin:8px 0 12px">${esc(S.err[ss])}</p><button class="btn s" data-a="sum">Noch einmal versuchen</button>` : ''}</section>
   ${film ? watchView(x, id) : ''}
   ${
@@ -1190,9 +1227,12 @@
   }
 
   /* Statistik */
+  /* Kein Katalog nennt die Spieldauer zuverlässig. Ohne eigene Angabe wird sie geschätzt: gut 1,8 Minuten Vorlesen je Seite.
+     Goodreads trägt bei Hörbüchern oft die Stunden als Seitenzahl ein, das sind dann sehr kleine Zahlen. */
+  const heard = (x) => x.minutes || (x.pages > 60 ? Math.round(x.pages * 1.8) : (x.pages || 0) * 60);
   const METR = {
     pages: ['Seiten', (x) => (x.type === 'book' && x.format !== 'audio' ? x.pages || 0 : 0)],
-    hours: ['Hörstunden', (x) => (x.type === 'book' && x.format === 'audio' ? (x.minutes || 0) / 60 : 0)],
+    hours: ['Hörstunden', (x) => (x.type === 'book' && x.format === 'audio' ? heard(x) / 60 : 0)],
     books: ['Bücher', (x) => (x.type === 'book' ? 1 : 0)],
     films: ['Filme', (x) => (x.type === 'film' ? 1 : 0)],
     series: ['Serien', (x) => (x.type === 'series' ? 1 : 0)],
@@ -1264,7 +1304,7 @@
             ? 366
             : 365,
       pages = sum(rd, (x) => x.pages || 0),
-      mins = sum(au, (x) => x.minutes || 0),
+      mins = sum(au, heard),
       long = [...rd].sort((a, c) => (c.pages || 0) - (a.pages || 0))[0],
       best = [...P]
         .filter((x) => x.rating)
@@ -1303,12 +1343,17 @@
       rm = Math.max(...rs, 1),
       no = done.filter((x) => !x.finished).length,
       np = rd.filter((x) => !x.pages).length,
-      nm = au.filter((x) => !x.minutes).length,
+      nm = au.filter((x) => !heard(x)).length,
+      ne = au.filter((x) => !x.minutes && heard(x)).length,
       ng = gp.filter((x) => !x.genre).length;
     const hint = [
       !all && no && `${no} Titel ohne Datum zählen nur unter Gesamt.`,
       np && `${np === 1 ? 'Bei 1 Buch fehlt' : `Bei ${np} Büchern fehlt`} die Seitenzahl.`,
       nm && `${nm === 1 ? 'Bei 1 Hörbuch fehlt' : `Bei ${nm} Hörbüchern fehlt`} die Hörzeit.`,
+      ne && `Bei ${ne === 1 ? '1 Hörbuch' : ne + ' Hörbüchern'} ist die Hörzeit aus der Seitenzahl geschätzt.`,
+      S.metric === 'hours' &&
+        !au.length &&
+        'Als Hörbuch zählt ein Titel, wenn auf seiner Seite bei Format „Hörbuch“ gewählt ist.',
     ]
       .filter(Boolean)
       .join(' ');
@@ -1400,7 +1445,7 @@
       ),
       hear: sum(
         bk.filter((x) => x.format === 'audio'),
-        (x) => x.minutes,
+        heard,
       ),
       watch: sum(fm, (x) => x.minutes) + sum(sr, (x) => epi(x) * (x.minutes || 0)),
       mo,
@@ -1751,6 +1796,7 @@
     if (r === 'rueckblick' && first) $('.story').focus();
     if (first) {
       autoSum();
+      if (/^t-/.test(r)) setTimeout(() => (titles(), faster()), 50);
       if (r === 'freunde') loadFriends();
       if (r === 'entdecken' && S.disc === 'ch') loadChart();
     }
@@ -2306,10 +2352,11 @@
       loadChart();
     },
     look(v) {
-      S.look = v;
+      const k = S.kind === 'book' ? 'look' : 'look2';
+      S[k] = v;
       fx = 1;
       try {
-        localStorage.setItem('regal-look', v);
+        localStorage.setItem('regal-' + k, v);
       } catch {}
       render();
     },
@@ -2800,6 +2847,7 @@
       }
       if (p.summary !== (x.summary || '')) p.sumSrc = undefined;
       if (p.title !== x.title || p.titleEn !== (x.titleEn || '')) p.dt = 1; // selbst geschrieben: nicht mehr nachschlagen
+      if (p.genre !== x.genre) p.gx = 1;
       if (!p.title) return;
       S.edit = S.form = null;
       if (draft) S.drafts[id] = { ...x, ...p };
@@ -3242,6 +3290,7 @@
     try {
       const l = localStorage.getItem('regal-look');
       if (/^(cover|spine|stack)$/.test(l)) S.look = l;
+      if (localStorage.getItem('regal-look2') === 'scene') S.look2 = 'scene';
       pendingInvite = sessionStorage.getItem('regal-inv') || '';
     } catch {}
     const inv = /^#einladung-([\w-]{10,80})$/.exec(location.hash);
@@ -3296,13 +3345,18 @@
     warming = false;
   }
   /* Open Library liefert Cover langsam und manchmal Scans aus Bibliotheken. Wo Apple antwortet, bekommt jedes Buch
-     nach und nach das schnelle deutsche Cover. Bücher ganz ohne Cover werden auf jedem Gerät nachgeschlagen. */
+     nach und nach das schnelle deutsche Cover. Bücher ohne Cover und solche, deren deutscher Titel erst nachgeschlagen
+     wurde, versucht jedes Gerät. Das gerade geöffnete Buch kommt immer zuerst dran. */
   let swapAt = 0;
+  const openId = () => (/^t-/.test(route()) ? route().slice(2) : ''),
+    pick = (l) => l.find((y) => y.id === openId()) || l[0];
   async function faster() {
     if (S.demo || !S.ready || document.hidden || S.imp || S.busy.gen || S.busy.add || Date.now() < swapAt) return;
     const slow = (y) => !y.img || /covers\.openlibrary\.org|books\.google\.com/.test(y.img),
-      open = list().filter((y) => y.type === 'book' && !y.cover && y.author && slow(y));
-    const x = (Api.apple && open.find((y) => !y.ac && y.lang !== 'en')) || open.find((y) => !y.img && !y.gc);
+      open = list().filter((y) => y.type === 'book' && !y.cover && y.author && slow(y)),
+      shop = Api.apple ? open.filter((y) => !y.ac && y.lang !== 'en') : [],
+      rest = open.filter((y) => !y.gc && (!y.img || (y.dt && y.titleEn && y.lang !== 'en')));
+    const x = pick(shop.concat(rest));
     if (!x) return;
     swapAt = Date.now() + 6e4;
     const put = (p) => {
@@ -3315,12 +3369,12 @@
       }
     };
     try {
-      if (Api.apple && !x.ac && x.lang !== 'en') {
+      if (shop.includes(x)) {
         const f = await Api.shop(x);
         put(f?.lang === 'de' && f.img ? { img: f.img, enCover: undefined, ac: 1 } : { ac: 1 });
       } else {
         const l = await Api.covers(x, true);
-        put(l[0] ? { img: l[0], gc: 1 } : { gc: 1 });
+        put(l[0] ? { img: l[0], enCover: undefined, gc: 1 } : { gc: 1 });
       }
       swapAt = 0;
     } catch {
@@ -3331,25 +3385,35 @@
   const GERMAN =
     /[äöüß]|(^|\s)(der|die|das|den|dem|des|ein|eine|einer|und|im|am|vom|zum|zur|von|für|mit|wie|auf|aus|ist|nicht|ich|wir|wenn)(\s|$)/i;
   let titleAt = 0;
-  async function titles() {
-    if (S.demo || !S.ready || document.hidden || S.imp || S.busy.gen || S.busy.add || S.edit || Date.now() < titleAt) return;
-    const x = list().find((y) => y.type === 'book' && !y.dt && y.author && !GERMAN.test(y.title));
-    if (!x) return;
-    titleAt = Date.now() + 6e4;
+  const looking = new Set();
+  async function title1(x) {
+    looking.add(x.id);
     try {
       const f = await Api.deTitle(x),
         c0 = S.items[x.id];
       if (c0 && c0.title === x.title) {
-        /* mit dem deutschen Titel darf der Laptop auch noch einmal nach dem deutschen Cover suchen */
-        patchId(x.id, false, f ? { ...f, dt: 1, ac: undefined } : { dt: 1 });
+        /* mit dem deutschen Titel noch einmal nach dem deutschen Cover suchen */
+        patchId(x.id, false, f ? { ...f, dt: 1, ac: undefined, gc: undefined } : { dt: 1 });
         if (f) soft();
+        if (f && x.id === openId()) faster();
       }
-      titleAt = 0;
     } catch {
-      titleAt = Date.now() + 1.2e5;
+      titleAt = Date.now() + 6e4;
     }
+    looking.delete(x.id);
   }
-  setInterval(titles, 2500);
+  function titles() {
+    if (S.demo || !S.ready || document.hidden || S.imp || S.busy.gen || S.busy.add || S.edit || Date.now() < titleAt) return;
+    /* einmalig: Klassiker, die beim Import falsch eingeordnet wurden */
+    for (const y of list())
+      if (y.type === 'book' && !y.gx && y.genre !== 'Klassiker' && Api.classic(y.genre, y.year))
+        patchId(y.id, false, { genre: 'Klassiker', gx: 1 });
+    const l = list().filter((y) => y.type === 'book' && !y.dt && y.author && !looking.has(y.id) && !GERMAN.test(y.title));
+    l.sort((a, b) => (b.id === openId()) - (a.id === openId()));
+    /* drei gleichzeitig, das geöffnete Buch sofort */
+    for (const y of l.slice(0, Math.max(0, 3 - looking.size) || (l[0]?.id === openId() ? 1 : 0))) title1(y);
+  }
+  setInterval(titles, 1500);
   setTimeout(warm, 2500);
   setInterval(warm, 30000);
   setInterval(faster, 6000);

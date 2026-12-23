@@ -1507,3 +1507,130 @@ select[data-y] {
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
+
+/* Szenenansicht: Filme als Filmstreifen, Serien als Bildschirme */
+.shot {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  position: relative;
+}
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.shot img.po {
+  object-position: 50% 22%;
+}
+.strips,
+.screens {
+  margin-top: 14px;
+}
+.strips {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.strip {
+  position: relative;
+  background: #1d1d1f;
+  padding: 7px 28px;
+  display: grid;
+  gap: 7px;
+  border-radius: 3px;
+}
+.strip::before,
+.strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 8px;
+  width: 12px;
+  background: var(--bg);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='24'%3E%3Crect y='4' width='12' height='16' rx='3'/%3E%3C/svg%3E") repeat-y 0 0 / 12px 24px;
+}
+.strip::after {
+  left: auto;
+  right: 8px;
+}
+.strip button {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  text-align: start;
+}
+.scap {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 34px 12px 10px;
+  color: #fff;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.78));
+  display: block;
+}
+.scap b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+}
+.scap > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  margin-top: 3px;
+  --ink: #fff;
+  --faint: rgb(255 255 255 / 0.35);
+}
+.screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 26px 16px;
+  align-items: start;
+}
+.screens button {
+  text-align: start;
+  display: block;
+}
+.screens b {
+  display: block;
+  font-size: 15px;
+  line-height: 1.25;
+  font-weight: 600;
+  margin: 18px 0 4px;
+}
+.tv {
+  display: block;
+  position: relative;
+  border: 4px solid #2a2a2d;
+  border-radius: 9px;
+  background: #2a2a2d;
+}
+.tv .shot {
+  border-radius: 5px;
+}
+/* Standfuß */
+.tv::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 32%;
+  right: 32%;
+  height: 3px;
+  border-radius: 2px;
+  background: #2a2a2d;
+}
+.tv i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: #fff;
+  border-radius: 0 2px 2px 5px;
+}
