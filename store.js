@@ -76,7 +76,7 @@ window.Store = (() => {
     emit();
   }
   /* Abmelden: alles von diesem Gerät entfernen */
-  function wipe() { for (const k of ['items', 'queue', 'base', 'since', 'keys']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
+  function wipe() { for (const k of ['items', 'queue', 'base', 'since', 'keys', 'antworten']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
   const fail = e => { throw Object.assign(new Error(e.message), { code: e.code || e.name, status: e.status }); };
 
   addEventListener('online', () => sync());
@@ -109,6 +109,19 @@ window.Store = (() => {
     async invite() { const { data, error } = await sb.rpc('create_invite'); if (error) fail(error); return data; },
     async accept(code) { const { data, error } = await sb.rpc('accept_invite', { invite: code }); if (error) fail(error); return data; },
     async friends() { const { data, error } = await sb.rpc('friends_overview'); if (error) fail(error); return data || []; },
+    /* Empfehlungen und ganze Listen gibt es erst, wenn das SQL zu Update 12 ausgeführt ist. null heißt: noch nicht vorhanden. */
+    async recs() {
+      if (!cloud || !user) return null;
+      const late = read('antworten', []);
+      for (const a of late) { const { error } = await sb.rpc('answer_recommendations', a); if (error) break; put('antworten', read('antworten', []).filter(b => b.ids[0] !== a.ids[0])); }
+      const { data, error } = await sb.rpc('open_recommendations');
+      if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); }
+      const done = new Set(read('antworten', []).flatMap(a => a.ids)); return (data || []).filter(r => !done.has(r.id));
+    },
+    async recommend(to, key, item, message) { const { data, error } = await sb.rpc('send_recommendation', { to_ids: to, item_key: key, item, message }); if (error) fail(error); return data; },
+    /* ohne Netz gemerkt und beim nächsten Laden nachgeholt */
+    async answerRec(ids, accepted) { const a = { ids, accepted }; put('antworten', [...read('antworten', []), a]); const { error } = await sb.rpc('answer_recommendations', a); if (!error) put('antworten', read('antworten', []).filter(b => b.ids[0] !== ids[0])); },
+    async friendTitles(friend, kind) { const { data, error } = await sb.rpc('friend_titles', { friend, kind }); if (error) fail(error); return data || []; },
     async unfriend(id) { const { error } = await sb.rpc('remove_friend', { friend: id }); if (error) fail(error); },
     async chart(id) { if (!cloud || !user) return null; const { data } = await sb.from('charts').select('data,updated_at').eq('id', id).maybeSingle(); return data; },
     /* eigenes Cover: ohne Konto als kleines Bild auf dem Gerät, sonst im Online-Speicher */

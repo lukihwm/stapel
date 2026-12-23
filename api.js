@@ -549,8 +549,8 @@ window.Api = (() => {
     return r.slice(0, 100);
   }
   async function trendingBooks() {
-    const b = await get(`${OL}/trending/weekly.json?limit=20`);
-    return (b.works || []).map(olBook).slice(0, 20);
+    const b = await get(`${OL}/trending/weekly.json?limit=100`, { timeout: 25000 }), seen = new Set();
+    return (b.works || []).filter(d => d.title && !JUNK.test(d.title)).map(olBook).filter(x => !seen.has(x.ol) && seen.add(x.ol));
   }
   /* ---------------------------------------------------- Filme und Serien */
   const IMG = 'https://image.tmdb.org/t/p/';
@@ -578,9 +578,15 @@ window.Api = (() => {
     for (const t of uniq([x.title, x.titleEn])) { const r = await searchScreen(x.type, t), near = r.filter(y => !x.year || !y.year || Math.abs(y.year - x.year) < 2); const hit = near.find(y => [kt(y.title), kt(y.titleEn)].includes(kt(t))) || near[0]; if (hit) return hit; }
   }
   function watch(d) {
-    const w = d['watch/providers']?.results?.DE, n = a => uniq((a || []).map(p => p.provider_name)).slice(0, 10);
+    const w = (d['watch/providers'] || d).results?.DE, n = a => uniq((a || []).map(p => String(p.provider_name).trim())).slice(0, 40);
     const day = TODAY(), at = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-    return { at, flat: n(w?.flatrate), free: n([...(w?.free || []), ...(w?.ads || [])]), rent: n([...(w?.rent || []), ...(w?.buy || [])]), cinema: [], src: [{ title: 'JustWatch', url: w?.link || 'https://www.justwatch.com/de' }] };
+    return { at, v: 2, flat: n(w?.flatrate), free: n([...(w?.free || []), ...(w?.ads || [])]), rent: n([...(w?.rent || []), ...(w?.buy || [])]), cinema: [], src: [{ title: 'JustWatch', url: w?.link || 'https://www.justwatch.com/de' }] };
+  }
+  /* nur die Streaminganbieter, für die Auffrischung im Hintergrund */
+  async function streams(x) {
+    const id = x.tmdb || (await findScreen(x))?.tmdb; if (!id) return { watch: watch({}) };
+    const d = await tmdb(`${kind(x.type)}/${id}/watch/providers`).catch(e => { if (e.status === 404) return {}; throw e; });
+    return drop({ tmdb: x.tmdb ? undefined : id, watch: watch(d) });
   }
   /* Filme eines Regisseurs und Serien eines Serienschöpfers, sortiert nach der Zahl der Bewertungen */
   async function byMaker(name, x) {
@@ -628,8 +634,11 @@ window.Api = (() => {
     if (k === 'tv') q['vote_count.gte'] = Math.round(q['vote_count.gte'] / 3);
     if (y) { q[f + '.gte'] = y + '-01-01'; q[f + '.lte'] = y + '-12-31'; } else if (dec) { q[f + '.gte'] = dec + '-01-01'; q[f + '.lte'] = +dec + 9 + '-12-31'; }
     if (genre && genreIds[k][genre]) q.with_genres = genreIds[k][genre];
-    const one = await tmdb('discover/' + k, q), more = await Promise.all([2, 3, 4, 5].filter(p => p <= one.total_pages).map(p => tmdb('discover/' + k, { ...q, page: p }).catch(() => ({})))), seen = new Set();
-    return [one, ...more].flatMap(p => p.results || []).filter(d => !seen.has(d.id) && seen.add(d.id)).map(d => ({ ...card(d, type), score: Math.round(d.vote_average * 10) / 10 }));
+    let one = await tmdb('discover/' + k, q);
+    /* für die Top 250 reichen die strengen Grenzen manchmal nicht, dann einmal lockern */
+    if (!y && !dec && one.total_results < 250) { q['vote_count.gte'] = Math.round(q['vote_count.gte'] / 2.5); one = await tmdb('discover/' + k, q); }
+    const more = await Promise.all(Array.from({ length: 12 }, (_, i) => i + 2).filter(p => p <= one.total_pages).map(p => tmdb('discover/' + k, { ...q, page: p }).catch(() => ({})))), seen = new Set();
+    return [one, ...more].flatMap(p => p.results || []).filter(d => !seen.has(d.id) && seen.add(d.id)).slice(0, 250).map(d => ({ ...card(d, type), score: Math.round(d.vote_average * 10) / 10 }));
   }
   /* Empfehlungen von TMDB, zwei Seiten, dahinter Titel mit gleichen Themen */
   const similarScreen = async x => {
@@ -650,7 +659,7 @@ window.Api = (() => {
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     best: (type, f, own) => type === 'book' ? bestBooks(f, own) : bestScreen(type, f),
-    harvest, bestFile,
+    harvest, bestFile, streams,
     trendingBooks, apple: APPLE, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),
