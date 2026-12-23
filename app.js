@@ -484,7 +484,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '23.12.2026, 10:00 Uhr';
+  const VERSION = '23.12.2026, 10:30 Uhr';
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -700,9 +700,8 @@
           w = 66 + (k % 6) * 6,
           h = x.pages ? clamp(26, x.pages * 0.05, 62) : 30,
           av = (W * w) / 100 - 54,
-          f = clamp(11, Math.min(h * 0.5, av / (x.title.length * 0.56)), 21),
-          fit = x.title.length * f * 0.56 + last(x.author).length * 7 + 14 < av;
-        return `<button class="bk" ${tid(x)} style="${vars(x)};--i:${Math.min(l.length - 1 - i, 18)};width:${w}%;height:${Math.round(h)}px;margin-left:${clamp(0, (100 - w) / 2 + ((k % 7) - 3) * 1.6, 100 - w).toFixed(1)}%"><b style="font-size:${f.toFixed(1)}px">${esc(x.title)}</b>${fit ? `<i style="font-size:12px">${esc(last(x.author))}</i>` : ''}</button>`;
+          f = clamp(11, Math.min(h * 0.5, av / (x.title.length * 0.56)), 21);
+        return `<button class="bk" ${tid(x)} style="${vars(x)};--i:${Math.min(l.length - 1 - i, 18)};width:${w}%;height:${Math.round(h)}px;margin-left:${clamp(0, (100 - w) / 2 + ((k % 7) - 3) * 1.6, 100 - w).toFixed(1)}%"><b style="font-size:${f.toFixed(1)}px">${esc(x.title)}</b></button>`;
       })
       .join('')}</div>`;
   function stacks(l) {
@@ -1022,7 +1021,7 @@
     const days =
       x.started && x.finished && x.status === 'done' ? Math.round((new Date(x.finished) - new Date(x.started)) / 864e5) + 1 : 0;
     return `<div class="${film ? 'film' : ''}"><div class="top${film ? ' ov' : ''}"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button><span style="flex:1"></span><button class="ic" data-a="edit" aria-label="Angaben bearbeiten">${ico('edit')}</button></div>${film ? scene(x) : ''}
-  ${own && S.demo ? '<p class="note">Das ist nur ein Beispiel. Deine Änderungen hier werden nicht gespeichert.</p>' : ''}<div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own && !S.demo ? `<div class="covb"><label>${S.busy.cov ? 'Wird hochgeladen' : picOf(x) ? 'Anderes Cover' : 'Cover hinzufügen'}<input id="cov" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>${x.cover ? '<button data-a="nocov">Eigenes entfernen</button>' : ''}</div>` : ''}</div><div>
+  ${own && S.demo ? '<p class="note">Das ist nur ein Beispiel. Deine Änderungen hier werden nicht gespeichert.</p>' : ''}<div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own && !S.demo ? `${coverBox(x, id)}` : ''}</div><div>
   <h1 lang="de" style="hyphens:auto;overflow-wrap:anywhere">${esc(x.title)}</h1>${x.titleEn ? `<p class="en" lang="en">${esc(x.titleEn)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${esc(x.author)}</p><p class="meta num">${info(x)}</p>
   ${x.reason ? `<p style="margin:-6px 0 22px;font-weight:550">${esc(x.reason)}</p>` : ''}
   ${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', ST[x.type], x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
@@ -1095,6 +1094,16 @@
         )
         .join('') || '<p style="margin-bottom:12px">Zurzeit bei keinem bekannten Anbieter in Deutschland.</p>'
     }<p class="mut sm src">Stand ${dd(w.at)}, Deutschland. Quelle: <a href="${esc(okUrl(w.src?.[0]?.url) ? w.src[0].url : 'https://www.justwatch.com/de')}" target="_blank" rel="noopener">JustWatch</a></p></section>`;
+  };
+  /* Cover aussuchen: gefundene zur Auswahl, dazu ein eigenes Bild */
+  const coverBox = (x, id) => {
+    const own = `<label>${S.busy.cov ? 'Wird hochgeladen' : 'Eigenes Bild'}<input id="cov" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>`;
+    if (x.type !== 'book')
+      return `<div class="covb">${own.replace('Eigenes Bild', picOf(x) ? 'Anderes Cover' : 'Cover hinzufügen')}${x.cover ? '<button data-a="nocov">Zurücksetzen</button>' : ''}</div>`;
+    if (S.cv?.id !== id)
+      return `<div class="covb"><button data-a="covs">${picOf(x) ? 'Anderes Cover' : 'Cover hinzufügen'}</button></div>`;
+    const l = S.cv.l;
+    return `<div class="covs">${l ? (l.length ? `<div class="cvr">${l.map((u, i) => `<button data-a="cset" data-v="${i}" aria-label="Cover ${i + 1}" aria-pressed="${picOf(x) === u}"><img src="${esc(u)}" alt=""${cors(u)}></button>`).join('')}</div>` : '<p>Keine weiteren Cover gefunden.</p>') : '<p class="load">Cover werden gesucht</p>'}</div><div class="covb">${own}${x.cover ? '<button data-a="nocov">Zurücksetzen</button>' : ''}<button data-a="covs">Schließen</button></div>`;
   };
   const quote = (q, b = '') =>
     `<blockquote>${esc(q.t)}<footer><span>${q.p ? 'Seite ' + nf(q.p) : ''}</span>${b}</footer></blockquote>`;
@@ -1657,7 +1666,7 @@
     if (cur !== r) {
       if (cur) scr[cur] = scrollY;
       if (cur) {
-        S.edit = S.form = S.del = S.zq = S.qx = null;
+        S.edit = S.form = S.del = S.zq = S.qx = S.cv = null;
         S.zt = S.zp = '';
         S.ge = false;
       }
@@ -2402,7 +2411,31 @@
       toast('Gelöscht');
       location.replace('#' + (S.tab || 'regal'));
     },
+    async covs() {
+      const { id, x } = curItem();
+      if (S.cv?.id === id) {
+        S.cv = null;
+        render();
+        return;
+      }
+      const me = (S.cv = { id });
+      render();
+      const l = await Api.covers(x).catch(() => []);
+      if (S.cv !== me) return;
+      me.l = l;
+      soft();
+    },
+    cset(i) {
+      const { id } = curItem(),
+        u = S.cv?.l?.[+i];
+      if (!u) return;
+      S.cv = null;
+      patch({ cover: u, tone: undefined, toneOf: undefined });
+      paint(id);
+      render();
+    },
     nocov() {
+      S.cv = null;
       patch({ cover: undefined, tone: undefined, toneOf: undefined });
       paint(curItem().id);
       render();
@@ -3194,34 +3227,41 @@
     } catch {}
     warming = false;
   }
-  /* Open Library liefert Cover langsam. Wo Apple antwortet, bekommt jedes Buch nach und nach das schnelle deutsche Cover. */
+  /* Open Library liefert Cover langsam und manchmal Scans aus Bibliotheken. Wo Apple antwortet, bekommt jedes Buch
+     nach und nach das schnelle deutsche Cover. Bücher ganz ohne Cover werden auf jedem Gerät nachgeschlagen. */
   let swapAt = 0;
   async function faster() {
-    if (!Api.apple || S.demo || !S.ready || document.hidden || S.imp || S.busy.gen || Date.now() < swapAt) return;
-    const x = list().find(
-      (y) =>
-        y.type === 'book' &&
-        !y.cover &&
-        !y.ac &&
-        y.lang !== 'en' &&
-        y.author &&
-        (!y.img || /covers\.openlibrary\.org/.test(y.img)),
-    );
+    if (S.demo || !S.ready || document.hidden || S.imp || S.busy.gen || S.busy.add || Date.now() < swapAt) return;
+    const slow = (y) => !y.img || /covers\.openlibrary\.org|books\.google\.com/.test(y.img),
+      open = list().filter((y) => y.type === 'book' && !y.cover && y.author && slow(y));
+    const x = (Api.apple && open.find((y) => !y.ac && y.lang !== 'en')) || open.find((y) => !y.img && !y.gc);
     if (!x) return;
+    swapAt = Date.now() + 6e4;
+    const put = (p) => {
+      const c0 = S.items[x.id];
+      if (!c0 || c0.cover) return;
+      patchId(x.id, false, p);
+      if (p.img) {
+        paint(x.id);
+        soft();
+      }
+    };
     try {
-      const f = await Api.shop(x),
-        cur0 = S.items[x.id];
-      if (!cur0 || cur0.cover) return;
-      const p = f?.lang === 'de' && f.img ? { img: f.img, enCover: undefined } : {};
-      patchId(x.id, false, { ...p, ac: 1 });
-      if (p.img) soft();
+      if (Api.apple && !x.ac && x.lang !== 'en') {
+        const f = await Api.shop(x);
+        put(f?.lang === 'de' && f.img ? { img: f.img, enCover: undefined, ac: 1 } : { ac: 1 });
+      } else {
+        const l = await Api.covers(x, true);
+        put(l[0] ? { img: l[0], gc: 1 } : { gc: 1 });
+      }
+      swapAt = 0;
     } catch {
-      swapAt = Date.now() + 6e5;
+      swapAt = Date.now() + 3e5;
     }
   }
   setTimeout(warm, 2500);
   setInterval(warm, 30000);
-  setInterval(faster, 4000);
+  setInterval(faster, 6000);
 
   /* Neue Version selbst holen: beim Zurückkommen in die App und alle fünf Minuten nachsehen.
      Neu geladen wird nur, wenn gerade nichts eingegeben, gesucht oder importiert wird. */

@@ -94,6 +94,7 @@ button {
   }
 }
 html {
+  -webkit-tap-highlight-color: transparent;
   touch-action: pan-x pan-y;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -131,8 +132,11 @@ html {
   flex: none;
   margin: 0 -6px;
 }
-.ic:hover {
-  background: var(--field);
+/* nur mit Maus: am Handy bliebe der Kreis nach dem Tippen stehen */
+@media (hover: hover) and (pointer: fine) {
+  .ic:hover {
+    background: var(--field);
+  }
 }
 svg.i {
   width: 25px;
@@ -997,6 +1001,16 @@ blockquote footer button {
   justify-content: space-between;
   color: #fff;
 }
+/* Pfeile und Schließen im Rückblick: kein Kreis, kein Zusammenziehen */
+.snav .ic,
+.sbar .ic {
+  background: none;
+  scale: 1;
+  transition: none;
+}
+.story .hu.num {
+  letter-spacing: -0.02em;
+}
 .look {
   display: flex;
   align-items: center;
@@ -1461,4 +1475,35 @@ nav a[aria-current] svg {
   width: 100%;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.covs {
+  width: calc(100% + 40px);
+  min-width: 0;
+  text-align: center;
+  margin-top: 18px;
+}
+.cvr {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 4px 20px 10px;
+  scrollbar-width: none;
+}
+.cvr button {
+  flex: none;
+  height: 132px;
+  border-radius: 6px;
+}
+.cvr img {
+  height: 132px;
+  width: auto;
+  min-width: 60px;
+  border-radius: 6px;
+  display: block;
+  background: var(--field);
+}
+.cvr button[aria-pressed='true'] img {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }

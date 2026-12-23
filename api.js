@@ -65,7 +65,7 @@ window.Api = (() => {
   };
   const LATIN = /^[\u0000-\u024F\u2010-\u2026]+$/;
   function olBook(d) {
-    const e = d.editions?.docs?.[0], de = e?.language?.includes('ger');
+    const e = d.editions?.docs?.[0], de = (e?.language?.includes('ger') || (e && !e.language?.length && e.isbn?.some(n => /^(978)?3\d{9}$/.test(n))));
     const work = tidy(d.title), title = de ? tidy(e.title, d.title) : work;
     return drop({
       type: 'book', ol: d.key, title, titleEn: kt(work) !== kt(title) && LATIN.test(work) ? work : '', author: (d.author_name || []).slice(0, 2).join(', '),
@@ -144,8 +144,8 @@ window.Api = (() => {
     });
   }
   /* Deutsche Nationalbibliothek: alle deutschen Ausgaben mit Originaltitel, Seitenzahl und Übersetzer */
-  async function dnb(query, n = 100) {
-    const u = 'https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=' + n + '&query=' + encodeURIComponent(`(${query}) and mat=books and spr=ger`);
+  async function dnb(query, n = 100, all0 = false) {
+    const u = 'https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=' + n + '&query=' + encodeURIComponent(`(${query})${all0 ? '' : ' and mat=books'} and spr=ger`);
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
     let xml; try { const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); xml = new DOMParser().parseFromString(await r.text(), 'text/xml'); } finally { clearTimeout(timer); }
     const by = new Map(), flip = s => s.split(',').map(t => t.trim()).filter(t => t && !/^\d{3,4}/.test(t)).reverse().join(' ');
@@ -288,6 +288,33 @@ window.Api = (() => {
   async function appleOne(x) {
     const last = lastName(x.author), b = fold(x.title), l = await apple(`${x.title} ${last}`);
     return l.filter(y => { const a = fold(y.title); return (a === b || a.startsWith(b + ' ') || b.startsWith(a + ' ')) && y.names.some(n => lastName(n) === last); }).sort((p, q) => (q.lang === 'de') - (p.lang === 'de') || q.votes - p.votes)[0];
+  }
+  /* Google zeigt Cover zu einer ISBN auch ohne Schlüssel. Fehlt eins, kommt ein Platzhalter mit immer gleichen Maßen. */
+  const EMPTY = ['', '128x184', '128x170', '575x750', '300x391'];
+  const measure = u => new Promise(ok => { const i = new Image(), t = setTimeout(() => ok(''), 6000); i.onload = () => { clearTimeout(t); ok(i.naturalHeight > i.naturalWidth && i.naturalWidth > 100 ? i.naturalWidth + 'x' + i.naturalHeight : ''); }; i.onerror = () => { clearTimeout(t); ok(''); }; i.src = u; });
+  async function googleCover(isbn) {
+    const u = z => `https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=${z}`;
+    if (EMPTY.includes(await measure(u(1)))) return '';
+    return EMPTY.includes(await measure(u(2))) ? u(1) : u(2);
+  }
+  /* alle Cover, die sich zu einem Buch finden lassen: Apple, Google, dann Open Library mit deutschen Ausgaben zuerst */
+  async function coverChoices(x, first = false) {
+    const last = lastName(x.author), b = fold(x.title), fits = t => { const a = fold(t); return a === b || a.startsWith(b + ' ') || b.startsWith(a + ' '); };
+    const shop = apple(`${x.title} ${last}`).then(l => l.filter(y => y.img && fits(y.title) && y.names.some(n => lastName(n) === last)).sort((p, q) => (q.lang === 'de') - (p.lang === 'de')).slice(0, 4).map(y => y.img)).catch(() => []);
+    const goog = (async () => {
+      const l = raws(String(x.author || '').split(',')[0]).pop(), t = raws(x.title);
+      const d = l && t.length ? await dnb([...t.map(v => 'tit=' + v), 'per=' + l].join(' and '), 30, true).catch(() => []) : [];
+      const n = uniq([x.isbn, ...d.filter(y => fits(y.title)).flatMap(y => y.isbns)]).filter(v => /^\d{13}$/.test(v)).slice(0, 8);
+      return (await Promise.all(n.map(googleCover))).filter(Boolean).sort((p, q) => /zoom=2/.test(q) - /zoom=2/.test(p)); // scharfe zuerst
+    })().catch(() => []);
+    if (first) { const s = await shop; if (s[0]) return s; const g = await goog; if (g[0]) return g; }
+    const ol = (async () => {
+      const works = uniq([x.ol, ...(await olSearch(`${olq(x.title)} ${olq(last)}`, { limit: 3 }).catch(() => [])).filter(y => fits(y.title) || kt(y.titleEn) === kt(x.titleEn || '-')).map(y => y.ol)]).slice(0, 2);
+      const e = (await Promise.all(works.map(k => get(`${OL}${k}/editions.json?limit=80`).then(r => r.entries || []).catch(() => [])))).flat().filter(v => v.covers?.[0] > 0);
+      const de = v => v.languages?.some(l => /ger$/.test(l.key)) || [...(v.isbn_13 || []), ...(v.isbn_10 || [])].some(n => /^(978)?3\d{8}[\dX]$/.test(n));
+      return uniq([...e.filter(de), ...e.filter(v => !de(v))].map(v => v.covers[0])).slice(0, 12).map(olCover);
+    })().catch(() => []);
+    return uniq((await Promise.all([shop, goog, ol])).flat());
   }
   async function dnbOne(x) {
     const l = raws(String(x.author || '').split(',')[0]).pop(), t = raws(x.title); if (!l || !t.length) return;
@@ -478,7 +505,7 @@ window.Api = (() => {
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     best: (type, f) => type === 'book' ? bestBooks(f) : bestScreen(type, f),
-    trendingBooks, nyt, apple: APPLE, shop: appleOne,
+    trendingBooks, nyt, apple: APPLE, shop: appleOne, covers: coverChoices,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),
   };
