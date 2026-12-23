@@ -153,6 +153,7 @@
     stack: '<path d="M4 15.500h15V20H4zM6 11h14v4.500H6zM5 6.500h13V11H5z"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
     edit: '<path d="M4 20l1-4L16.5 4.500a2 2 0 0 1 3 3L8 19z"/>',
+    share: '<path d="M12 15V3.500M8 7l4-3.500L16 7M8 10.500H5.500V20.500h13V10.500H16"/>',
     find: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
     more: '<path d="M4 8h16M4 16h16"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -465,6 +466,7 @@
     disc: 'me',
     look: 'cover',
     look2: 'cover',
+    per: {},
     ch: { book: 'sb', film: 'imdb', series: 'imdbs' },
     cg: '',
     charts: {},
@@ -487,7 +489,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '23.12.2026, 13:10 Uhr';
+  const VERSION = '23.12.2026, 15:30 Uhr';
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -636,7 +638,7 @@
     );
   const demoNote = () =>
     S.demo
-      ? `<p class="note">Das sind nur Beispiele, Änderungen daran werden nicht gespeichert. Sie verschwinden mit deinem <button data-a="go" data-v="neu">ersten Titel</button>, oder du kannst <span style="white-space:nowrap"><button data-a="nodemo">alle Beispiele entfernen</button>.</span></p>`
+      ? `<p class="note">Das sind nur Beispiele, Änderungen daran werden nicht gespeichert. Sie verschwinden mit deinem <button data-a="go" data-v="neu">ersten Titel</button>, oder du kannst <span style="white-space:nowrap"><button data-a="nodemo">alle Beispiele entfernen</button>.</span> Du kommst von Goodreads? <button data-a="gr">So nimmst du deine Liste mit</button></p>`
       : S.offline
         ? `<p class="note">Keine Verbindung. Änderungen werden gesendet, sobald du wieder online bist.</p>`
         : '';
@@ -869,7 +871,7 @@
   const label = (x) => (stOf(x).find((s) => s[0] === x.status) || [])[1] || '';
   const item = (x, i, src, rk) => {
     const h = has(x);
-    return `<button class="li${rk ? ' rk' : ''}" style="--i:${i}" data-a="open" data-v="${src}:${i}">${rk ? `<span class="num">${i + 1}</span>` : ''}${cover(h || x)}<span><strong>${esc(x.title)}</strong>${x.titleEn ? `<span class="mut sm" style="display:block;line-height:1.3">${esc(x.titleEn)}</span>` : ''}<span class="mut sm">${esc([x.author, x.year].filter(Boolean).join(', '))}</span>${x.imdb ? `<p class="sm num" style="font-weight:600">IMDb ${nf(x.imdb, 1)}</p>` : x.score ? `<p class="sm num" style="font-weight:600">TMDB ${nf(x.score, 1)}</p>` : x.stars ? `<p style="margin-top:4px">${stars(x.stars)}</p>` : ''}${x.reason ? `<p>${esc(x.reason)}</p>` : ''}${h ? `<p class="sm" style="font-weight:600">${label(h)}${h.rating ? ', ' + nf(h.rating, 2) + ' Sterne' : ''}</p>` : ''}</span></button>`;
+    return `<button class="li${rk ? ' rk' : ''}" style="--i:${i}" data-a="open" data-v="${src}:${i}">${rk ? `<span class="num">${i + 1}</span>` : ''}${cover(h || x)}<span><strong>${esc(x.title)}</strong>${x.titleEn ? `<span class="mut sm" style="display:block;line-height:1.3">${esc(x.titleEn)}</span>` : ''}<span class="mut sm">${esc([src === 'per' ? '' : x.author, x.year].filter(Boolean).join(', '))}</span>${x.imdb ? `<p class="sm num" style="font-weight:600">IMDb ${nf(x.imdb, 1)}</p>` : x.score ? `<p class="sm num" style="font-weight:600">TMDB ${nf(x.score, 1)}</p>` : x.stars ? `<p style="margin-top:4px">${stars(x.stars)}</p>` : ''}${x.reason ? `<p>${esc(x.reason)}</p>` : ''}${h ? `<p class="sm" style="font-weight:600">${label(h)}${h.rating ? ', ' + nf(h.rating, 2) + ' Sterne' : ''}</p>` : ''}</span></button>`;
   };
   /* Jahresziel */
   const GY = () => new Date().getFullYear(),
@@ -925,7 +927,7 @@
   V.neu = () => `<div class="top">${kindTabs()}</div>
   <form id="sf"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="${{ book: 'Titel, Autor oder ISBN', film: 'Filmtitel', series: 'Serientitel' }[S.kind]}" aria-label="Suchen" value="${esc(S.q)}"><button class="btn w" style="margin-top:12px">Suchen</button></form>
   <div aria-live="polite">${S.busy.add && !S.res ? `<p class="load">${S.busy.add}</p>` : S.err.add ? `<p class="note" style="margin:20px 0 0">${esc(S.err.add)}</p>` : S.res ? (S.res.length ? `<div style="margin-top:14px">${S.res.map((x, i) => item(x, i, 'res')).join('')}</div>` : `<p class="empty">Dazu habe ich nichts Sicheres gefunden.</p>`) : ''}</div>
-  <p style="margin-top:10px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>
+  <p style="margin-top:10px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>${S.kind === 'book' && !S.res ? '<p style="margin-top:10px"><button class="btn s w" data-a="gr">Goodreads-Liste mitnehmen</button></p>' : ''}
   <p class="mut sm src" style="margin-top:22px">${S.kind === 'book' ? 'Buchdaten und Cover von der Deutschen Nationalbibliothek, Apple Books und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`;
   const tmdbNote =
     'Daten und Bilder von <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Diese App nutzt die TMDB-Schnittstelle, wird von TMDB aber weder unterstützt noch geprüft.';
@@ -1032,6 +1034,9 @@
   const small = (y, v) =>
     `<button data-a="open" data-v="${v}">${cover(has(y) || y)}<strong>${esc(y.title)}</strong><span class="mut sm" style="display:block;line-height:1.35">${esc(y.reason || y.author)}</span></button>`;
 
+  /* kein Inhaltstext, nur ein kurzer Lexikonsatz oder nur Englisch. Selbst geschriebene Texte haben keine Quelle. */
+  const foreign = (x) => !!x.summary && !!x.sumSrc && !/^Wikipedia/.test(x.sumSrc.name) && !Api.german(x.summary);
+  const thin = (x) => x.type === 'book' && (!x.summary || foreign(x) || /^Wikipedia/.test(x.sumSrc?.name));
   const txt = (t) =>
     `<div class="txt">${String(t || '')
       .split(/\n+/)
@@ -1053,6 +1058,64 @@
       .map((n) => `<option${String(n) === y ? ' selected' : ''}>${n}</option>`)
       .join('')}</select></div>`;
   };
+  /* Autoren, Regisseure und Serienschöpfer: Antippen zeigt ihre anderen Titel */
+  const makers = (x) =>
+    String(x.author || '')
+      .split(/,\s+/)
+      .filter(Boolean)
+      .map((n) => `<button class="mk" data-a="person" data-v="${esc(n)}">${esc(n)}</button>`)
+      .join(', ');
+  const pkey = (r) => {
+    try {
+      const m = /^p-(book|screen)-(.+)$/.exec(decodeURIComponent(r));
+      return m && { type: m[1], name: m[2] };
+    } catch {}
+  };
+  function personView(r) {
+    const k = pkey(r),
+      p = S.per[r] || {},
+      l = p.list;
+    if (!k) return null;
+    const own = S.demo
+        ? []
+        : list().filter(
+            (x) =>
+              (x.type === 'book') === (k.type === 'book') &&
+              String(x.author)
+                .split(/,\s+/)
+                .some((n) => kt(n) === kt(k.name)),
+          ),
+      seen = own.filter((x) => x.status === 'done'),
+      rt = seen.filter((x) => x.rating),
+      av = rt.length && rt.reduce((n, x) => n + x.rating, 0) / rt.length;
+    const part = (type, h) => {
+      const e = (l || []).map((x, i) => ({ x, i })).filter((v) => v.x.type === type),
+        n = p['n' + type] || 20;
+      return e.length
+        ? `<section style="margin-top:26px">${h ? `<h2>${h}</h2>` : ''}${e
+            .slice(0, n)
+            .map((v) => item(v.x, v.i, 'per'))
+            .join(
+              '',
+            )}${e.length > n ? `<p style="margin-top:18px"><button class="btn s w" data-a="permore" data-v="${type}">Mehr anzeigen</button></p>` : ''}</section>`
+        : '';
+    };
+    const both = l?.some((x) => x.type === 'film') && l.some((x) => x.type === 'series'),
+      kinds = p.x?.type === 'series' ? ['series', 'film'] : ['film', 'series'];
+    return `<div class="top"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button><h1 style="overflow-wrap:anywhere">${esc(k.name)}</h1></div>${seen.length ? `<p style="font-weight:600">${nf(seen.length)} ${k.type === 'book' ? 'gelesen' : 'gesehen'}${av ? `, im Schnitt ${nf(av, 1)} Sterne` : ''}</p>` : ''}<p class="mut sm">Die beliebtesten zuerst</p>
+  ${l ? (l.length ? (k.type === 'book' ? part('book') : kinds.map((t) => part(t, both || t === 'series' ? KD[t].many : '')).join('')) : '<p class="empty">Dazu habe ich nichts gefunden.</p>') : ''}${S.busy['per' + r] ? '<p class="load">Titel werden gesucht</p>' : S.err['per' + r] ? `<p class="note" style="margin-top:20px">${esc(S.err['per' + r])}</p><button class="btn s" data-a="perload">Noch einmal versuchen</button>` : ''}`;
+  }
+  function perLoad(r) {
+    const k = pkey(r),
+      p = (S.per[r] ??= {});
+    if (!k || p.list || S.busy['per' + r]) return;
+    load(
+      'per' + r,
+      'x',
+      () => Api.by(k.type === 'book' ? 'book' : 'film', k.name, p.x),
+      (l) => (S.per[r].list = l),
+    );
+  }
   function detail(x, id, draft) {
     const film = x.type !== 'book',
       ser = x.type === 'series',
@@ -1072,7 +1135,7 @@
         : 0;
     return `<div class="${film ? 'film' : ''}"><div class="top${film ? ' ov' : ''}"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button><span style="flex:1"></span><button class="ic" data-a="edit" aria-label="Angaben bearbeiten">${ico('edit')}</button></div>${film ? scene(x) : ''}
   ${own && S.demo ? '<p class="note">Das ist nur ein Beispiel. Deine Änderungen hier werden nicht gespeichert.</p>' : ''}<div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own && !S.demo ? `${coverBox(x, id)}` : ''}</div><div>
-  <h1 lang="de" style="hyphens:auto;overflow-wrap:anywhere">${esc(x.title)}</h1>${x.titleEn ? `<p class="en" lang="en">${esc(x.titleEn)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${esc(x.author)}</p><p class="meta num">${info(x)}</p>
+  <h1 lang="de" style="hyphens:auto;overflow-wrap:anywhere">${esc(x.title)}</h1>${x.titleEn ? `<p class="en" lang="en">${esc(x.titleEn)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${makers(x)}</p><p class="meta num">${info(x)}</p>
   ${x.reason ? `<p style="margin:-6px 0 22px;font-weight:550">${esc(x.reason)}</p>` : ''}
   ${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', stOf(x), x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
   ${own && !now ? `<div class="rate"><span class="st" id="rate" role="slider" tabindex="0" aria-label="Bewertung" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${x.rating || 0}" aria-valuetext="${nf(x.rating, 2)} von 5 Sternen" style="--r:${(x.rating || 0) * 20}%"></span><output class="num">${x.rating ? nf(x.rating, 2) : ''}</output></div>${x.rating ? `<div class="fine"><button data-a="rless" aria-label="Viertelstern weniger"${x.rating <= 0.25 ? ' disabled' : ''}>−</button><span class="mut sm">Viertelstern</span><button data-a="rplus" aria-label="Viertelstern mehr"${x.rating >= 5 ? ' disabled' : ''}>+</button><button class="mut sm txt" data-a="unrate">Entfernen</button></div>` : ''}` : ''}
@@ -1106,7 +1169,7 @@
       : ''
   }
   ${own && !film && au && !x.minutes ? '<p class="note" style="margin:16px 0 0">' + (heard(x) ? `Hörzeit etwa ${Math.max(1, Math.round(heard(x) / 60))} Stunden, geschätzt. Über den Stift oben kannst du sie genau eintragen.` : 'Trag über den Stift oben die Hörzeit ein, dann zählt das Hörbuch in deiner Statistik mit.') + '</p>' : ''}
-  <section class="sec"><h2>Worum es geht</h2>${x.summary ? txt(x.summary) + (x.sumSrc ? `<p class="mut sm src" style="margin-top:10px">Quelle: ${okUrl(x.sumSrc.url) ? `<a href="${esc(x.sumSrc.url)}" target="_blank" rel="noopener">${esc(x.sumSrc.name)}</a>` : esc(x.sumSrc.name)}</p>` : '') : S.busy[ss] ? '' : '<p class="mut">Dazu gibt es noch keinen Text. Über den Stift oben kannst du selbst einen eintragen.</p>'}${S.busy[ss] ? '<p class="load">Angaben werden geladen</p>' : S.err[ss] ? `<p class="mut sm" style="margin:8px 0 12px">${esc(S.err[ss])}</p><button class="btn s" data-a="sum">Noch einmal versuchen</button>` : ''}</section>
+  <section class="sec"><h2>Inhalt</h2>${x.summary && !foreign(x) ? txt(x.summary) + (x.sumSrc ? `<p class="mut sm src" style="margin-top:10px">Quelle: ${okUrl(x.sumSrc.url) ? `<a href="${esc(x.sumSrc.url)}" target="_blank" rel="noopener">${esc(x.sumSrc.name)}</a>` : esc(x.sumSrc.name)}</p>` : '') : S.busy[ss] || x.blurb ? '' : S.txt === id ? '<p class="load">Der Text wird gesucht</p>' : '<p class="mut">Dazu gibt es noch keinen Text. Über den Stift oben kannst du selbst einen eintragen.</p>'}${x.blurb && okUrl(x.blurb) && thin(x) ? `<p style="margin-top:14px"><a class="btn s" href="${esc(x.blurb)}" target="_blank" rel="noopener">Klappentext lesen</a></p><p class="mut sm" style="margin-top:8px">Öffnet die Seite der Deutschen Nationalbibliothek.</p>` : ''}${S.busy[ss] ? '<p class="load">Angaben werden geladen</p>' : S.err[ss] ? `<p class="mut sm" style="margin:8px 0 12px">${esc(S.err[ss])}</p><button class="btn s" data-a="sum">Noch einmal versuchen</button>` : ''}</section>
   ${film ? watchView(x, id) : ''}
   ${
     sg?.length > 1
@@ -1185,13 +1248,41 @@
   <p class="sec">${S.del === 'freund' ? `<span class="lab">${esc(f.name)} entfernen? Ihr seht euch dann gegenseitig nicht mehr.</span><span class="two"><button class="btn" data-a="unf">Entfernen</button><button class="btn s" data-a="del0">Behalten</button></span>` : '<button class="mut" data-a="askunf" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Aus deinen Freunden entfernen</button>'}</p>`;
     return `<div class="top"><button class="ic" data-a="go" data-v="${S.tab || 'regal'}" aria-label="Zurück">${ico('back')}</button><h1>Freunde</h1></div>
   ${S.busy.fr && !fs ? '<p class="load">Wird geladen</p>' : S.err.fr ? `<p class="note">${esc(S.err.fr)}</p>` : fs?.length ? fs.map((f) => `<button class="fr" data-a="friend" data-v="${esc(f.id)}"><span><strong>${esc(f.name)}</strong><span class="mut sm num">${yearLine(f)}</span>${f.now[0] ? `<span class="sm" style="display:block;margin-top:4px">${f.now[0].type === 'book' ? 'Liest' : 'Schaut'} gerade ${esc(f.now[0].title)}</span>` : ''}</span><span class="minis">${[...f.now, ...f.done].slice(0, 3).map(cover).join('')}</span></button>`).join('') : '<p class="empty" style="padding:24px 0">Noch ist niemand dabei. Verschicke einen Einladungslink, dann seht ihr gegenseitig euren Fortschritt.</p>'}
-  <section class="sec"><h2>Freunde einladen</h2><p style="margin:8px 0 16px">Wer den Link öffnet und sich anmeldet, ist mit dir befreundet. Der Link gilt 14 Tage, ein neuer macht den alten ungültig. Deine Notizen, Zitate und verborgenen Titel sieht niemand.</p>${S.inv ? `<input id="invl" readonly value="${esc(inviteUrl(S.inv))}" aria-label="Einladungslink"><div class="two" style="margin-top:12px"><button class="btn" data-a="share">Link teilen</button><button class="btn s" data-a="inv">Neuer Link</button></div>` : `<button class="btn w" data-a="inv"${S.busy.inv ? ' disabled' : ''}>Einladungslink erstellen</button>`}</section>`;
+  <section class="sec"><h2>Freunde einladen</h2><p style="margin:8px 0 16px">Wer den Link öffnet und sich anmeldet, ist mit dir befreundet. Der Link gilt 14 Tage, ein neuer macht den alten ungültig. Deine Notizen, Zitate und verborgenen Titel sieht niemand.</p>${S.inv ? `<input id="invl" readonly value="${esc(inviteUrl(S.inv))}" aria-label="Einladungslink"><div class="two" style="margin-top:12px"><button class="btn" data-a="share">Link teilen</button><button class="btn s" data-a="inv">Neuer Link</button></div>` : `<button class="btn w" data-a="inv"${S.busy.inv ? ' disabled' : ''}>Einladungslink erstellen</button>`}</section>
+  <section class="sec"><h2>Einladung einlösen</h2><p style="margin:8px 0 16px">Du hast einen Link bekommen, aber ihr seht euch hier nicht? Füge ihn ein, dann seid ihr verbunden.</p><form id="af"><input id="a-link" autocomplete="off" autocapitalize="off" placeholder="Einladungslink" aria-label="Einladungslink"><button class="btn s w" style="margin-top:12px">Einlösen</button></form></section>`;
   };
+  /* Hinweis für Safari am iPhone und iPad: So kommt Stapel auf den Home-Bildschirm */
+  const UA = navigator.userAgent,
+    ios = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1),
+    safari = /Version\/\d.*Safari\//.test(UA) && !/CriOS|FxiOS|EdgiOS|OPT\/|OPiOS|GSA\/|DuckDuckGo/.test(UA),
+    canHome = () => ios && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+  const homeSteps = () =>
+    `${safari ? '' : '<p>Öffne diese Seite zuerst in Safari.</p>'}<ol class="steps"><li>Tippe in Safari auf ${ico('share')} <b>Teilen</b>. Siehst du das Symbol nicht, tippe erst auf <b>•••</b>.</li><li>Wähle <b>Zum Home-Bildschirm</b>. Steht es nicht da, scrolle nach unten oder tippe auf <b>Mehr</b>.</li><li>Tippe auf <b>Hinzufügen</b>, öffne Stapel über das neue Symbol und melde dich dort einmal an.</li></ol>`;
+  const homeLogin = () =>
+    !canHome()
+      ? ''
+      : `<aside class="home in"><strong>Stapel als App nutzen</strong>${pendingInvite ? '<p>Leg zuerst hier dein Konto an oder melde dich an, damit die Einladung zählt. Danach siehst du hier unten, wie Stapel auf den Home-Bildschirm kommt.</p>' : homeSteps()}</aside>`;
+  function homeBar() {
+    let off = S.homeOff;
+    try {
+      off ||= localStorage.getItem('stapel-home') === 'aus';
+    } catch {}
+    const show = S.ready && S.view !== 'login' && canHome() && !off && /^(regal|entdecken|neu|statistik)$/.test(route()),
+      e = $('#home');
+    document.body.classList.toggle('hb', show);
+    if (!show) return e?.remove();
+    if (e && e.dataset.o === String(!!S.homeOpen)) return;
+    e?.remove();
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<aside id="home" class="home" data-o="${!!S.homeOpen}"><div class="hh"><img src="icons/icon-180.png" alt=""><span><strong>Stapel als App</strong><span class="sm">Leg dir Stapel auf den Home-Bildschirm.</span></span><button class="ic" data-a="homex" aria-label="Hinweis schließen">${ico('x')}</button></div>${S.homeOpen ? homeSteps() : '<button class="btn w" data-a="homeo">So geht’s</button>'}</aside>`,
+    );
+  }
   /* Anmeldung */
   const loginView = () => {
     const up = S.auth === 'up';
     return `<div class="login"><h1>Stapel</h1><p class="lgt">${pendingInvite ? 'Du bist eingeladen. Leg ein Konto an oder melde dich an, dann seid ihr verbunden.' : 'Deine Bücher, Filme und Serien an einem Ort.'}</p>
-  <form id="lf" class="fl" style="gap:14px">${up ? '<div><label class="lab" for="l-name">Dein Name</label><input id="l-name" autocomplete="name" maxlength="40" required></div>' : ''}<div><label class="lab" for="l-mail">E-Mail</label><input id="l-mail" type="email" autocomplete="username" required></div><div><label class="lab" for="l-pw">Passwort</label><input id="l-pw" type="password" minlength="8" autocomplete="${up ? 'new-password' : 'current-password'}" required></div>${S.err.auth ? `<p class="note" style="margin:0">${esc(S.err.auth)}</p>` : ''}<button class="btn w"${S.busy.auth ? ' disabled' : ''}>${S.busy.auth ? 'Einen Moment' : up ? 'Konto anlegen' : 'Anmelden'}</button></form><p style="margin-top:14px;text-align:center"><button data-a="authsw" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">${up ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'}</button></p></div>`;
+  <form id="lf" class="fl" style="gap:14px">${up ? '<div><label class="lab" for="l-name">Dein Name</label><input id="l-name" autocomplete="name" maxlength="40" required></div>' : ''}<div><label class="lab" for="l-mail">E-Mail</label><input id="l-mail" type="email" autocomplete="username" required></div><div><label class="lab" for="l-pw">Passwort</label><input id="l-pw" type="password" minlength="8" autocomplete="${up ? 'new-password' : 'current-password'}" required></div>${S.err.auth ? `<p class="note" style="margin:0">${esc(S.err.auth)}</p>` : ''}<button class="btn w"${S.busy.auth ? ' disabled' : ''}>${S.busy.auth ? 'Einen Moment' : up ? 'Konto anlegen' : 'Anmelden'}</button></form><p style="margin-top:14px;text-align:center"><button data-a="authsw" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">${up ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'}</button></p>${homeLogin()}</div>`;
   };
   V.zitate = () => {
     const l = list().filter((x) => x.quotes?.length);
@@ -1222,7 +1313,7 @@
   <form id="ef" class="fl" style="max-width:560px">${inp('title', 'Deutscher Titel', 'required')}${inp('titleEn', 'Englischer Titel')}${inp('author', KD[x.type].by)}
   <div class="two">${inp('year', 'Jahr', n + ' max="2100"')}<div><label class="lab" for="e-genre">Genre</label><select id="e-genre" name="genre"><option value="">Offen</option>${[...new Set([...G[x.type], f.genre].filter(Boolean))].map((g) => `<option${g === f.genre ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></div></div>
   <div class="two">${film ? '' : inp('pages', 'Seiten', n)}${ser ? inp('seasons', 'Staffeln', n) + inp('episodes', 'Folgen insgesamt', n) : ''}${inp('minutes', ser ? 'Minuten pro Folge' : film ? 'Länge in Minuten' : 'Hörzeit in Minuten', n)}</div>
-  <div><label class="lab" for="e-summary">Kurzinhalt</label><textarea id="e-summary" name="summary">${esc(f.summary)}</textarea></div>
+  <div><label class="lab" for="e-summary">Inhalt</label><textarea id="e-summary" name="summary">${esc(foreign(f) ? '' : f.summary)}</textarea></div>
   <button class="btn w">${draft ? 'Weiter' : 'Speichern'}</button></form>`;
   }
 
@@ -1573,7 +1664,7 @@
       n = Object.keys(S.items).length;
     return `<div class="top"><button class="ic" data-a="go" data-v="${S.tab || 'regal'}" aria-label="Zurück">${ico('back')}</button><h1>Mehr</h1></div><div style="max-width:600px"><div style="margin-bottom:34px"><button class="kv" data-a="go" data-v="zitate"><span>Zitate</span><b class="num">${list().reduce((s, x) => s + (x.quotes?.length || 0), 0)}</b></button><button class="kv" data-a="recap"><span>Jahresrückblick</span><b class="num">${GY()}</b></button></div>
   ${miss().length && !S.demo ? `<section style="margin-bottom:34px"><h2>Cover und Angaben ergänzen</h2><p style="margin:8px 0 16px">Bei ${miss().length} Titeln fehlen Cover, Genre oder Seitenzahl. Die App sucht sie nacheinander heraus.</p><button class="btn s" data-a="fill"${S.busy.gen ? ' disabled' : ''}>${S.busy.gen || 'Jetzt ergänzen'}</button></section>` : ''}
-  <section><h2>Goodreads-Liste mitnehmen</h2><p style="margin:8px 0 16px">Öffne Goodreads am Computer, dort „My Books“, dann „Import and export“ und „Export Library“. Die CSV-Datei wählst du hier aus. Halbe Sterne und Viertelsterne kommen genau so mit. Auch eine Sicherung aus dem Prototyp (JSON) kannst du hier einlesen.</p>
+  ${canHome() ? `<section style="margin-bottom:34px"><h2>Auf den Home-Bildschirm</h2>${homeSteps()}</section>` : ''}<section id="gr"><h2>Goodreads-Liste mitnehmen</h2><p style="margin:8px 0 0">Goodreads gibt dir deine Bücher als CSV-Datei. Am besten geht das am Computer:</p><ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an. Du findest die Seite auch über „My Books“, links unter „Tools“.</li><li>Klicke auf <b>Export Library</b>. Bei vielen Büchern dauert es ein paar Minuten.</li><li>Darunter erscheint ein Link mit Datum. Klicke darauf, dann lädt die CSV-Datei herunter.</li><li>Öffne Stapel am selben Computer und wähle die Datei hier aus. Die Bücher sind danach auch auf deinem Handy.</li></ol><p class="mut sm" style="margin:0 0 16px">Bewertungen, Lesedaten und deine Rezensionen kommen mit. Eine Sicherung aus Stapel (JSON) kannst du hier auch einlesen.</p>
   ${I?.run ? `<p class="load">${esc(I.run)}</p>` : I ? `<p class="note">${esc(I.text)}</p>${I.rows.length ? `<div class="two"><button class="btn" data-a="imp">Übernehmen</button><button class="btn s" data-a="impx">Abbrechen</button></div>` : `<button class="btn s" data-a="impx">Andere Datei</button>`}` : `<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file" accept=".csv,.json,text/csv,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}</section>
   <section class="sec"><h2>Deine Daten sichern</h2><p style="margin:8px 0 16px">${n ? `${nf(n)} Titel. ` : ''}Die JSON-Datei kannst du oben wieder einlesen. Die CSV-Datei öffnet Excel.</p>${n ? `<div class="two"><button class="btn s" data-a="exp" data-v="json">JSON sichern</button><button class="btn s" data-a="exp" data-v="csv">CSV sichern</button></div>` : `<p class="mut sm">${n ? 'Hier gerade nicht verfügbar.' : 'Es gibt noch nichts zu sichern.'}</p>`}</section>
   ${Store.cloud ? `<section class="sec"><h2>Dein Konto</h2><p class="mut" style="margin:4px 0 14px">${esc(Store.user?.email)}</p><form id="nf"><label class="lab" for="myname">So sehen dich Freunde</label><div style="display:flex;gap:10px"><input id="myname" maxlength="40" value="${esc(S.name)}"><button class="btn s">Sichern</button></div></form><p style="margin-top:14px"><button class="btn s w" data-a="out">Abmelden</button></p>${S.del === 'konto' ? `<div class="note" style="margin-top:16px"><p style="margin-bottom:12px">Dein Konto und alle Titel, Bewertungen, Notizen und Zitate werden endgültig gelöscht. Sichere sie vorher, wenn du sie behalten willst.</p><span class="two"><button class="btn" data-a="delacc" style="text-decoration:none">Endgültig löschen</button><button class="btn s" data-a="del0" style="text-decoration:none">Behalten</button></span></div>` : '<p style="margin-top:8px"><button class="mut" data-a="askacc" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Konto löschen</button></p>'}</section>` : `<section class="sec"><h2>Nur auf diesem Gerät</h2><p style="margin-top:8px">Deine Daten liegen zurzeit nur in diesem Browser. Sobald in der Datei config.js deine Supabase-Zugänge stehen, kannst du dich anmelden, Geräte abgleichen und Freunde einladen.</p></section>`}
@@ -1697,6 +1788,13 @@
   }
   /* Cover gleitet vom Regal auf die Titelseite. Zurück geht es sofort, ohne Bewegung. */
   function move() {
+    /* Link geöffnet, während Stapel schon offen war */
+    if (/^einladung-/.test(route())) {
+      keepInvite(inviteIn(route()));
+      S.auth = 'up';
+      history.replaceState(null, '', '#regal');
+      if (Store.user) takeInvite();
+    }
     const r = route(),
       isD = (q) => /^[td]-/.test(q || ''),
       src = isD(r) && !isD(cur) ? S.src : null;
@@ -1735,6 +1833,7 @@
       }
     }
     if (V[r] && !/^(mehr|zitate|rueckblick|freunde)$/.test(r)) S.tab = r;
+    homeBar();
     if (S.view === 'login') {
       app.innerHTML = loginView();
       document.body.classList.add('out');
@@ -1754,6 +1853,9 @@
       const x = S.drafts[id];
       if (x && S.edit == null && !x.title) S.edit = id;
       h = x ? detail(x, id, true) : null;
+    } else if (r.startsWith('p-')) {
+      if (!S.per[r]?.list && !S.err['per' + r]) setTimeout(() => perLoad(r));
+      h = personView(r);
     } else h = V[r]?.();
     if (!h) {
       location.replace('#' + (S.tab || 'regal'));
@@ -2007,12 +2109,16 @@
       (p) => {
         const cur0 = draft && !S.moved[id] ? S.drafts[id] : lib()[S.moved[id] || id];
         if (!cur0) return;
-        const q = { full: today() };
+        const q = { full: today() },
+          good = cur0.type === 'book' && cur0.sumSrc && !thin(cur0) && !/^(Apple|Google)/.test(p.sumSrc?.name || '');
         for (const k in p) {
+          if (good && (k === 'summary' || k === 'sumSrc')) continue;
           if (k === 'summary' && cur0.summary && !cur0.sumSrc) continue;
           if (k === 'sumSrc' && cur0.summary && !cur0.sumSrc) continue;
           q[k] = p[k];
         }
+        /* Inhaltsangaben gibt es nur auf Deutsch, englische aus früheren Versionen fallen weg */
+        if (foreign(cur0) && !p.summary) q.summary = q.sumSrc = undefined;
         patchId(id, draft, q);
         paint(S.moved[id] || id, draft && !S.moved[id]);
       },
@@ -2067,7 +2173,7 @@
     const old =
       x.type === 'book'
         ? Api.apple && !x.cover && (!x.img || x.enCover)
-        : !x.watch || (Date.now() - new Date(x.watch.at)) / 864e5 > 7;
+        : foreign(x) || !x.watch || (Date.now() - new Date(x.watch.at)) / 864e5 > 7;
     if (x.full && !old) return;
     S.auto[id] = 1;
     details(id, draft, x);
@@ -2147,7 +2253,10 @@
     load(
       'fr',
       'x',
-      () => Store.friends(),
+      async () => {
+        S.inv ||= await Store.openInvite().catch(() => null);
+        return Store.friends();
+      },
       (l) => {
         S.friends = l;
         if (S.fr && !l.some((f) => f.id === S.fr)) S.fr = null;
@@ -2155,26 +2264,42 @@
       !!S.friends,
     );
   }
+  /* Einladungen bleiben gemerkt, bis sie eingelöst sind, auch über eine E-Mail-Bestätigung oder ein Funkloch hinweg */
+  const inviteIn = (t) => (/einladung-([\w-]{10,80})/.exec(t) || /^\s*([\w-]{20,80})\s*$/.exec(t) || [])[1] || '';
+  function keepInvite(c) {
+    pendingInvite = c;
+    try {
+      c ? localStorage.setItem('stapel-inv', c) : localStorage.removeItem('stapel-inv');
+    } catch {}
+  }
   async function takeInvite() {
     const c = pendingInvite;
-    if (!c || !Store.user) return;
-    pendingInvite = '';
-    try {
-      sessionStorage.removeItem('regal-inv');
-    } catch {}
+    if (!c || !Store.user || S.busy.acc) return;
+    S.busy.acc = 1;
     try {
       const n = await Store.accept(c);
+      keepInvite('');
       toast(`Du bist jetzt mit ${n} befreundet.`);
       S.friends = null;
-      go('freunde');
+      delete S.busy.acc;
+      if (route() === 'freunde') {
+        if ($('#a-link')) $('#a-link').value = '';
+        loadFriends();
+      } else go('freunde');
     } catch (e) {
+      const m = e.message || '',
+        own = /eigene/.test(m),
+        old = /ung(ue|ü)ltig/.test(m);
+      if (own || old) keepInvite('');
       toast(
-        /eigene/.test(e.message)
+        own
           ? 'Das ist dein eigener Link. Schick ihn an deine Freunde.'
-          : 'Dieser Einladungslink gilt nicht mehr.',
+          : old
+            ? 'Dieser Einladungslink gilt nicht mehr. Lass dir einen neuen schicken.'
+            : 'Die Einladung hat noch nicht geklappt. Stapel versucht es beim nächsten Öffnen noch einmal.',
       );
-      if (route().startsWith('einladung')) go('regal');
     }
+    delete S.busy.acc;
   }
   function curItem() {
     const r = route(),
@@ -2201,6 +2326,7 @@
   function open(x) {
     const h = S.demo ? null : has(x);
     if (h) {
+      if (/^p-/.test(route())) S.from = route();
       go('t-' + h.id);
       return;
     }
@@ -2247,7 +2373,26 @@
       render();
       $('#find')?.focus();
     },
+    person(n) {
+      const { x } = curItem(),
+        r = 'p-' + encodeURIComponent((x.type === 'book' ? 'book-' : 'screen-') + n);
+      S.per[r] = { ...S.per[r], x: { type: x.type, tmdb: x.tmdb, ol: x.ol, author: x.author }, from: route() };
+      delete S.err['per' + r];
+      scr[r] = 0;
+      go(r);
+    },
+    permore(t) {
+      const p = S.per[route()];
+      p['n' + t] = (p['n' + t] || 20) + 20;
+      render();
+    },
+    perload() {
+      perLoad(route());
+      render();
+    },
     back() {
+      const p = route().startsWith('p-') && S.per[route()]?.from;
+      if (p) return go(p);
       const b = S.from;
       S.from = null;
       go(b && b !== route() ? b : S.tab || 'regal');
@@ -2264,6 +2409,7 @@
         fdone: S.friends?.find((f) => f.id === S.fr)?.done,
         next: s === 'next' ? nextParts(S.kind) : 0,
         sim: S.part['sim' + curItem().id] || x?.similar,
+        per: S.per[route()]?.list,
       }[s];
       if (l?.[i]) open(s[0] === 'f' ? mineFrom(l[i]) : l[i]);
     },
@@ -2318,9 +2464,13 @@
       save(n, y);
       delete S.drafts[id];
       toast(v === 'want' ? 'Gemerkt' : 'Im Regal');
-      S.from = null;
-      cur = null;
-      location.replace('#t-' + n);
+      /* dieselbe Seite unter neuer Adresse: Die Knöpfe bleiben unter dem Finger, nichts springt nach oben */
+      const at = () => $('[data-a="status"]')?.getBoundingClientRect().top || 0,
+        was = at();
+      cur = 't-' + n;
+      location.replace('#' + cur);
+      render();
+      scrollBy(0, at() - was);
       paint(n);
     },
     plus() {
@@ -2524,6 +2674,22 @@
       paint(id);
       render();
     },
+    homeo() {
+      S.homeOpen = true;
+      homeBar();
+    },
+    homex() {
+      S.homeOff = true;
+      try {
+        localStorage.setItem('stapel-home', 'aus');
+      } catch {}
+      homeBar();
+      toast('Die Anleitung findest du auch im Menü oben rechts.');
+    },
+    gr() {
+      go('mehr');
+      setTimeout(() => $('#gr')?.scrollIntoView({ block: 'start' }), 80);
+    },
     nocov() {
       S.cv = null;
       patch({ cover: undefined, tone: undefined, toneOf: undefined });
@@ -2634,7 +2800,7 @@
       S.busy.inv = 1;
       render();
       try {
-        S.inv = await Store.invite();
+        S.inv = (!S.inv && (await Store.openInvite())) || (await Store.invite());
       } catch (e) {
         toast(netErr(e));
       }
@@ -2775,6 +2941,10 @@
     S.manual = id;
     go('d-' + id);
   }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('#home [data-a]');
+    if (b) A[b.dataset.a]?.();
+  });
   app.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]');
     const ae = document.activeElement;
@@ -2789,6 +2959,12 @@
     if (f.id === 'sf') {
       S.q = $('#q').value;
       search();
+    }
+    if (f.id === 'af') {
+      const c = inviteIn($('#a-link').value);
+      if (!c) return toast('Das ist kein Einladungslink von Stapel.');
+      keepInvite(c);
+      takeInvite();
     }
     if (f.id === 'rf') recs();
     if (f.id === 'nf') {
@@ -3291,15 +3467,13 @@
       const l = localStorage.getItem('regal-look');
       if (/^(cover|spine|stack)$/.test(l)) S.look = l;
       if (localStorage.getItem('regal-look2') === 'scene') S.look2 = 'scene';
-      pendingInvite = sessionStorage.getItem('regal-inv') || '';
+      pendingInvite = localStorage.getItem('stapel-inv') || '';
+      if (pendingInvite) S.auth = 'up';
     } catch {}
     const inv = /^#einladung-([\w-]{10,80})$/.exec(location.hash);
     if (inv) {
-      pendingInvite = inv[1];
+      keepInvite(inv[1]);
       S.auth = 'up';
-      try {
-        sessionStorage.setItem('regal-inv', inv[1]);
-      } catch {}
       history.replaceState(null, '', '#regal');
     }
     if (await Store.init(takeData)) {
@@ -3371,7 +3545,13 @@
     try {
       if (shop.includes(x)) {
         const f = await Api.shop(x);
-        put(f?.lang === 'de' && f.img ? { img: f.img, enCover: undefined, ac: 1 } : { ac: 1 });
+        put({
+          ...(f?.lang === 'de' && f.img ? { img: f.img, enCover: undefined } : {}),
+          ...(f?.lang === 'de' && f.summary && S.items[x.id] && thin(S.items[x.id])
+            ? { summary: f.summary, sumSrc: f.sumSrc, tc: 2 }
+            : {}),
+          ac: 1,
+        });
       } else {
         const l = await Api.covers(x, true);
         put(l[0] ? { img: l[0], enCover: undefined, gc: 1 } : { gc: 1 });
@@ -3393,7 +3573,7 @@
         c0 = S.items[x.id];
       if (c0 && c0.title === x.title) {
         /* mit dem deutschen Titel noch einmal nach dem deutschen Cover suchen */
-        patchId(x.id, false, f ? { ...f, dt: 1, ac: undefined, gc: undefined } : { dt: 1 });
+        patchId(x.id, false, f ? { ...f, dt: 1, ac: undefined, gc: undefined, tc: undefined } : { dt: 1 });
         if (f) soft();
         if (f && x.id === openId()) faster();
       }
@@ -3417,6 +3597,41 @@
   setTimeout(warm, 2500);
   setInterval(warm, 30000);
   setInterval(faster, 6000);
+
+  /* Fehlende Inhaltstexte. Apple hat die besten, antwortet aber nicht am iPhone: Dort wird nur das geöffnete Buch
+     nachgeschlagen, am Laptop nach und nach jedes. Merker tc: 1 ohne Apple geprüft, 2 mit Apple. */
+  let textAt = 0,
+    textBg = 0;
+  async function texts() {
+    if (S.demo || !S.ready || document.hidden || S.imp || S.busy.gen || S.busy.add || S.edit || S.txt || Date.now() < textAt)
+      return;
+    const lv = Api.apple ? 2 : 1,
+      o = openId(),
+      l = list().filter(
+        (y) => y.author && (y.tc || 0) < lv && thin(y) && (y.dt || GERMAN.test(y.title)) && !S.busy['sum' + y.id],
+      );
+    const x = l.find((y) => y.id === o && y.full) || (Api.apple && Date.now() > textBg ? l.find((y) => y.id !== o) : null);
+    if (!x) return;
+    textBg = Date.now() + 8000;
+    S.txt = x.id;
+    if (x.id === o && (!x.summary || foreign(x))) soft();
+    try {
+      const { again, summary, sumSrc, ...p } = await Api.text(x),
+        c0 = S.items[x.id];
+      if (c0 && c0.title === x.title && thin(c0)) {
+        const q = { ...p, tc: again ? 1 : lv };
+        if (summary && (!c0.summary || foreign(c0) || !/^Wikipedia/.test(sumSrc.name))) Object.assign(q, { summary, sumSrc });
+        else if (foreign(c0)) q.summary = q.sumSrc = undefined;
+        patchId(x.id, false, q);
+      }
+      if (again) textAt = Date.now() + 3e5;
+    } catch {
+      textAt = Date.now() + 6e4;
+    }
+    S.txt = '';
+    if (x.id === openId()) soft();
+  }
+  setInterval(texts, 1500);
 
   /* Neue Version selbst holen: beim Zurückkommen in die App und alle fünf Minuten nachsehen.
      Neu geladen wird nur, wenn gerade nichts eingegeben, gesucht oder importiert wird. */

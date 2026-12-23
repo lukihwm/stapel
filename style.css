@@ -1634,3 +1634,105 @@ select[data-y] {
   background: #fff;
   border-radius: 0 2px 2px 5px;
 }
+
+/* Schritt-für-Schritt-Anleitungen */
+.steps {
+  list-style: none;
+  counter-reset: s;
+  margin: 14px 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.steps li {
+  counter-increment: s;
+  position: relative;
+  padding-left: 34px;
+  line-height: 1.4;
+}
+.steps li::before {
+  content: counter(s);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 650;
+  display: grid;
+  place-items: center;
+}
+.steps a {
+  color: inherit;
+}
+a.btn {
+  text-decoration: none;
+}
+.mk {
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+  padding: 6px 0;
+}
+.steps b {
+  font-weight: 650;
+}
+.steps svg {
+  width: 19px;
+  height: 19px;
+  vertical-align: -3px;
+}
+/* Hinweis für den Home-Bildschirm */
+.home {
+  background: var(--field);
+  border-radius: 18px;
+  padding: 16px;
+  font-size: 15px;
+}
+.home p {
+  margin: 6px 0 0;
+}
+.home .steps {
+  margin: 12px 0 0;
+}
+.home.in {
+  margin-top: 34px;
+}
+#home {
+  position: fixed;
+  z-index: 6;
+  left: 12px;
+  right: 12px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  max-width: 480px;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
+}
+.hh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hh img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+.hh > span {
+  flex: 1;
+}
+.hh .sm {
+  display: block;
+}
+#home > .btn {
+  margin-top: 12px;
+}
+.hb #app {
+  padding-bottom: calc(250px + env(safe-area-inset-bottom));
+}
