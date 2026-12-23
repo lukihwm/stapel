@@ -629,7 +629,7 @@
     );
   const demoNote = () =>
     S.demo
-      ? `<p class="note">Beispiele zum Ausprobieren. Sie verschwinden mit deinem <button data-a="go" data-v="neu">ersten Titel</button> oder <span style="white-space:nowrap"><button data-a="go" data-v="mehr">Goodreads-Import</button>.</span></p>`
+      ? `<p class="note">Das sind nur Beispiele, Änderungen daran werden nicht gespeichert. Sie verschwinden mit deinem <button data-a="go" data-v="neu">ersten Titel</button>, oder du kannst <span style="white-space:nowrap"><button data-a="nodemo">alle Beispiele entfernen</button>.</span></p>`
       : S.offline
         ? `<p class="note">Keine Verbindung. Änderungen werden gesendet, sobald du wieder online bist.</p>`
         : '';
@@ -1018,7 +1018,7 @@
     const days =
       x.started && x.finished && x.status === 'done' ? Math.round((new Date(x.finished) - new Date(x.started)) / 864e5) + 1 : 0;
     return `<div class="${film ? 'film' : ''}"><div class="top${film ? ' ov' : ''}"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button><span style="flex:1"></span><button class="ic" data-a="edit" aria-label="Angaben bearbeiten">${ico('edit')}</button></div>${film ? scene(x) : ''}
-  <div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own && !S.demo ? `<div class="covb"><label>${S.busy.cov ? 'Wird hochgeladen' : picOf(x) ? 'Anderes Cover' : 'Cover hinzufügen'}<input id="cov" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>${x.cover ? '<button data-a="nocov">Eigenes entfernen</button>' : ''}</div>` : ''}</div><div>
+  ${own && S.demo ? '<p class="note">Das ist nur ein Beispiel. Deine Änderungen hier werden nicht gespeichert.</p>' : ''}<div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own && !S.demo ? `<div class="covb"><label>${S.busy.cov ? 'Wird hochgeladen' : picOf(x) ? 'Anderes Cover' : 'Cover hinzufügen'}<input id="cov" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>${x.cover ? '<button data-a="nocov">Eigenes entfernen</button>' : ''}</div>` : ''}</div><div>
   <h1 lang="de" style="hyphens:auto;overflow-wrap:anywhere">${esc(x.title)}</h1>${x.titleEn ? `<p class="en" lang="en">${esc(x.titleEn)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${esc(x.author)}</p><p class="meta num">${info(x)}</p>
   ${x.reason ? `<p style="margin:-6px 0 22px;font-weight:550">${esc(x.reason)}</p>` : ''}
   ${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', ST[x.type], x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
@@ -1485,7 +1485,7 @@
   ${I?.run ? `<p class="load">${esc(I.run)}</p>` : I ? `<p class="note">${esc(I.text)}</p>${I.rows.length ? `<div class="two"><button class="btn" data-a="imp">Übernehmen</button><button class="btn s" data-a="impx">Abbrechen</button></div>` : `<button class="btn s" data-a="impx">Andere Datei</button>`}` : `<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file" accept=".csv,.json,text/csv,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}</section>
   <section class="sec"><h2>Deine Daten sichern</h2><p style="margin:8px 0 16px">${n ? `${nf(n)} Titel. ` : ''}Die JSON-Datei kannst du oben wieder einlesen. Die CSV-Datei öffnet Excel.</p>${n ? `<div class="two"><button class="btn s" data-a="exp" data-v="json">JSON sichern</button><button class="btn s" data-a="exp" data-v="csv">CSV sichern</button></div>` : `<p class="mut sm">${n ? 'Hier gerade nicht verfügbar.' : 'Es gibt noch nichts zu sichern.'}</p>`}</section>
   ${Store.cloud ? `<section class="sec"><h2>Dein Konto</h2><p class="mut" style="margin:4px 0 14px">${esc(Store.user?.email)}</p><form id="nf"><label class="lab" for="myname">So sehen dich Freunde</label><div style="display:flex;gap:10px"><input id="myname" maxlength="40" value="${esc(S.name)}"><button class="btn s">Sichern</button></div></form><p style="margin-top:14px"><button class="btn s w" data-a="out">Abmelden</button></p>${S.del === 'konto' ? `<div class="note" style="margin-top:16px"><p style="margin-bottom:12px">Dein Konto und alle Titel, Bewertungen, Notizen und Zitate werden endgültig gelöscht. Sichere sie vorher, wenn du sie behalten willst.</p><span class="two"><button class="btn" data-a="delacc" style="text-decoration:none">Endgültig löschen</button><button class="btn s" data-a="del0" style="text-decoration:none">Behalten</button></span></div>` : '<p style="margin-top:8px"><button class="mut" data-a="askacc" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Konto löschen</button></p>'}</section>` : `<section class="sec"><h2>Nur auf diesem Gerät</h2><p style="margin-top:8px">Deine Daten liegen zurzeit nur in diesem Browser. Sobald in der Datei config.js deine Supabase-Zugänge stehen, kannst du dich anmelden, Geräte abgleichen und Freunde einladen.</p></section>`}
-  <section class="sec"><h2>Quellen</h2><p class="src" style="margin-top:8px">Bücher: Deutsche Nationalbibliothek, Apple Books, <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, Wikipedia (CC BY-SA) und Wikidata. ${tmdbNote} Streaminganbieter von JustWatch.</p><p class="mut sm" style="margin-top:14px">Version vom 22.12.2026, 18:40 Uhr</p></section></div>`;
+  <section class="sec"><h2>Quellen</h2><p class="src" style="margin-top:8px">Bücher: Deutsche Nationalbibliothek, Apple Books, <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, Wikipedia (CC BY-SA) und Wikidata. ${tmdbNote} Streaminganbieter von JustWatch.</p><p class="mut sm" style="margin-top:14px">Version vom 23.12.2026, 9:10 Uhr</p></section></div>`;
   };
 
   /* Nachricht vom Speicher: nicht neu zeichnen, solange getippt oder gedrückt wird */
@@ -2331,6 +2331,13 @@
       S.del = curItem().id;
       render();
     },
+    nodemo() {
+      S.demo = false;
+      Store.setMeta('start', { leer: true });
+      toast('Beispiele entfernt');
+      if (route() === 'regal') render();
+      else location.replace('#regal');
+    },
     del0() {
       S.del = null;
       render();
@@ -3037,7 +3044,7 @@
     if (d.recovery) return;
     S.items = d.items;
     S.offline = d.offline;
-    S.demo = !Object.keys(d.items).length && !S.imp?.run;
+    S.demo = !Object.keys(d.items).length && !S.imp?.run && !Store.meta('start')?.leer;
     const m = (k) => Store.meta(k);
     if (m('goals')?.years) S.goals = m('goals').years;
     const rc = m('recs');
