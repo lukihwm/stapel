@@ -71,12 +71,12 @@
     book: [
       ['done', 'Gelesen'],
       ['now', 'Lese ich'],
-      ['want', 'Möchte ich'],
+      ['want', 'Merkzettel'],
       ['quit', 'Abgebrochen'],
     ],
     film: [
       ['done', 'Gesehen'],
-      ['want', 'Möchte ich'],
+      ['want', 'Merkzettel'],
       ['quit', 'Abgebrochen'],
     ],
   };
@@ -84,7 +84,7 @@
   ST.series = [
     ['done', 'Gesehen'],
     ['now', 'Schaue ich'],
-    ['want', 'Möchte ich'],
+    ['want', 'Merkzettel'],
     ['quit', 'Abgebrochen'],
   ];
   const KS = ['book', 'film', 'series'],
@@ -484,7 +484,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '23.12.2026, 10:30 Uhr';
+  const VERSION = '23.12.2026, 11:30 Uhr';
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -723,7 +723,7 @@
       ? spines(l)
       : look() === 'stack'
         ? stacks(l)
-        : `<div class="grid" id="grid">${l.map((x, i) => `<button style="--i:${Math.min(i, 16)}" data-a="go" data-v="t-${x.id}" aria-label="${esc(x.title)}, ${esc(x.author)}">${cover(x)}${x.rating ? stars(x.rating) : picOf(x) ? `<span class="cap">${esc(x.title)}</span>` : ''}</button>`).join('')}</div>`;
+        : `<div class="grid" id="grid">${l.map((x, i) => `<button style="--i:${Math.min(i, 16)}" data-a="go" data-v="t-${x.id}" aria-label="${esc(x.title)}, ${esc(x.author)}">${cover(x)}${x.rating ? stars(x.rating) : ''}</button>`).join('')}</div>`;
   /* Szenenbild von TMDB, sonst eine gezeichnete Kulisse */
   function scene(x) {
     if (okUrl(x.back)) return `<div class="scn real" style="--a:${tone(x)}" aria-hidden="true">${image(x.back)}</div>`;
@@ -1005,6 +1005,17 @@
     `<div class="seg ${c}" role="group" aria-label="${l}">${opts.map(([s, t]) => `<button data-a="${a}" data-v="${s}" aria-pressed="${cur === s}">${t}</button>`).join('')}</div>`;
   const dfield = (f, l, x, a = '') =>
     `<div><label class="lab" for="d-${f}">${l}</label><input id="d-${f}" data-f="${f}" type="date" value="${esc(x[f])}" ${a}></div>`;
+  /* Filme und Serien: nur das Jahr. Gespeichert wird weiter ein ganzes Datum, damit Reihenfolge und Statistik stimmen. */
+  const yfield = (f, l, x) => {
+    const y = (x[f] || '').slice(0, 4),
+      from = Math.min(GY() - 60, +y || 9999);
+    return `<div><label class="lab" for="d-${f}">${l}</label><select id="d-${f}" data-y="${f}"><option value=""${y ? '' : ' selected'}>Weiß ich nicht</option>${Array.from(
+      { length: GY() - from + 1 },
+      (_, i) => GY() - i,
+    )
+      .map((n) => `<option${String(n) === y ? ' selected' : ''}>${n}</option>`)
+      .join('')}</select></div>`;
+  };
   function detail(x, id, draft) {
     const film = x.type !== 'book',
       ser = x.type === 'series',
@@ -1019,17 +1030,19 @@
       sg = x.saga?.parts,
       me = sg ? sg.findIndex((p) => same({ type: x.type, ...p }, x)) : -1;
     const days =
-      x.started && x.finished && x.status === 'done' ? Math.round((new Date(x.finished) - new Date(x.started)) / 864e5) + 1 : 0;
+      !film && x.started && x.finished && x.status === 'done'
+        ? Math.round((new Date(x.finished) - new Date(x.started)) / 864e5) + 1
+        : 0;
     return `<div class="${film ? 'film' : ''}"><div class="top${film ? ' ov' : ''}"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button><span style="flex:1"></span><button class="ic" data-a="edit" aria-label="Angaben bearbeiten">${ico('edit')}</button></div>${film ? scene(x) : ''}
   ${own && S.demo ? '<p class="note">Das ist nur ein Beispiel. Deine Änderungen hier werden nicht gespeichert.</p>' : ''}<div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own && !S.demo ? `${coverBox(x, id)}` : ''}</div><div>
   <h1 lang="de" style="hyphens:auto;overflow-wrap:anywhere">${esc(x.title)}</h1>${x.titleEn ? `<p class="en" lang="en">${esc(x.titleEn)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${esc(x.author)}</p><p class="meta num">${info(x)}</p>
   ${x.reason ? `<p style="margin:-6px 0 22px;font-weight:550">${esc(x.reason)}</p>` : ''}
   ${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', ST[x.type], x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
-  ${own && !now ? `<div class="rate"><span class="st" id="rate" role="slider" tabindex="0" aria-label="Bewertung" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${x.rating || 0}" aria-valuetext="${nf(x.rating, 2)} von 5 Sternen" style="--r:${(x.rating || 0) * 20}%"></span><output class="num">${x.rating ? nf(x.rating, 2) : ''}</output></div>${x.rating ? `<div class="fine"><button data-a="less" aria-label="Viertelstern weniger"${x.rating <= 0.25 ? ' disabled' : ''}>−</button><span class="mut sm">Viertelstern</span><button data-a="plus" aria-label="Viertelstern mehr"${x.rating >= 5 ? ' disabled' : ''}>+</button><button class="mut sm txt" data-a="unrate">Entfernen</button></div>` : ''}` : ''}
+  ${own && !now ? `<div class="rate"><span class="st" id="rate" role="slider" tabindex="0" aria-label="Bewertung" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${x.rating || 0}" aria-valuetext="${nf(x.rating, 2)} von 5 Sternen" style="--r:${(x.rating || 0) * 20}%"></span><output class="num">${x.rating ? nf(x.rating, 2) : ''}</output></div>${x.rating ? `<div class="fine"><button data-a="rless" aria-label="Viertelstern weniger"${x.rating <= 0.25 ? ' disabled' : ''}>−</button><span class="mut sm">Viertelstern</span><button data-a="rplus" aria-label="Viertelstern mehr"${x.rating >= 5 ? ' disabled' : ''}>+</button><button class="mut sm txt" data-a="unrate">Entfernen</button></div>` : ''}` : ''}
   ${own && now ? `<div style="margin:22px 0"><label class="lab num" for="pos" id="posl">${posText(x)}</label><input id="pos" type="range" min="0" max="${total(x) || 100}" value="${x.pos || 0}" style="--p:${pct(x)}%">${ser ? `<div class="two" style="margin-top:10px"><button class="btn" data-a="plus">Folge gesehen</button><button class="btn s" data-a="finish">Fertig geschaut</button></div>` : `<button class="btn w" data-a="finish" style="margin-top:10px">${au ? 'Zu Ende gehört' : 'Ausgelesen'}</button>`}</div>` : ''}
   ${
     own && x.status !== 'want'
-      ? `<div class="two" style="margin-top:18px">${film && !ser ? dfield(ended && x.status === 'quit' ? 'quit' : 'finished', x.status === 'quit' ? 'Abgebrochen am' : 'Gesehen am', x, `max="${today()}"`) : dfield('started', 'Begonnen am', x, `max="${x.finished || today()}"`) + (x.status === 'done' ? dfield('finished', au ? 'Gehört bis' : 'Beendet am', x, `max="${today()}"`) : x.status === 'quit' ? dfield('quit', 'Abgebrochen am', x, `max="${today()}"`) : '<div></div>')}
+      ? `<div class="two" style="margin-top:18px">${film ? (ended ? yfield(x.status === 'quit' ? 'quit' : 'finished', x.status === 'quit' ? 'Abgebrochen' : 'Gesehen', x) : '') : dfield('started', 'Begonnen am', x, `max="${x.finished || today()}"`) + (x.status === 'done' ? dfield('finished', au ? 'Gehört bis' : 'Beendet am', x, `max="${today()}"`) : x.status === 'quit' ? dfield('quit', 'Abgebrochen am', x, `max="${today()}"`) : '<div></div>')}
   ${
     film
       ? ''
@@ -1075,7 +1088,7 @@
   <section class="sec"><h2>Deine Notiz</h2><textarea id="note" aria-label="Deine Notiz" placeholder="Was willst du dir merken?">${esc(x.note)}</textarea></section>`
       : ''
   }
-  <section class="sec"><h2>Ähnliche ${KD[x.type].many}</h2>${sim?.length ? `<div class="row">${sim.map((y, i) => small(y, 'sim:' + i)).join('')}</div>` : ''}${S.busy['sim' + id] ? '<p class="load">Ähnliche Titel werden geladen</p>' : `<button class="btn s" data-a="sim"${sim?.length ? ' style="margin-top:12px"' : ''}>${sim?.length ? 'Andere zeigen' : `Ähnliche ${KD[x.type].many} finden`}</button>`}${S.err['sim' + id] ? `<p class="mut sm" style="margin-top:8px">${esc(S.err['sim' + id])}</p>` : ''}</section>
+  <section class="sec"><h2>Ähnliche ${KD[x.type].many}</h2>${sim?.length ? `<div class="row" id="simr">${sim.map((y, i) => small(y, 'sim:' + i)).join('')}</div>` : ''}${S.busy['sim' + id] ? '<p class="load">Ähnliche Titel werden geladen</p>' : `<button class="btn s" data-a="sim"${sim?.length ? ' style="margin-top:12px"' : ''}>${sim?.length ? 'Andere zeigen' : `Ähnliche ${KD[x.type].many} finden`}</button>`}${S.err['sim' + id] ? `<p class="mut sm" style="margin-top:8px">${esc(S.err['sim' + id])}</p>` : ''}</section>
   ${own ? `<p class="sec">${S.del === id ? `<span class="lab">${esc(x.title)} mit Bewertung, Zitaten und Notiz löschen?</span><span class="two"><button class="btn" data-a="del2">Löschen</button><button class="btn s" data-a="del0">Behalten</button></span>` : '<button class="mut" data-a="del" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Aus dem Regal löschen</button>'}</p>` : ''}
   </div></div></div>`;
   }
@@ -1191,9 +1204,12 @@
     const all = S.year === 'all',
       P = all ? done : done.filter((x) => x.finished?.startsWith(S.year)),
       [lab, fn] = METR[S.metric],
-      sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
+      sum = (a, f) => a.reduce((s, x) => s + f(x), 0),
+      /* bei Filmen und Serien ist nur das Jahr bekannt, also Balken je Jahr statt je Monat */
+      screen = S.metric === 'films' || S.metric === 'series',
+      byY = all || screen;
     let keys, names, key;
-    if (all) {
+    if (byY) {
       const ys = years.slice(0, 12).reverse();
       keys = ys;
       names = ys.map((y) => "'" + y.slice(2));
@@ -1205,7 +1221,7 @@
     }
     const grpd = keys.map((k) => {
         const m = {};
-        for (const x of P)
+        for (const x of byY ? done : P)
           if (key(x) === k) {
             const v = fn(x);
             if (v) m[x.genre || ''] = (m[x.genre || ''] || 0) + v;
@@ -1215,9 +1231,11 @@
       vals = grpd.map((m) => Object.values(m).reduce((a, c) => a + c, 0)),
       mx = Math.max(...vals, 1),
       tot = sum(P, fn),
-      b = S.bar != null && S.bar < keys.length ? S.bar : null;
+      b = byY && !all ? null : S.bar != null && S.bar < keys.length ? S.bar : null,
+      on = byY && !all ? keys.indexOf(S.year) : b;
     let sub = '';
     if (b != null) sub = all ? keys[b] : MON[b] + ' ' + S.year;
+    else if (screen && !all) sub = 'im Jahr ' + S.year;
     else if (!all) {
       const py = String(S.year - 1),
         cut = +S.year === Y ? today().slice(5) : '12-31',
@@ -1300,10 +1318,10 @@
     return `<div class="top" style="margin-bottom:18px"><h1>Statistik</h1></div>
   <div class="chips" style="margin-bottom:26px">${[...years, 'all'].map((y) => `<button class="chip num" data-a="year" data-v="${y}" aria-pressed="${S.year === y}">${y === 'all' ? 'Gesamt' : y}</button>`).join('')}</div>
   <div aria-live="polite"><p style="font-size:18px;font-weight:600">${hl}</p><p class="fig num" data-n="${hv}" data-k="${S.metric === 'hours' ? 1 : 0}">${nf(hv, S.metric === 'hours' ? 1 : 0)}</p><p class="mut" style="margin-top:8px">${sub}</p></div>
-  <div class="bars${b != null ? ' on' : ''}">${vals
+  <div class="bars${on != null && on >= 0 ? ' on' : ''}">${vals
     .map(
       (v, i) =>
-        `<button data-a="bar" data-v="${i}" aria-pressed="${b === i}" aria-label="${all ? keys[i] : MON[i]}: ${nf(v, 2)} ${lab}"><span class="trk"><span class="stk" style="height:${(v / mx) * 100}%">${Object.entries(
+        `<button data-a="bar" data-v="${i}" aria-pressed="${on === i}" aria-label="${byY ? keys[i] : MON[i]}: ${nf(v, 2)} ${lab}"><span class="trk"><span class="stk" style="height:${(v / mx) * 100}%">${Object.entries(
           grpd[i],
         )
           .sort((a, c) => a[0].localeCompare(c[0]))
@@ -1368,7 +1386,7 @@
           return m;
         }, {}),
       ).sort((a, b) => b[1] - a[1])[0];
-    const mo = top(P, (x) => +x.finished.slice(5, 7));
+    const mo = top(bk, (x) => +x.finished.slice(5, 7));
     return {
       y,
       P,
@@ -1431,10 +1449,10 @@
           `<h2>Dein Bücherstapel</h2><p class="hu num">${cm(bk)} cm</p><p>So hoch wäre er ungefähr.</p>${pile(bk.slice(0, 11), 320)}`,
         );
       if (R.mo) {
-        const m = P.filter((x) => +x.finished.slice(5, 7) === +R.mo[0]);
+        const m = bk.filter((x) => +x.finished.slice(5, 7) === +R.mo[0]);
         add(
           nxt(),
-          `<h2>Dein stärkster Monat</h2><p class="hu">${MON[R.mo[0] - 1]}</p><p>${m.length} Titel in einem Monat</p>${mos(m.slice(0, 3))}`,
+          `<h2>Dein stärkster Lesemonat</h2><p class="hu">${MON[R.mo[0] - 1]}</p><p>${m.length} ${kn('book', m.length)} in einem Monat</p>${mos(m.slice(0, 3))}`,
         );
       }
       if (R.ge)
@@ -1705,7 +1723,7 @@
         (ae.id
           ? '#' + CSS.escape(ae.id)
           : ae.dataset?.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`),
-      rowx = cur === r && $('.row')?.scrollLeft;
+      rowx = cur === r ? [...app.querySelectorAll('.row')].map((e) => [e.id, e.scrollLeft]) : [];
     const first = cur !== r;
     app.classList.toggle('in', first || !!fx);
     const mv = first || fx;
@@ -1722,7 +1740,11 @@
       .querySelectorAll('nav a')
       .forEach((a) => (a.hash === '#' + S.tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     scrollTo(0, first && /^[td]-/.test(r) ? 0 : keep);
-    if (rowx && $('.row')) $('.row').scrollLeft = rowx;
+    /* Reihen behalten ihre Position, nur neue ähnliche Titel beginnen links */
+    app.querySelectorAll('.row').forEach((e, i) => {
+      if (rowx[i]?.[1] && rowx[i][0] === e.id && !(simNew && e.id === 'simr')) e.scrollLeft = rowx[i][1];
+    });
+    if (simNew && $('#simr')) simNew = false;
     if (stx) $('.story').scrollLeft = stx;
     marks();
     document.documentElement.style.overflow = r === 'rueckblick' ? 'hidden' : '';
@@ -1951,19 +1973,42 @@
       bg,
     );
   }
+  /* Ähnliche Titel: einmal einen großen Vorrat holen, dann bei jedem Tippen die nächsten acht zeigen */
+  const pool = {};
+  let simNew = false;
   function similar(id, draft, x, bg) {
+    const key = (y) => y.ol || y.tmdb,
+      p = (pool[id] ??= { l: null, shown: new Set((x.similar || []).map(key)) });
+    const next = () => {
+      const part = new Set((x.saga?.parts || []).map((q) => kt(q.title))),
+        all = p.l.filter((y) => !same(y, x) && has(y)?.status !== 'done' && !part.has(kt(y.title)));
+      let n = all.filter((y) => !p.shown.has(key(y)));
+      /* einmal durch: von vorn, aber nicht sofort dieselben */
+      if (!n.length) {
+        const now = new Set((curItem().x?.similar || x.similar || []).map(key));
+        p.shown.clear();
+        n = all.filter((y) => !now.has(key(y)));
+      }
+      n = n.slice(0, 8);
+      n.forEach((y) => p.shown.add(key(y)));
+      if (n.length) {
+        simNew = !bg;
+        patchId(id, draft, { similar: n.map(strip) });
+      } else if (!bg) S.err['sim' + id] = 'Dazu habe ich gerade nichts Neues gefunden.';
+    };
+    if (p.l) {
+      S.err['sim' + id] = '';
+      next();
+      render();
+      return;
+    }
     load(
       'sim' + id,
       'x',
       () => Api.similar(x),
       (l) => {
-        const old = new Set((x.similar || []).map((y) => y.ol || y.tmdb)),
-          part = new Set((x.saga?.parts || []).map((p) => kt(p.title)));
-        let n = l.filter((y) => !same(y, x) && has(y)?.status !== 'done' && !part.has(kt(y.title)));
-        const fresh = n.filter((y) => !old.has(y.ol || y.tmdb));
-        if (fresh.length > 2) n = fresh;
-        if (n.length) patchId(id, draft, { similar: n.slice(0, 8).map(strip) });
-        else if (!bg) S.err['sim' + id] = 'Dazu habe ich gerade nichts Neues gefunden.';
+        p.l = l;
+        next();
       },
       bg,
     );
@@ -2202,7 +2247,7 @@
       } else p.finished = '';
       if (v === 'quit') p.quit = t;
       if (v === 'now') {
-        if (!x.started) p.started = t;
+        if (!x.started && x.type === 'book') p.started = t;
         if (x.pos == null) p.pos = 0;
         p.quit = undefined;
       }
@@ -2215,10 +2260,8 @@
       const n = nid(),
         y = strip({ format: x.type === 'book' ? 'read' : undefined, ...x, ...p, added: t });
       if (y.type !== 'book') delete y.format;
-      if (y.type === 'film') {
-        delete y.started;
-        delete y.pos;
-      }
+      if (y.type !== 'book') delete y.started;
+      if (y.type === 'film') delete y.pos;
       S.moved[id] = n;
       S.auto[n] = S.auto[id];
       for (const k of ['sum', 'sim'])
@@ -2373,10 +2416,10 @@
         toast('Das Bild wurde nicht gesichert.');
       }
     },
-    less() {
+    rless() {
       setR(Math.max(0.25, curItem().x.rating - 0.25));
     },
-    plus() {
+    rplus() {
       setR(Math.min(5, curItem().x.rating + 0.25));
     },
     unrate() {
@@ -2463,7 +2506,11 @@
       render();
     },
     bar(v) {
-      S.bar = S.bar === +v ? null : +v;
+      if (S.year !== 'all' && /^(films|series)$/.test(S.metric)) {
+        const l = [...document.querySelectorAll('.bars button')];
+        S.year = l[+v].getAttribute('aria-label').slice(0, 4);
+        S.bar = null;
+      } else S.bar = S.bar === +v ? null : +v;
       render();
     },
     gk(v) {
@@ -2629,9 +2676,22 @@
             '"';
         s =
           '\ufeff' +
-          [c.join(';'), ...d.map((x) => c.map((k) => q(k === 'rating' && x.rating ? nf(x.rating, 2) : x[k])).join(';'))].join(
-            '\r\n',
-          );
+          [
+            c.join(';'),
+            ...d.map((x) =>
+              c
+                .map((k) =>
+                  q(
+                    k === 'rating' && x.rating
+                      ? nf(x.rating, 2)
+                      : k === 'finished' && x.type !== 'book'
+                        ? x[k]?.slice(0, 4)
+                        : x[k],
+                  ),
+                )
+                .join(';'),
+            ),
+          ].join('\r\n');
       }
       try {
         await saveFile({
@@ -2739,6 +2799,7 @@
         if (p.seasons !== x.seasons || p.episodes !== epi(x)) p.eps = undefined;
       }
       if (p.summary !== (x.summary || '')) p.sumSrc = undefined;
+      if (p.title !== x.title || p.titleEn !== (x.titleEn || '')) p.dt = 1; // selbst geschrieben: nicht mehr nachschlagen
       if (!p.title) return;
       S.edit = S.form = null;
       if (draft) S.drafts[id] = { ...x, ...p };
@@ -2782,6 +2843,13 @@
     }
     if (t.id === 'pos') {
       patch({ pos: +t.value });
+    }
+    if (t.dataset.y) {
+      const f = t.dataset.y,
+        v = t.value,
+        old = curItem().x[f] || '';
+      patch({ [f]: !v ? '' : old.startsWith(v) ? old : +v === GY() ? today() : v + '-12-31' });
+      render();
     }
     if (t.dataset.f) {
       patch({ [t.dataset.f]: t.value });
@@ -3259,6 +3327,29 @@
       swapAt = Date.now() + 3e5;
     }
   }
+  /* Titel, die nicht deutsch aussehen, einmal nachschlagen: deutscher Titel groß, englischer klein darunter */
+  const GERMAN =
+    /[äöüß]|(^|\s)(der|die|das|den|dem|des|ein|eine|einer|und|im|am|vom|zum|zur|von|für|mit|wie|auf|aus|ist|nicht|ich|wir|wenn)(\s|$)/i;
+  let titleAt = 0;
+  async function titles() {
+    if (S.demo || !S.ready || document.hidden || S.imp || S.busy.gen || S.busy.add || S.edit || Date.now() < titleAt) return;
+    const x = list().find((y) => y.type === 'book' && !y.dt && y.author && !GERMAN.test(y.title));
+    if (!x) return;
+    titleAt = Date.now() + 6e4;
+    try {
+      const f = await Api.deTitle(x),
+        c0 = S.items[x.id];
+      if (c0 && c0.title === x.title) {
+        /* mit dem deutschen Titel darf der Laptop auch noch einmal nach dem deutschen Cover suchen */
+        patchId(x.id, false, f ? { ...f, dt: 1, ac: undefined } : { dt: 1 });
+        if (f) soft();
+      }
+      titleAt = 0;
+    } catch {
+      titleAt = Date.now() + 1.2e5;
+    }
+  }
+  setInterval(titles, 2500);
   setTimeout(warm, 2500);
   setInterval(warm, 30000);
   setInterval(faster, 6000);
