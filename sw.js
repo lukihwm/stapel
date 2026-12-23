@@ -1,5 +1,5 @@
 /* Offline: App-Dateien immer frisch, sonst aus dem Speicher. Cover und Szenenbilder bleiben auf dem Gerät. */
-const SHELL = 'stapel-app-v1', PICS = 'stapel-bilder-v1', MAX = 500;
+const SHELL = 'stapel-app-v1', PICS = 'stapel-bilder-v1', MAX = 2000;
 const FILES = ['./', 'index.html', 'style.css', 'config.js', 'api.js', 'store.js', 'app.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => ![SHELL, PICS].includes(n)).map(n => caches.delete(n)))).then(() => self.clients.claim())));
@@ -7,7 +7,7 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promi
 async function trim(c) { const k = await c.keys(); for (const r of k.slice(0, Math.max(0, k.length - MAX))) await c.delete(r); }
 async function picture(req) {
   const c = await caches.open(PICS), hit = await c.match(req.url); if (hit) return hit;
-  const r = await fetch(req); if (r.ok && r.type !== 'opaque') { await c.put(req.url, r.clone()); trim(c); }
+  const r = await fetch(req); if (r.ok && r.type !== 'opaque') { await c.put(req.url, r.clone()); if (Math.random() < .05) trim(c); }
   return r;
 }
 async function shell(req) {

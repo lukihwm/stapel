@@ -93,6 +93,11 @@ button {
     animation: none !important;
   }
 }
+html {
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 #app {
   max-width: 980px;
   margin: 0 auto;
@@ -542,6 +547,37 @@ nav a[aria-current] svg {
   font-size: 42px;
   touch-action: none;
   cursor: pointer;
+}
+.fine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -8px 0 22px;
+}
+.fine button:not(.txt) {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--field);
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
+}
+.fine button:disabled {
+  opacity: 0.35;
+}
+.fine .txt {
+  margin-left: auto;
+  min-height: 44px;
+}
+.hist small {
+  font-size: inherit;
+}
+.hist.q {
+  gap: 2px;
+}
+.hist.q span {
+  font-size: 11px;
 }
 .rate output {
   font-size: 26px;
@@ -1418,4 +1454,11 @@ nav a[aria-current] svg {
 }
 .scn.real img.ok {
   opacity: 1;
+}
+
+.qt {
+  display: block;
+  width: 100%;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }

@@ -110,7 +110,10 @@ window.Api = (() => {
     }
     return best;
   }
-  const covers = (words, text) => { const t = fold(text).split(' '); return words.length ? words.reduce((n, w) => n + near(w, t), 0) / words.length : 0; };
+  /* Füllwörter zählen kaum, sonst wäre bei "Die Kreutzersonate" jedes Buch mit "Die" ein halber Treffer */
+  const FILL = new Set('der die das den dem des ein eine einer eines und oder von vom im in am an zu zur zum mit the a an of and to on for'.split(' '));
+  const heavy = w => FILL.has(w) ? .15 : 1;
+  const covers = (words, text) => { const t = fold(text).split(' '), all = words.reduce((n, w) => n + heavy(w), 0); return all ? words.reduce((n, w) => n + near(w, t) * heavy(w), 0) / all : 0; };
   const raws = q => String(q).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
   const AGENRE = [
@@ -145,11 +148,11 @@ window.Api = (() => {
     const u = 'https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=' + n + '&query=' + encodeURIComponent(`(${query}) and mat=books and spr=ger`);
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
     let xml; try { const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); xml = new DOMParser().parseFromString(await r.text(), 'text/xml'); } finally { clearTimeout(timer); }
-    const by = new Map(), flip = s => s.split(',').map(t => t.trim()).filter(Boolean).reverse().join(' ');
+    const by = new Map(), flip = s => s.split(',').map(t => t.trim()).filter(t => t && !/^\d{3,4}/.test(t)).reverse().join(' ');
     for (const d of xml.getElementsByTagName('dc')) {
       const all = k => [...d.getElementsByTagName('dc:' + k)].map(e => e.textContent.trim()), raw = all('title')[0]; if (!raw) continue;
       const orig = /^\[([^\]]+)\]\s*;\s*/.exec(raw), title = tidy(raw.slice(orig ? orig[0].length : 0).split(' / ')[0].split(' | ')[0].split(' : ')[0].split(' ; ')[0]);
-      const who = all('creator'), pick = r => who.filter(c => c.includes('[' + r)).map(c => flip(c.replace(/\s*\[.*$/, ''))), names = pick('Verfasser');
+      const who = all('creator'), pick = r => who.filter(c => c.includes('[' + r + ']')).map(c => flip(c.replace(/\s*\[.*$/, ''))), names = pick('Verfasser');
       if (!title || !names.length || JUNK.test(raw)) continue;
       const key = fold(title) + '|' + lastName(names[0]), e = by.get(key) || { type: 'book', title, titleEn: '', author: names.slice(0, 2).join(', '), eds: 0, tr: [], isbns: [], from: 'dnb' };
       e.eds++; e.tr.push(...pick('Übersetzer'));
@@ -164,6 +167,12 @@ window.Api = (() => {
   }
   /* Beliebtheit, Cover und Erscheinungsjahr zu ISBNs, alles in einer Anfrage */
   const byIsbn = l => l.length ? olSearch(`isbn:(${l.join(' OR ')})`, { limit: 40 }).catch(() => []) : Promise.resolve([]);
+
+  /* dasselbe über deutsche Titel und Nachnamen, das findet auch Klassiker mit vielen Ausgaben */
+  function byTitle(l) {
+    const t = uniq(l.slice(0, 10).map(x => olq(x.title))), who = uniq(l.slice(0, 10).map(x => lastName(x.author))).filter(n => n.length > 1).slice(0, 4); if (!t.length || !who.length) return Promise.resolve([]);
+    return olSearch(`(${t.map(v => `alternative_title:"${v}"`).join(' OR ')}) AND (${who.map(n => `author:${n} OR author_alternative_name:${n}`).join(' OR ')})`, { limit: 40 });
+  }
 
   const names3 = x => uniq([x.title, x.titleEn, x.orig].map(fold));
   /* gleiche Bücher aus mehreren Quellen zusammenlegen */
@@ -205,35 +214,75 @@ window.Api = (() => {
     const top = Math.max(0, ...rows.map(r => r.c)), min = Math.min(.72, Math.max(.5, top - .3));
     return { top, list: rows.filter(r => r.c >= min).sort((a, b) => b.s - a.s).map(r => r.x) };
   }
+  /* Tolstoi, Tolstoj: gleicher Titel mit ähnlichem Nachnamen ist dasselbe Buch */
+  function twins(l) {
+    const out = [];
+    for (const x of l) {
+      const n = lastName(x.author), t = fold(x.title), h = n.length > 4 && out.find(y => { const m = lastName(y.author), max = Math.min(n.length, m.length) > 9 ? 3 : 2; return fold(y.title) === t && m.length > 4 && lev(n, m, max) <= max; });
+      if (!h) { out.push({ ...x }); continue; }
+      const plainName = a => /^[A-Za-zÄÖÜäöüßéè .,'-]+$/.test(a);
+      if (!plainName(h.author) && plainName(x.author)) h.author = x.author;
+      for (const k of ['img', 'ol', 'pages', 'isbn', 'genre', 'titleEn', 'orig', 'summary', 'sumSrc', 'stars']) h[k] ||= x[k];
+      if (x.year && !(h.year < x.year)) h.year = x.year;
+    }
+    return out;
+  }
   const neat = ({ names, votes, votesEn, pos, eds, tr, isbns, from, isEn, log, lang, en, ...x }) => drop(x);
 
-  async function searchBooks(q) {
+  async function searchBooks(q, show) {
     const digits = q.replace(/[\s-]/g, '');
     if (/^\d{9}[\dX]$|^\d{13}$/i.test(digits)) {
       const [o, d] = await Promise.all([olSearch('isbn:' + digits).catch(() => []), dnb('num=' + digits, 5).catch(() => [])]), l = joinBooks([], d, o);
       return l.length ? l.map(neat).slice(0, 5) : googleSearch('isbn:' + digits);
     }
     const w = raws(q).slice(0, 10), text = w.join(' '); if (!w.length) return [];
-    let miss = 0; const safe = p => p.catch(() => { miss++; return []; });
-    const every = w.map(v => 'woe=' + v).join(' and '), one = w.length === 1;
-    let [a, d, o, g] = await Promise.all([safe(apple(text)), safe(dnb(one ? `tit=${text} or per=${text}` : every)), safe(olSearch(olq(q), { limit: 14 })), googleSearch(q).catch(() => [])]);
-    if (miss > (APPLE ? 2 : 1)) throw new Error('Keine Quelle erreichbar');
-    o = o.concat(g); let r = rank(joinBooks(a, d, o), q);
-    /* nichts Passendes: Tippfehler annehmen, also nur Wortanfänge vergleichen und Wörter einzeln weglassen */
-    if (r.top < .97) {
-      const long = w.map((v, i) => [v.length, i]).filter(e => e[0] > 3).sort((x, y) => y[0] - x[0]).slice(0, 3).map(e => e[1]), less = one ? [] : long.map(i => w.filter((_, k) => k !== i));
-      const stem = w.map(v => `woe=${v.length > 3 ? v.slice(0, Math.max(3, Math.ceil(v.length * .6))) + '*' : v}`).join(' and ');
-      const [ds, as] = await Promise.all([Promise.all([stem, ...less.map(l => l.map(v => 'woe=' + v).join(' and '))].map(t => dnb(t, 60).catch(() => []))), Promise.all(less.map(l => apple(l.join(' ')).catch(() => [])))]);
-      const fresh = (old, l) => { const k = x => fold(x.title) + '|' + x.author, seen = new Set(old.map(k)); return old.concat(l.filter(x => !seen.has(k(x)) && seen.add(k(x)))); };
-      a = fresh(a, as.flat()); d = fresh(d, ds.flat()); r = rank(joinBooks(a, d, o), q);
+    let miss = 0;
+    /* jede Quelle hat nur begrenzt Zeit, eine langsame hält die anderen nicht auf */
+    const lim = (p, ms) => Promise.race([p.catch(() => { miss++; return []; }), new Promise(ok => setTimeout(ok, ms, []))]);
+    const exact = l => l.length === 1 ? `tit=${l[0]} or per=${l[0]}` : l.map(v => 'woe=' + v).join(' and ');
+    const slow = lim(olSearch(olq(q), { limit: 14 }), 9000), goog = lim(googleSearch(q), 4000), hint = lim(spell(w), 2500);
+    let [a, d] = await Promise.all([lim(apple(text), 4000), lim(dnb(exact(w)), 6000)]), term = q, slow2 = [];
+    let r = rank(joinBooks(a, d, []), term);
+    const fresh = (old, l) => { const k = x => fold(x.title) + '|' + x.author, seen = new Set(old.map(k)); return old.concat(l.filter(x => !seen.has(k(x)) && seen.add(k(x)))); };
+    if (r.top < .97 || r.list.length < 3) {
+      const right = await hint; // richtig geschriebene Wörter, wenn Wikipedia den Titel oder Namen erkennt
+      if (right.length) {
+        const fixed = right.join(' '); slow2 = lim(olSearch(olq(fixed), { limit: 14 }), 9000);
+        const [a2, d2] = await Promise.all([lim(apple(fixed), 4000), lim(dnb(exact(right)), 6000)]), r2 = rank(joinBooks(fresh(a, a2), fresh(d, d2), []), fixed);
+        if (r2.top >= .8 && r2.list.length) { a = fresh(a, a2); d = fresh(d, d2); r = r2; term = fixed; }
+      }
+      if (r.top < .8) {
+        /* sonst nur Wortanfang und Wortende vergleichen und Wörter einzeln weglassen */
+        const long = w.map((v, i) => [v.length, i]).filter(e => e[0] > 3).sort((x, y) => y[0] - x[0]).slice(0, 3).map(e => e[1]), less = w.length === 1 ? [] : long.map(i => w.filter((_, k) => k !== i)).filter(l => l.some(v => !FILL.has(v)));
+        const stem = w.filter(v => !FILL.has(v)).map(v => v.length < 4 ? `woe=${v}` : `(woe=${v.slice(0, Math.max(3, Math.ceil(v.length * .6)))}*${v.length > 7 ? ` or woe=${v.slice(0, 4)}*${v.slice(-4)}` : ''})`).join(' and ');
+        const [ds, as] = await Promise.all([Promise.all([stem, ...less.map(exact)].filter(Boolean).map(t => lim(dnb(t, 60), 5000))), Promise.all(less.map(l => lim(apple(l.join(' ')), 4000)))]);
+        a = fresh(a, as.flat()); d = fresh(d, ds.flat()); r = rank(joinBooks(a, d, []), q);
+      }
     }
-    /* Beliebtheit und fehlende Cover nachholen */
-    const need = r.list.slice(0, 45).filter(x => x.isbns?.length && !(x.ol && x.img)), ids = [];
+    /* erste Treffer sofort zeigen, Beliebtheit und fehlende Cover kommen danach */
+    if (r.list.length) show?.(twins(r.list).map(neat).slice(0, 14));
+    const need = r.list.slice(0, 45).filter(x => x.isbns?.length && !x.ol), ids = [];
     for (const n of [-1, 0, -2, 1]) for (const x of need) { const v = x.isbns.at(n); if (v) ids.push(v); } // je Titel erst die älteste, dann die neueste Ausgabe
     const head = r.list[0], alt = head && !head.img && (head.titleEn || head.orig);
-    const [more, en] = await Promise.all([byIsbn(uniq(ids).slice(0, 56)), alt ? olSearch(`${olq(alt)} ${lastName(head.author)}`, { limit: 3 }).catch(() => []) : []].map(p => Promise.race([p, new Promise(ok => setTimeout(ok, 9000, []))])));
-    if (more.length || en.length) r = rank(joinBooks(a, d, more.concat(o, en.map(x => ({ ...x, enCover: true })))), q);
-    return r.list.map(neat).slice(0, 14);
+    /* jede weitere Quelle ergänzt die Liste, sobald sie antwortet */
+    const got = [[], [], [], [], [], []];
+    const now = () => { r = rank(joinBooks(a, d, got.flat()), term); return twins(r.list).map(neat).slice(0, 14); };
+    await Promise.all([
+      lim(byTitle(r.list.filter(x => !x.ol && !x.img)), 14000), lim(byIsbn(uniq(ids).slice(0, 56)), 12000), slow, slow2,
+      alt ? lim(olSearch(`${olq(alt)} ${lastName(head.author)}`, { limit: 3 }), 8000).then(l => l.map(x => ({ ...x, enCover: true }))) : [], goog,
+    ].map((p, k) => Promise.resolve(p).then(l => { if (l.length) { got[k] = l; show?.(now()); } })));
+    if (miss > 2 && !r.list.length) throw new Error('Keine Quelle erreichbar');
+    return now();
+  }
+  /* Rechtschreibhilfe: Wikipedia findet Titel und Namen auch mit Tippfehlern */
+  async function spell(w) {
+    const b = await get('https://de.wikipedia.org/w/api.php?action=opensearch&profile=fuzzy&redirects=resolve&limit=6&format=json&origin=*&search=' + encodeURIComponent(w.join(' ')), { timeout: 2500 });
+    for (const t of Array.isArray(b?.[1]) ? b[1] : []) {
+      const tw = raws(t.replace(/\(.*?\)/g, ''));
+      const fix = w.map(v => { const f = fold(v), max = f.length > 6 ? 2 : f.length > 3 ? 1 : 0; return tw.find(x => fold(x) === f) || tw.map(x => [lev(f, fold(x), max), x]).filter(e => e[0] <= max).sort((p, q) => p[0] - q[0])[0]?.[1] || (FILL.has(v) ? v : ''); });
+      if (fix.every(Boolean)) return fix.join(' ') === w.join(' ') ? [] : fix;
+    }
+    return [];
   }
   /* ein bestimmtes Buch: deutscher Text und Cover von Apple, Angaben von der Nationalbibliothek */
   async function appleOne(x) {
@@ -420,12 +469,16 @@ window.Api = (() => {
 
   return {
     keys, kt, merge, tvGenres,
-    search: (type, q) => type === 'book' ? searchBooks(q) : searchScreen(type, q),
+    search: async (type, q, show) => {
+      if (type === 'book') return searchBooks(q, show);
+      const l = await searchScreen(type, q); if (l.length) return l;
+      const fix = await spell(raws(q)).catch(() => []); return fix.length ? searchScreen(type, fix.join(' ')) : l;
+    },
     find: x => x.type === 'book' ? findBook(x) : findScreen(x),
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     best: (type, f) => type === 'book' ? bestBooks(f) : bestScreen(type, f),
-    trendingBooks, nyt, apple: APPLE,
+    trendingBooks, nyt, apple: APPLE, shop: appleOne,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),
   };
