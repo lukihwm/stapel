@@ -491,7 +491,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '24.12.2026, 12:08 Uhr';
+  const VERSION = '24.12.2026, 13:26 Uhr';
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -902,7 +902,7 @@
   V.neu = () => `<div class="top">${kindTabs()}</div>
   <form id="sf"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="${{ book: 'Titel, Autor oder ISBN', film: 'Filmtitel', series: 'Serientitel' }[S.kind]}" aria-label="Suchen" value="${esc(S.q)}"><button class="btn w" style="margin-top:12px">Suchen</button></form>
   <div aria-live="polite">${S.busy.add && !S.res ? `<p class="load">${S.busy.add}</p>` : S.err.add ? `<p class="note" style="margin:20px 0 0">${esc(S.err.add)}</p>` : S.res ? (S.res.length ? `<div style="margin-top:14px">${S.res.map((x, i) => item(x, i, 'res')).join('')}</div>` : `<p class="empty">Dazu habe ich nichts Sicheres gefunden.</p>`) : ''}</div>
-  <p style="margin-top:10px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>${S.kind === 'book' && !S.res ? '<p style="margin-top:10px"><button class="btn s w" data-a="gr">Goodreads-Liste mitnehmen</button></p>' : ''}
+  <p style="margin-top:10px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>${S.kind === 'book' && !S.res ? '<p style="margin-top:10px"><button class="btn s w" data-a="gr">Goodreads-Liste mitnehmen</button></p>' : ''}${S.kind === 'film' && !S.res ? '<p style="margin-top:10px"><button class="btn s w" data-a="go" data-v="m-letterboxd">Letterboxd-Liste mitnehmen</button></p>' : ''}
   <p class="mut sm src" style="margin-top:22px">${S.kind === 'book' ? 'Buchdaten und Cover von der Deutschen Nationalbibliothek, Apple Books und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`;
   const tmdbNote =
     'Daten und Bilder von <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Diese App nutzt die TMDB-Schnittstelle, wird von TMDB aber weder unterstützt noch geprüft.';
@@ -1123,7 +1123,7 @@
   ${own && S.demo ? '<p class="note">Das ist nur ein Beispiel. Deine Änderungen hier werden nicht gespeichert.</p>' : ''}<div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own && !S.demo ? `${coverBox(x, id)}` : ''}</div><div>
   <h1 lang="de" style="hyphens:auto;overflow-wrap:anywhere">${esc(x.title)}</h1>${x.titleEn ? `<p class="en" lang="en">${esc(x.titleEn)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${makers(x)}</p><p class="meta num">${info(x)}</p>
   ${x.reason ? `<p style="margin:-6px 0 22px;font-weight:550">${esc(x.reason)}</p>` : ''}
-  ${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', stOf(x), x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
+  ${draft ? recNote(x) : ''}${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', stOf(x), x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
   ${own && !now ? `<div class="rate"><span class="st" id="rate" role="slider" tabindex="0" aria-label="Bewertung" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${x.rating || 0}" aria-valuetext="${nf(x.rating, 2)} von 5 Sternen" style="--r:${(x.rating || 0) * 20}%"></span><output class="num">${x.rating ? nf(x.rating, 2) : ''}</output></div>${x.rating ? `<div class="fine"><button data-a="rless" aria-label="Viertelstern weniger"${x.rating <= 0.25 ? ' disabled' : ''}>−</button><span class="mut sm">Viertelstern</span><button data-a="rplus" aria-label="Viertelstern mehr"${x.rating >= 5 ? ' disabled' : ''}>+</button><button class="mut sm txt" data-a="unrate">Entfernen</button></div>` : ''}` : ''}
   ${own && now ? `<div style="margin:22px 0"><label class="lab num" for="pos" id="posl">${posText(x)}</label><input id="pos" type="range" min="0" max="${total(x) || 100}" value="${x.pos || 0}" style="--p:${pct(x)}%">${ser ? `<div class="two" style="margin-top:10px"><button class="btn" data-a="plus">Folge gesehen</button><button class="btn s" data-a="finish">Fertig geschaut</button></div>` : `<button class="btn w" data-a="finish" style="margin-top:10px">${au ? 'Zu Ende gehört' : 'Ausgelesen'}</button>`}</div>` : ''}
   ${
@@ -1316,11 +1316,14 @@
   /* Freunde */
   const inviteUrl = (c) => location.href.split('#')[0] + '#einladung-' + c;
   const fcard = (x, i, src) =>
-    `<button data-a="open" data-v="${src}:${i}">${cover(x)}${x.status === 'now' ? `<strong>${esc(x.title)}</strong><span class="mut sm num" style="display:block;line-height:1.35">${posText(x)}</span>` : x.rating ? `<span style="display:block;margin-top:8px">${stars(x.rating)}</span>` : `<span class="mut sm" style="display:block;margin-top:8px">${esc(x.title)}</span>`}</button>`;
-  const yearLine = (f) =>
-    KS.filter((k) => f.year?.[k] || f.goals?.[k])
-      .map((k) => (f.goals?.[k] ? `${f.year?.[k] || 0} von ${f.goals[k]} ${knd(k)}` : `${f.year[k]} ${kn(k, f.year[k])}`))
-      .join(', ') || 'Dieses Jahr noch nichts beendet';
+    `<button data-a="open" data-v="${src}:${i}" aria-label="${esc(x.title)}">${cover(x)}${x.status === 'now' ? `<strong>${esc(x.title)}</strong><span class="mut sm num" style="display:block;line-height:1.35">${posText(x)}</span>` : x.rating ? `<span style="display:block;margin-top:8px">${stars(x.rating)}</span>` : ''}</button>`;
+  /* zählt nur das laufende Kalenderjahr, die Datenbank beginnt am 1. Januar von selbst neu */
+  const yearLine = (f) => {
+    const l = KS.filter((k) => f.year?.[k] || f.goals?.[k]).map((k) =>
+      f.goals?.[k] ? `${f.year?.[k] || 0} von ${f.goals[k]} ${knd(k)}` : `${f.year[k]} ${kn(k, f.year[k])}`,
+    );
+    return l.length ? `${l.join(', ')} in ${GY()}` : `${GY()} noch nichts beendet`;
+  };
   /* Avatar: farbiger Kreis mit Anfangsbuchstabe, die Farbe ergibt sich aus dem Namen */
   const AVC = ['#a9d3ff', '#ffc4d2', '#aee6bd', '#ffe9a3', '#ffc9a8', '#a5e5df', '#d8c8ff', '#c3d0ff', '#f7c6ea', '#d3e6a4'];
   const avatar = (n, c = '') => {
@@ -1353,7 +1356,14 @@
   const recCard = (g) => {
     const h = has(g.x),
       v = g.by[0].id;
-    return `<div class="rc">${cover(h || g.x)}<div><strong>${esc(g.x.title)}</strong>${g.by.map((r) => `<span class="sm">von <b>${esc(r.name)}</b>${r.note ? `: „${esc(r.note)}“` : ''}</span>`).join('')}${h ? `<span class="mut sm">Steht schon bei dir: ${esc(label(h))}</span>` : ''}<span class="rb">${h ? `<button class="btn s" data-a="recyes" data-v="${v}">Alles klar</button>` : `<button class="btn" data-a="recyes" data-v="${v}">Merken</button><button class="btn s" data-a="recno" data-v="${v}">Nein danke</button>`}</span></div></div>`;
+    return `<div class="rc"><button data-a="rcopen" data-v="${v}" aria-label="${esc(g.x.title)} ansehen">${cover(h || g.x)}</button><div><button class="rt" data-a="rcopen" data-v="${v}"><strong>${esc(g.x.title)}</strong>${g.x.author ? `<span class="mut sm">${esc(g.x.author)}</span>` : ''}</button>${g.by.map((r) => `<span class="sm">von <b>${esc(r.name)}</b>${r.note ? `: „${esc(r.note)}“` : ''}</span>`).join('')}${h ? `<span class="mut sm">Steht schon bei dir: ${esc(label(h))}</span>` : ''}<span class="rb">${h ? `<button class="btn s" data-a="recyes" data-v="${v}">Alles klar</button>` : `<button class="btn" data-a="recyes" data-v="${v}">Merken</button><button class="btn s" data-a="recno" data-v="${v}">Nein danke</button>`}</span></div></div>`;
+  };
+  /* dieselbe Empfehlung auf der Seite des Titels */
+  const recNote = (x) => {
+    const g = recGroups().find((q) => same(q.x, x));
+    return g
+      ? `<div class="rc one"><div>${g.by.map((r) => `<span class="sm">Empfohlen von <b>${esc(r.name)}</b>${r.note ? `: „${esc(r.note)}“` : ''}</span>`).join('')}<span class="rb"><button class="btn" data-a="recyes" data-v="${g.by[0].id}">Merken</button><button class="btn s" data-a="recno" data-v="${g.by[0].id}">Nein danke</button></span></div></div>`
+      : '';
   };
   const recView = (kind) => {
     const g = recGroups(kind);
@@ -1437,10 +1447,22 @@
       'k',
     )}${
       o === 'and'
-        ? `${android && !/Chrome\//.test(UA) ? '<p>Öffne diese Seite zuerst in Chrome.</p>' : ''}<ol class="steps"><li>Tippe in Chrome oben rechts auf <b>⋮</b>.</li><li>Wähle <b>Zum Startbildschirm hinzufügen</b>. Fragt Chrome nach, tippe auf <b>Installieren</b>.</li><li>Bestätige und öffne Stapel ab jetzt über das neue Symbol.</li></ol>`
+        ? `${S.bip ? '<button class="btn w" data-a="install">Stapel jetzt installieren</button><p class="mut sm" style="margin:16px 0 0">Oder von Hand:</p>' : ''}${android && !/Chrome\//.test(UA) ? '<p>Öffne diese Seite zuerst in Chrome.</p>' : ''}<ol class="steps"><li>Tippe in Chrome oben rechts auf <b>⋮</b>.</li><li>Tippe ganz unten im Menü auf <b>Installieren</b>. Bei älteren Versionen heißt es <b>Zum Startbildschirm hinzufügen</b>.</li><li>Wähle die obere Möglichkeit, <b>Diese App installieren</b>, nicht „Verknüpfung erstellen“. Danach öffnest du Stapel über das neue Symbol.</li></ol>`
         : `${ios && !safari ? '<p>Öffne diese Seite zuerst in Safari.</p>' : ''}<ol class="steps"><li>Tippe in Safari auf ${ico('share')} <b>Teilen</b>. Siehst du das Symbol nicht, tippe erst auf <b>•••</b>.</li><li>Wähle <b>Zum Home-Bildschirm</b>. Steht es nicht da, scrolle nach unten oder tippe auf <b>Mehr</b>.</li><li>Tippe auf <b>Hinzufügen</b>, öffne Stapel über das neue Symbol und melde dich dort einmal an.</li></ol>`
     }</div>`;
   };
+  /* Chrome auf Android bietet die Installation selbst an, dann reicht ein Knopf */
+  addEventListener('beforeinstallprompt', (e) => {
+    if (!android) return;
+    e.preventDefault();
+    S.bip = e;
+    document.querySelectorAll('.hs').forEach((h) => (h.outerHTML = homeSteps()));
+  });
+  addEventListener('appinstalled', () => {
+    S.bip = null;
+    S.homeOff = true;
+    homeBar();
+  });
   const homeLogin = () =>
     !canHome() || (S.auth === 'up' && !pendingInvite)
       ? ''
@@ -1881,7 +1903,7 @@
     return `<div class="top"><button class="ic" data-a="go" data-v="${S.tab || 'regal'}" aria-label="Zurück">${ico('back')}</button><h1>Mehr</h1></div><div style="max-width:600px">
   <div class="mg">${row('', 'Jahresrückblick', GY(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length && !S.demo ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
-  <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
+  <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-letterboxd', 'Letterboxd importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
   <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-quellen', 'Quellen')}</div>
   <p class="mut sm">Version ${VERSION}. Neue Versionen lädt die App von selbst.</p></div>`;
   };
@@ -1940,6 +1962,21 @@
         ? `<p style="margin:0 0 18px">Bei ${miss().length === 1 ? 'einem Titel' : miss().length + ' Titeln'} fehlen Cover, Genre oder Seitenzahl. Die App sucht sie nacheinander heraus.</p><button class="btn w" data-a="fill"${S.busy.gen ? ' disabled' : ''}>${S.busy.gen || 'Jetzt ergänzen'}</button>`
         : '<p>Alles vollständig. Bei keinem Titel fehlen Angaben.</p>',
     );
+  const impBox = (pick) => {
+    const I = S.imp;
+    return I?.run
+      ? `<p class="load">${esc(I.run)}</p>`
+      : I
+        ? `<p class="note">${esc(I.text)}</p>${I.rows.length ? `<div class="two"><button class="btn" data-a="imp">Übernehmen</button><button class="btn s" data-a="impx">Abbrechen</button></div>` : `<button class="btn s" data-a="impx">Noch einmal versuchen</button>`}`
+        : pick;
+  };
+  V['m-letterboxd'] = () =>
+    mpage(
+      'Letterboxd importieren',
+      `<p style="margin:0 0 4px">Letterboxd gibt dir alles in einer ZIP-Datei. Die Letterboxd-App kann das nicht, du brauchst die Webseite.</p><ol class="steps"><li>Öffne <a href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener">die Dateneinstellungen von Letterboxd</a> und melde dich an.${ios && !canHome() ? ' Tippe dort auf das <b>Safari-Symbol</b> (Kompass), damit die Seite richtig in Safari aufgeht.' : ''}</li><li>Tippe auf <b>Export your data</b> und bestätige.</li><li>Lade die ZIP-Datei. ${ios ? 'Sie landet in der App „Dateien“ unter „Downloads“.' : 'Sie landet in deinen Downloads.'}</li><li>Wähle sie hier aus. Entpacken musst du sie nicht.</li></ol>
+  ${impBox(`<label class="btn" style="cursor:pointer">Datei auswählen<input id="lbx" type="file" multiple${ios ? '' : ' accept=".zip,.csv,application/zip,text/csv"'} style="position:absolute;width:1px;height:1px;opacity:0"></label>`)}
+  <p class="mut sm" style="margin:18px 0 0">Gesehene Filme, Sterne, Tagebuch, Rezensionen und Watchlist kommen mit. Cover und deutsche Titel sucht die App danach heraus.</p>`,
+    );
   V['m-goodreads'] = () => {
     const I = S.imp,
       pc = S.gw ? S.gw === 'pc' : !(ios || /Android/.test(UA));
@@ -1957,9 +1994,14 @@
       )}${
         pc
           ? `<ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an. Du findest die Seite auch über „My Books“, links unter „Tools“.</li><li>Klicke auf <b>Export Library</b>. Bei vielen Büchern dauert es ein paar Minuten.</li><li>Darunter erscheint ein Link mit Datum. Klicke darauf, dann lädt die CSV-Datei herunter.</li><li>Öffne Stapel am selben Computer und wähle die Datei hier aus. Die Bücher sind danach auch auf deinem Handy.</li></ol>`
-          : `<ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an.</li><li>Tippe auf <b>Export Library</b>. Fehlt der Knopf, tippe in der Adresszeile auf das Seitenmenü und wähle <b>Desktop-Website anfordern</b>.</li><li>Warte auf den Link mit Datum und tippe darauf. Kommt er nicht, lade die Seite neu. Die Datei landet in der App „Dateien“ unter „Downloads“.</li><li>Wähle sie hier aus.</li></ol>`
+          : `<ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an.${ios && !canHome() ? ' Tippe dort auf das <b>Safari-Symbol</b> (Kompass), damit die Seite richtig in Safari aufgeht.' : ''}</li><li>Tippe auf <b>Export Library</b>. Fehlt der Knopf, wähle im Seitenmenü der Adresszeile <b>Desktop-Website anfordern</b>.</li><li>${
+              android
+                ? 'Warte auf den Link <b>Your export from …</b> und tippe darauf. Die Datei landet in deinen Downloads.'
+                : 'Warte auf den Link <b>Your export from …</b> Tippe ihn nicht an, sondern <b>halte ihn gedrückt</b> und wähle <b>Verknüpfte Datei laden</b>. Die Datei landet in der App „Dateien“ unter „Downloads“.'
+            }</li><li>Komm zurück und wähle sie hier aus.</li></ol>`
       }
-  ${I?.run ? `<p class="load">${esc(I.run)}</p>` : I ? `<p class="note">${esc(I.text)}</p>${I.rows.length ? `<div class="two"><button class="btn" data-a="imp">Übernehmen</button><button class="btn s" data-a="impx">Abbrechen</button></div>` : `<button class="btn s" data-a="impx">Andere Datei</button>`}` : `<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file" accept=".csv,.json,text/csv,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}
+  ${impBox(`<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file"${ios ? '' : ' accept=".csv,.json,text/csv,application/json"'} style="position:absolute;width:1px;height:1px;opacity:0"></label>`)}
+  ${I || pc ? '' : `<section class="sec"><h2>Datei lässt sich nicht sichern?</h2>${S.ptx ? `<p style="margin:8px 0 12px">Füge hier den ganzen Text der Datei ein.</p><textarea id="pcsv" rows="5" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Book Id,Title,Author …"></textarea><button class="btn w" data-a="pread" style="margin-top:12px">Einlesen</button>` : `<p style="margin:8px 0 14px">Öffne den Link, halte den Finger auf den Text, tippe auf <b>Alles auswählen</b> und <b>Kopieren</b>. Komm dann hierher zurück.</p><button class="btn s w" data-a="paste">Kopierten Text einfügen</button>`}</section>`}
   <p class="mut sm" style="margin:18px 0 0">Bewertungen, Lesedaten und deine Rezensionen kommen mit. Eine Sicherung (JSON) oder Historie (CSV) aus Stapel kannst du hier auch einlesen.</p>`,
     );
   };
@@ -2141,6 +2183,7 @@
       if (cur) scr[cur] = scrollY;
       if (cur) {
         S.edit = S.form = S.del = S.zq = S.qx = S.cv = null;
+        if (!S.imp?.run) S.imp = null;
         S.zt = S.zp = '';
         S.ge = false;
       }
@@ -2211,6 +2254,7 @@
       if (rowx[i]?.[1] && rowx[i][0] === e.id && !(simNew && e.id === 'simr')) e.scrollLeft = rowx[i][1];
     });
     if (simNew && $('#simr')) simNew = false;
+    if (/^[td]-/.test(r)) setTimeout(autoSim);
     if (stx) $('.story').scrollLeft = stx;
     marks();
     document.documentElement.style.overflow = r === 'rueckblick' ? 'hidden' : '';
@@ -2297,13 +2341,15 @@
   function recs() {
     const k = S.kind,
       t = taste(k).filter((x) => x.rating >= 3.5),
-      seeds = [
-        ...t.slice(0, 4),
-        ...t
-          .slice(4, 14)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, k === 'book' ? 1 : 4),
-      ];
+      ready = (x) => x.sq === SQ && x.similar?.length > 5,
+      mix = t
+        .slice(3, 16)
+        .sort(() => Math.random() - 0.5)
+        .sort((a, b) => ready(b) - ready(a)),
+      /* fertige Vorschläge kosten nichts, neu gesucht wird höchstens zu drei Titeln */
+      seeds = [];
+    let fresh = k === 'book' ? 2 : 3;
+    for (const x of [...t.slice(0, 3), ...mix]) if (seeds.length < 9 && (ready(x) || fresh-- > 0)) seeds.push(x);
     if (!seeds.length) {
       S.err.rec = `Bewerte zuerst ein paar ${KD[k].many}, dann kann die App etwas vorschlagen.`;
       render();
@@ -2319,17 +2365,27 @@
         for (const g of seeds)
           res.push([
             g,
-            await Api.similar(g).catch((e) => {
-              if (e.code === 'no_key') throw e;
-              return [];
-            }),
+            ready(g)
+              ? g.similar
+              : await Api.similar(g).catch((e) => {
+                  if (e.code === 'no_key') throw e;
+                  return [];
+                }),
           ]);
+        /* Genres, die du besser oder schlechter bewertest als deinen Schnitt */
+        const all = taste(k),
+          avg = (l) => l.reduce((s, x) => s + x.rating, 0) / l.length,
+          mean = avg(all),
+          liking = (g) => {
+            const l = all.filter((x) => g && x.genre === g);
+            return l.length < 3 ? 1 : 1 + Math.max(-0.4, Math.min(0.3, (avg(l) - mean) / 2));
+          };
         for (const [g, l] of res)
-          l.forEach((y, i) => {
+          l.slice(0, 16).forEach((y, i) => {
             if (has(y)) return;
             const key = y.tmdb || y.ol || kt(y.title),
               e = m.get(key) || { y, s: 0, g: [] };
-            e.s += ((g.rating - 2) / (i + 4)) * (old.has(kt(y.title)) ? 0.35 : 1);
+            e.s += ((g.rating - 2) / (i + 4)) * (old.has(kt(y.title)) ? 0.35 : 1) * liking(y.genre);
             e.g.push(g);
             m.set(key, e);
           });
@@ -2337,7 +2393,7 @@
           .sort((a, b) => b.s - a.s)
           .slice(0, 12)
           .map((e) => ({
-            ...e.y,
+            ...strip(e.y),
             reason: e.g.length > 1 ? `Passt zu ${e.g[0].title} und ${e.g[1].title}` : `Weil dir ${e.g[0].title} gefallen hat`,
           }));
       },
@@ -2442,9 +2498,11 @@
   /* Ähnliche Titel: einmal einen großen Vorrat holen, dann bei jedem Tippen die nächsten acht zeigen */
   const pool = {};
   let simNew = false;
+  /* Vorschläge werden seit Update 16 anders ausgewählt. Titel mit älteren Vorschlägen bekommen beim Öffnen neue. */
+  const SQ = 2;
   function similar(id, draft, x, bg) {
     const key = (y) => y.ol || y.tmdb,
-      p = (pool[id] ??= { l: null, shown: new Set((x.similar || []).map(key)) });
+      p = (pool[id] ??= { l: null, shown: new Set(x.sq === SQ ? (x.similar || []).map(key) : []) });
     const next = () => {
       const part = new Set((x.saga?.parts || []).map((q) => kt(q.title))),
         all = p.l.filter((y) => !same(y, x) && has(y)?.status !== 'done' && !part.has(kt(y.title)));
@@ -2459,8 +2517,9 @@
       n.forEach((y) => p.shown.add(key(y)));
       if (n.length) {
         simNew = !bg;
-        patchId(id, draft, { similar: n.map(strip) });
-      } else if (!bg) S.err['sim' + id] = 'Dazu habe ich gerade nichts Neues gefunden.';
+        patchId(id, draft, { similar: n.map(strip), sq: SQ });
+      } else if (bg) patchId(id, draft, { similar: undefined, sq: SQ });
+      else S.err['sim' + id] = 'Dazu habe ich gerade nichts Neues gefunden.';
     };
     if (p.l) {
       S.err['sim' + id] = '';
@@ -2491,7 +2550,15 @@
     if (x.full && !old) return;
     S.auto[id] = 1;
     details(id, draft, x);
-    if (x.type === 'book' && !x.similar && !S.busy['sim' + id]) similar(id, draft, x, true);
+  }
+  /* Ähnliche Titel erst, wenn die Angaben geladen sind: Dann kennt die App Autor, Genre und Inhalt, und die Kataloge werden
+     nicht doppelt gefragt */
+  function autoSim() {
+    const { id, draft, x } = curItem();
+    if (!/^[td]-/.test(route()) || !x?.title || S.edit || x.sq === SQ || S.auto['s' + id] || (S.demo && x.similar)) return;
+    if (S.busy['sum' + id] || S.busy['sim' + id] || (!x.full && !S.auto[id]) || (x.type !== 'book' && !Api.keys.tmdb)) return;
+    S.auto['s' + id] = 1;
+    similar(id, draft, x, true);
   }
   /* Farbe aus dem Cover ableiten */
   function toneFrom(im) {
@@ -2536,7 +2603,7 @@
   const miss = () =>
     Object.entries(S.items)
       .map(([id, x]) => ({ id, ...x }))
-      .filter((x) => !x.nf && (!picOf(x) || !x.genre || (x.type === 'book' && !x.pages)));
+      .filter((x) => !x.nf && (x.lb || !picOf(x) || !x.genre || (x.type === 'book' && !x.pages)));
   async function fill(list, tick) {
     let n = 0,
       i = 0;
@@ -2548,6 +2615,8 @@
         if (!y) continue;
         if (f) {
           const p = Api.merge(y, f);
+          /* Letterboxd nennt den internationalen Titel, groß steht bei uns der deutsche */
+          if (y.lb) Object.assign(p, { title: f.title, titleEn: kt(f.title) === kt(y.title) ? '' : y.title, lb: undefined });
           if (Object.keys(p).length) {
             save(x.id, { ...y, ...p });
             n++;
@@ -2558,7 +2627,7 @@
         if (e.code === 'no_key' || e.status === 401) continue;
         if (e.status === 429 || navigator.onLine === false) break;
       }
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, x.type === 'book' ? 250 : 60));
     }
     return n;
   }
@@ -3094,6 +3163,29 @@
       paint(id);
       render();
     },
+    /* Export einfügen statt Datei wählen. Safari fragt vor dem Lesen der Zwischenablage nach, ohne Erlaubnis bleibt das Textfeld. */
+    async paste() {
+      S.ptx = true;
+      let t = '';
+      const p = navigator.clipboard?.readText?.();
+      render();
+      try {
+        t = (await p) || '';
+      } catch {}
+      if (!/Exclusive Shelf/.test(t)) return $('#pcsv')?.focus();
+      takeText(t);
+    },
+    pread() {
+      takeText($('#pcsv')?.value || '');
+    },
+    async install() {
+      const p = S.bip;
+      S.bip = null;
+      try {
+        await p?.prompt();
+      } catch {}
+      document.querySelectorAll('.hs').forEach((h) => (h.outerHTML = homeSteps()));
+    },
     os(v) {
       S.os = v;
       document.querySelectorAll('.hs').forEach((e) => (e.outerHTML = homeSteps()));
@@ -3272,11 +3364,20 @@
       render();
       scrollTo(0, S.fy || 0);
     },
+    /* erst ansehen, worum es geht, dann entscheiden */
+    rcopen(v) {
+      const g = recGroups().find((q) => q.by.some((r) => r.id === v));
+      if (g) open({ ...g.x });
+    },
     recyes(v) {
+      /* auf der Seite des Titels: dort bleiben, der Titel kommt auf den Merkzettel */
+      if (curItem().draft && /^d-/.test(route())) A.status('want');
       answerRec(v, true);
     },
     recno(v) {
+      const page = /^d-/.test(route());
       answerRec(v, false);
+      if (page) A.back();
     },
     reco() {
       recoSheet(curItem().x);
@@ -3403,7 +3504,7 @@
       render();
       await work();
       S.imp = null;
-      S.kind = 'book';
+      S.kind = rows.some((r) => r[1].type === 'book') ? 'book' : rows[0][1].type;
       S.shelf = 'done';
       toast(`${n} Titel übernommen. Cover werden im Hintergrund geladen.`);
       go('regal');
@@ -4144,16 +4245,22 @@
     if (t.id === 'hid') {
       patch({ hidden: t.checked || undefined });
     }
-    if (t.id === 'csv' && t.files[0]) {
+    if (t.id === 'lbx' && t.files[0]) {
       try {
-        S.imp = readFile(await t.files[0].text());
+        S.imp = readBoxd(await boxdFiles([...t.files]));
       } catch (err) {
         S.imp = {
           rows: [],
-          text: 'Diese Datei kann ich nicht lesen. Erwartet wird der CSV-Export von Goodreads, eine Historie oder eine Sicherung aus Stapel.',
+          text:
+            err?.message === 'alt'
+              ? 'Dieser Browser kann ZIP-Dateien nicht öffnen. Entpacke sie und wähle die CSV-Dateien darin aus.'
+              : 'Das kann ich nicht lesen. Erwartet wird die ZIP-Datei von Letterboxd oder CSV-Dateien daraus.',
         };
       }
       render();
+    }
+    if (t.id === 'csv' && t.files[0]) {
+      takeText(await t.files[0].text());
     }
   });
   async function setCover(f) {
@@ -4254,7 +4361,22 @@
   });
 
   /* Import */
+  function takeText(t) {
+    try {
+      S.imp = readFile(t.trim());
+      S.ptx = false;
+    } catch {
+      S.imp = {
+        rows: [],
+        text: 'Das kann ich nicht lesen. Erwartet wird der CSV-Export von Goodreads, eine Historie oder eine Sicherung aus Stapel.',
+      };
+    }
+    render();
+  }
   function csv(t) {
+    /* aus einer Tabelle kopiert: Tabulator oder Semikolon statt Komma */
+    const head = t.slice(0, t.indexOf('\n') + 1 || 400),
+      sep = [',', '\t', ';'].sort((a, b) => head.split(b).length - head.split(a).length)[0];
     const o = [];
     let r = [],
       f = '',
@@ -4269,7 +4391,7 @@
           } else q = false;
         } else f += c;
       } else if (c === '"') q = true;
-      else if (c === ',') {
+      else if (c === sep) {
         r.push(f);
         f = '';
       } else if (c === '\n') {
@@ -4284,6 +4406,121 @@
       o.push(r);
     }
     return o;
+  }
+  /* Letterboxd: ZIP im Browser öffnen, ohne fremde Bibliothek. Gebraucht werden nur die CSV-Dateien der obersten Ebene. */
+  async function boxdFiles(files) {
+    const out = [];
+    for (const f of files) {
+      const b = new Uint8Array(await f.arrayBuffer()),
+        d = new DataView(b.buffer);
+      if (b[0] !== 0x50 || b[1] !== 0x4b) {
+        out.push([f.name, new TextDecoder().decode(b)]);
+        continue;
+      }
+      let e = b.length - 22;
+      while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--;
+      if (e < 0) throw Error('zip');
+      let p = d.getUint32(e + 16, true);
+      for (let n = d.getUint16(e + 10, true); n > 0; n--) {
+        const how = d.getUint16(p + 10, true),
+          size = d.getUint32(p + 20, true),
+          full = d.getUint32(p + 24, true),
+          len = d.getUint16(p + 28, true),
+          at = d.getUint32(p + 42, true),
+          name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + len));
+        p += 46 + len + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
+        if (
+          !/(^|\/)(watched|ratings|diary|reviews|watchlist)\.csv$/i.test(name) ||
+          /(^|\/)(deleted|orphaned|likes|lists|__macosx)\//i.test(name) ||
+          full > 3e7
+        )
+          continue;
+        const from = at + 30 + d.getUint16(at + 26, true) + d.getUint16(at + 28, true),
+          raw = b.subarray(from, from + size);
+        if (how === 0) out.push([name, new TextDecoder().decode(raw)]);
+        else {
+          if (typeof DecompressionStream === 'undefined') throw Error('alt');
+          out.push([
+            name,
+            await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(),
+          ]);
+        }
+      }
+    }
+    return out;
+  }
+  function readBoxd(files) {
+    const all = new Map();
+    let good = 0;
+    for (const [name, t] of files) {
+      const [h, ...rows] = csv(t.replace(/^\ufeff/, '')),
+        at = (n) => h.indexOf(n);
+      if (at('Name') < 0 || at('Year') < 0) continue;
+      good++;
+      const want = /watchlist/i.test(name);
+      for (const r of rows) {
+        const g = (k) => (at(k) < 0 ? '' : (r[at(k)] || '').trim()),
+          n = g('Name'),
+          day = (s) => (/^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
+        if (!n) continue;
+        const key = kt(n) + '|' + g('Year'),
+          e = all.get(key) || all.set(key, { n, y: +g('Year') || undefined, day: '', add: '', note: '' }).get(key),
+          rt = Math.min(5, Math.round((+g('Rating') || 0) * 4) / 4),
+          seen = day(g('Watched Date'));
+        if (!want) e.done = 1;
+        /* ratings.csv ist der aktuelle Stand, im Tagebuch können ältere Bewertungen stehen */
+        if (rt && (/ratings/i.test(name) || !e.rt)) e.rt = rt;
+        if (seen > e.day) e.day = seen;
+        if (day(g('Date')) && (!e.add || g('Date') < e.add)) e.add = g('Date');
+        if (g('Review'))
+          e.note = g('Review')
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<[^>]+>/g, '');
+      }
+    }
+    if (!good) throw Error('csv');
+    const old = list().filter((x) => x.type === 'film' && !S.demo),
+      rows = [];
+    let dup = 0,
+      stars = 0,
+      seen = 0,
+      blank = 0;
+    for (const e of all.values()) {
+      if (
+        old.some(
+          (x) => [x.title, x.titleEn].some((t) => t && kt(t) === kt(e.n)) && (!x.year || !e.y || Math.abs(x.year - e.y) < 2),
+        )
+      ) {
+        dup++;
+        continue;
+      }
+      if (e.rt) stars++;
+      if (e.done) seen++;
+      if (e.done && !e.day) blank++;
+      rows.push([
+        nid(),
+        strip2({
+          type: 'film',
+          title: e.n,
+          titleEn: '',
+          author: '',
+          year: e.y,
+          genre: '',
+          status: e.done ? 'done' : 'want',
+          rating: e.done ? e.rt || 0 : 0,
+          finished: e.done ? e.day : '',
+          added: e.add || today(),
+          note: e.note || undefined,
+          lb: 1,
+        }),
+      ]);
+    }
+    return {
+      rows,
+      text: rows.length
+        ? `${nf(rows.length)} ${kn('film', rows.length)} gefunden: ${nf(seen)} gesehen, ${nf(rows.length - seen)} auf der Watchlist, ${nf(stars)} mit Sternen.${blank ? ` ${blank === 1 ? 'Einer hat' : nf(blank) + ' haben'} kein Datum im Tagebuch und ${blank === 1 ? 'zählt' : 'zählen'} deshalb zu keinem Jahr.` : ''}${dup ? ` ${nf(dup)} hast du schon.` : ''}`
+        : `Nichts Neues in der Datei.${dup ? ` Alle ${nf(dup)} Filme hast du schon.` : ''}`,
+    };
   }
   function readFile(t) {
     t = t.replace(/^\ufeff/, '');
@@ -4770,6 +5007,34 @@
     }
   }
   setInterval(streams, 1000);
+  /* Ähnliche Titel zu den bestbewerteten Titeln vorbereiten, damit „Für dich“ schnell und treffend ist. Einer pro Minute. */
+  let likeAt = Date.now() + 4e4;
+  setInterval(async () => {
+    if (S.demo || !S.ready || document.hidden || S.imp || S.edit || S.txt || Object.keys(S.busy).length || Date.now() < likeAt)
+      return;
+    const x = KS.filter((k) => k === 'book' || Api.keys.tmdb)
+      .flatMap((k) =>
+        taste(k)
+          .filter((y) => y.rating >= 3.5)
+          .slice(0, 14),
+      )
+      .find((y) => y.sq !== SQ && y.full && !S.auto['s' + y.id]);
+    likeAt = Date.now() + 6e4;
+    if (!x) return;
+    S.auto['s' + x.id] = 1;
+    try {
+      const l = (await Api.similar(x)).filter((y) => !same(y, x) && has(y)?.status !== 'done').slice(0, 8);
+      if (S.items[x.id] && S.items[x.id].sq !== SQ)
+        patchId(x.id, false, { similar: l.length ? l.map(strip) : undefined, sq: SQ });
+    } catch {
+      likeAt = Date.now() + 3e5;
+    }
+  }, 5000);
+  /* Große Letterboxd-Importe: beim nächsten Öffnen dort weitermachen, wo die App geschlossen wurde */
+  setTimeout(function more() {
+    if (!S.ready || S.demo || S.busy.gen || S.imp) return void setTimeout(more, 2e4);
+    if (Api.keys.tmdb && Object.values(S.items).some((x) => x.lb && !x.nf)) A.fill();
+  }, 15000);
   /* Empfehlungen: beim Öffnen und sonst alle drei Minuten nachsehen */
   setInterval(() => {
     if (!document.hidden && Date.now() - recAt > 18e4) loadRecs();

@@ -1965,3 +1965,21 @@ a.btn {
 .home .hs {
   margin-top: 14px;
 }
+
+/* Empfehlung zum Antippen */
+.rc button.rt {
+  display: block;
+  width: 100%;
+  text-align: start;
+  margin-bottom: 4px;
+}
+.rc button.rt strong {
+  margin-bottom: 0;
+}
+.rc.one {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 0 22px;
+}
+.hs .btn {
+  margin-bottom: 4px;
+}
