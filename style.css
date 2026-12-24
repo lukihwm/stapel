@@ -1936,3 +1936,21 @@ a.btn {
   --b: var(--s1);
   --f: #000;
 }
+
+/* Nach dem Anlegen des Kontos */
+.start img {
+  border-radius: 18px;
+  margin-bottom: 22px;
+}
+.start h2 {
+  font-size: 34px;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.start .lgt {
+  margin-bottom: 26px;
+}
+.start .steps {
+  gap: 18px;
+  margin: 0 0 32px;
+}

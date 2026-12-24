@@ -491,7 +491,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '23.12.2026, 17:17 Uhr';
+  const VERSION = '24.12.2026, 10:25 Uhr';
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -1424,15 +1424,15 @@
   const homeSteps = () =>
     `${safari ? '' : '<p>Öffne diese Seite zuerst in Safari.</p>'}<ol class="steps"><li>Tippe in Safari auf ${ico('share')} <b>Teilen</b>. Siehst du das Symbol nicht, tippe erst auf <b>•••</b>.</li><li>Wähle <b>Zum Home-Bildschirm</b>. Steht es nicht da, scrolle nach unten oder tippe auf <b>Mehr</b>.</li><li>Tippe auf <b>Hinzufügen</b>, öffne Stapel über das neue Symbol und melde dich dort einmal an.</li></ol>`;
   const homeLogin = () =>
-    !canHome()
+    !canHome() || (S.auth === 'up' && !pendingInvite)
       ? ''
-      : `<aside class="home in"><strong>Stapel als App nutzen</strong>${pendingInvite ? '<p>Leg zuerst hier dein Konto an oder melde dich an, damit die Einladung zählt. Danach siehst du hier unten, wie Stapel auf den Home-Bildschirm kommt.</p>' : homeSteps()}</aside>`;
+      : `<aside class="home in"><strong>Stapel als App nutzen</strong>${pendingInvite ? '<p>Leg zuerst hier dein Konto an oder melde dich an, damit die Einladung zählt. Danach zeigen wir dir, wie Stapel auf den Home-Bildschirm kommt.</p>' : homeSteps()}</aside>`;
   function homeBar() {
     let off = S.homeOff;
     try {
       off ||= localStorage.getItem('stapel-home') === 'aus';
     } catch {}
-    const show = S.ready && S.view !== 'login' && canHome() && !off && /^(regal|entdecken|neu|statistik)$/.test(route()),
+    const show = S.ready && !S.view && canHome() && !off && /^(regal|entdecken|neu|statistik)$/.test(route()),
       e = $('#home');
     document.body.classList.toggle('hb', show);
     if (!show) return e?.remove();
@@ -1443,6 +1443,15 @@
       `<aside id="home" class="home" data-o="${!!S.homeOpen}"><div class="hh"><img src="icons/icon-180.png" alt=""><span><strong>Stapel als App</strong><span class="sm">Leg dir Stapel auf den Home-Bildschirm.</span></span><button class="ic" data-a="homex" aria-label="Hinweis schließen">${ico('x')}</button></div>${S.homeOpen ? homeSteps() : '<button class="btn w" data-a="homeo">So geht’s</button>'}</aside>`,
     );
   }
+  /* Direkt nach dem Anlegen des Kontos: So wird Stapel zur App. Bleibt stehen, bis man weitertippt, auch nach dem Bestätigen der E-Mail. */
+  const isNew = () => {
+    try {
+      return canHome() && localStorage.getItem('stapel-neu') === '1';
+    } catch {}
+    return false;
+  };
+  const startView = () =>
+    `<div class="login start"><img src="icons/icon-180.png" alt="" width="76" height="76"><h2>Mach Stapel zur App</h2><p class="lgt">Dein Konto ist angelegt. Leg dir Stapel jetzt auf den Home-Bildschirm, dann öffnet es sich wie jede andere App.</p>${homeSteps()}<button class="btn s w" data-a="startok">Später, weiter zu Stapel</button></div>`;
   /* Anmeldung */
   const loginView = () => {
     const up = S.auth === 'up';
@@ -1826,6 +1835,24 @@
     for (const q of ['.sbar', '.snav']) if (c) $(q).style.color = c;
   };
   /* Menü: eine Zeile je Bereich, der Inhalt liegt auf einer eigenen Seite */
+  /* Hell oder dunkel: gilt nur für dieses Gerät. Ohne eigene Wahl entscheidet das Handy. */
+  const themes = [
+      ['', 'Automatisch'],
+      ['light', 'Hell'],
+      ['dark', 'Dunkel'],
+    ],
+    theme = () => document.documentElement.dataset.theme || '';
+  function setTheme(v) {
+    if (v) document.documentElement.dataset.theme = v;
+    else delete document.documentElement.dataset.theme;
+    document.querySelectorAll('meta[name=theme-color]').forEach((m) => {
+      m.content = (v || (/dark/.test(m.media) ? 'dark' : 'light')) === 'dark' ? '#000000' : '#ffffff';
+    });
+  }
+  try {
+    const v = localStorage.getItem('stapel-farbe');
+    if (/^(light|dark)$/.test(v)) setTheme(v);
+  } catch {}
   const mpage = (t, h) =>
     `<div class="top"><button class="ic" data-a="go" data-v="mehr" aria-label="Zurück">${ico('back')}</button><h1>${t}</h1></div><div style="max-width:600px">${h}</div>`;
   V.mehr = () => {
@@ -1836,11 +1863,37 @@
     return `<div class="top"><button class="ic" data-a="go" data-v="${S.tab || 'regal'}" aria-label="Zurück">${ico('back')}</button><h1>Mehr</h1></div><div style="max-width:600px">
   <div class="mg">${row('', 'Jahresrückblick', GY(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length && !S.demo ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
-  <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
-  <div class="mg">${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-quellen', 'Quellen')}</div>
+  <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
+  <div class="mg">${row('m-farbe', 'Hell oder dunkel', themes.find((t) => t[0] === theme())[1])}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-quellen', 'Quellen')}</div>
   <p class="mut sm">Version ${VERSION}. Neue Versionen lädt die App von selbst.</p></div>`;
   };
   V['m-dienste'] = () => mpage('Meine Streamingdienste', diensteView());
+  V['m-farbe'] = () =>
+    mpage(
+      'Hell oder dunkel',
+      `${segs('farbe', themes, theme(), 'Hell oder dunkel')}<p class="mut sm" style="margin:16px 0 0">„Automatisch“ richtet sich nach deinem Handy. Die Auswahl gilt nur für dieses Gerät.</p>`,
+    );
+  V['m-historie'] = () => {
+    const P = hist(),
+      all = list().filter((x) => x.status === 'done' && (!S.hk || x.type === S.hk)),
+      ys = [...new Set(all.map((x) => x.finished?.slice(0, 4)).filter(Boolean))].sort().reverse(),
+      hid = P.filter((x) => x.hidden).length;
+    return mpage(
+      'Historie exportieren',
+      `<p style="margin:0 0 18px">Alles, was du gelesen und gesehen hast, mit Datum und Bewertung.</p>${segs(
+        'hk',
+        [['', 'Alles'], ...KS.map((k) => [k, KD[k].many])],
+        S.hk || '',
+        'Kategorie',
+      )}<div class="chips" style="margin-top:18px;margin-bottom:22px">${['', ...ys].map((y) => `<button class="chip num" data-a="hy" data-v="${y}" aria-pressed="${(S.hy || '') === y}">${y || 'Gesamt'}</button>`).join('')}</div>${
+        S.demo
+          ? '<p class="note">Zurzeit siehst du Beispiele. Sobald du eigene Titel hast, kannst du sie hier exportieren.</p>'
+          : P.length
+            ? `<p style="margin:0 0 14px"><strong class="num">${histSum(P)}</strong></p><div class="two"><button class="btn" data-a="hexp" data-v="pdf">Als PDF</button><button class="btn s" data-a="hexp" data-v="csv">Als Tabelle</button></div><p class="mut sm" style="margin:16px 0 0">Das PDF ist zum Lesen, Drucken und Verschicken. Die Tabelle öffnet Excel oder Numbers.${hid ? ` ${hid === 1 ? 'Ein Titel ist' : nf(hid) + ' Titel sind'} für Freunde verborgen, steht${hid === 1 ? '' : 'en'} hier aber mit drin.` : ''}</p>`
+            : '<p class="empty" style="padding:16px 0">In dieser Auswahl ist noch nichts beendet.</p>'
+      }`,
+    );
+  };
   V['m-home'] = () => mpage('Auf den Home-Bildschirm', homeSteps());
   V['m-cover'] = () =>
     mpage(
@@ -2063,6 +2116,12 @@
       return;
     }
     if (!S.ready) {
+      return;
+    }
+    if (S.view === 'start') {
+      if (cur !== 'start') app.innerHTML = startView();
+      document.body.classList.add('out');
+      cur = 'start';
       return;
     }
     document.body.classList.remove('out');
@@ -2997,6 +3056,44 @@
       paint(id);
       render();
     },
+    farbe(v) {
+      setTheme(v);
+      try {
+        v ? localStorage.setItem('stapel-farbe', v) : localStorage.removeItem('stapel-farbe');
+      } catch {}
+      render();
+    },
+    hk(v) {
+      S.hk = v;
+      S.hy = '';
+      render();
+    },
+    hy(v) {
+      S.hy = v;
+      render();
+    },
+    async hexp(v) {
+      const P = hist(),
+        n = ['stapel-historie', S.hk && KD[S.hk].many.toLowerCase().replace('ü', 'ue'), S.hy].filter(Boolean).join('-');
+      try {
+        await saveFile({
+          filename: `${n}.${v}`,
+          data: v === 'pdf' ? histPdf(P) : new Blob([histCsv(P)], { type: 'text/csv' }),
+        });
+      } catch (e) {
+        console.warn('Historie', e);
+        toast('Die Datei wurde nicht gespeichert.');
+      }
+    },
+    startok() {
+      try {
+        localStorage.removeItem('stapel-neu');
+      } catch {}
+      S.view = null;
+      S.homeOff = true;
+      render();
+      scrollTo(0, 0);
+    },
     homeo() {
       S.homeOpen = true;
       homeBar();
@@ -3324,6 +3421,200 @@
       }
     },
   };
+  /* Historie: alles Beendete, neueste zuerst. Filme und Serien haben nur ein Jahr. */
+  function hist() {
+    return list()
+      .filter((x) => x.status === 'done' && (!S.hk || x.type === S.hk) && (!S.hy || x.finished?.startsWith(S.hy)))
+      .sort((a, b) => (b.finished || '').localeCompare(a.finished || '') || a.title.localeCompare(b.title, 'de'));
+  }
+  const histSum = (P) =>
+      KS.map((k) => [k, P.filter((x) => x.type === k).length])
+        .filter((e) => e[1])
+        .map(([k, n]) => `${nf(n)} ${kn(k, n)}`)
+        .join(', '),
+    histDate = (x) => (!x.finished ? '' : x.type === 'book' ? x.finished.split('-').reverse().join('.') : x.finished.slice(0, 4));
+  function histCsv(P) {
+    const q = (v) =>
+      '"' +
+      String(v ?? '')
+        .replace(/"/g, '""')
+        .replace(/^([=+@-])/, "'$1") +
+      '"';
+    return (
+      '\ufeff' +
+      [
+        ['Beendet', 'Art', 'Titel', 'Von', 'Bewertung', 'Genre', 'Format', 'Sprache', 'Seiten', 'Erschienen'],
+        ...P.map((x) => [
+          histDate(x),
+          KD[x.type].one,
+          x.title,
+          x.author,
+          x.rating ? nf(x.rating, 2) : '',
+          x.genre,
+          x.type === 'book' ? (x.format === 'audio' ? 'Hörbuch' : 'Buch') : '',
+          x.type === 'book' ? { de: 'Deutsch', en: 'Englisch' }[x.lang] || '' : '',
+          x.type === 'book' ? x.pages || '' : '',
+          x.year || '',
+        ]),
+      ]
+        .map((r) => r.map(q).join(';'))
+        .join('\r\n')
+    );
+  }
+  /* PDF ohne fremde Bibliothek: A4, eingebaute Schrift Helvetica, Text bleibt durchsuchbar.
+     Die Schrift kennt nur westeuropäische Zeichen, andere werden vereinfacht. */
+  function histPdf(P) {
+    const W = 595,
+      H = 842,
+      L = 50,
+      R = W - 50,
+      CP = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ',
+      SPE = {
+        ł: 'l',
+        Ł: 'L',
+        đ: 'd',
+        Đ: 'D',
+        ı: 'i',
+        ħ: 'h',
+        '\u2010': '-',
+        '\u2011': '-',
+        '\u2212': '-',
+        '\u2009': ' ',
+        '\u202f': ' ',
+      },
+      one = (c) => {
+        const n = c.codePointAt(0);
+        if ((n >= 32 && n < 127) || (n > 159 && n < 256)) return c;
+        const i = CP.indexOf(c);
+        return i >= 0 ? String.fromCharCode(128 + i) : null;
+      },
+      win = (t) =>
+        [...String(t || '').normalize('NFC')]
+          .map((c) => one(c) ?? SPE[c] ?? [...c.normalize('NFD')].map((d) => one(d) ?? '').join(''))
+          .join('')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      /* Titel in anderer Schrift, zum Beispiel japanisch: dann der englische */
+      name = (x) => win(x.title) || win(x.titleEn) || 'Titel nicht darstellbar',
+      cx = document.createElement('canvas').getContext('2d'),
+      uni = (t) => [...t].map((c) => (c >= '\x80' && c <= '\x9f' ? CP[c.charCodeAt(0) - 128] : c)).join(''),
+      wide = (t, s, b) => {
+        cx.font = `${b ? 'bold ' : ''}${s}px Helvetica, Arial, "Liberation Sans", sans-serif`;
+        return cx.measureText(uni(t)).width;
+      },
+      fit = (t, s, b, w) => {
+        if (wide(t, s, b) <= w) return t;
+        while (t && wide(t + '\x85', s, b) > w) t = t.slice(0, -1);
+        return t.trimEnd() + '\x85';
+      },
+      n2 = (v) => +v.toFixed(2),
+      pages = [];
+    let o,
+      y = 0;
+    const text = (t, x, s, b, g = 0) =>
+        o.push(`BT ${g} g /F${b ? 2 : 1} ${s} Tf ${n2(x)} ${n2(y)} Td (${t.replace(/[\\()]/g, '\\$&')}) Tj ET`),
+      page = () => {
+        pages.push((o = []));
+        y = H - 62;
+      },
+      /* reicht der Platz nicht, beginnt eine neue Seite */
+      need = (h) => {
+        if (y - h < 54) page();
+      },
+      stars = (r, x) => {
+        for (let i = 0; i < 5; i++) {
+          const f = Math.max(0, Math.min(1, r - i)),
+            a = n2(x + i * 11);
+          o.push(`q 0.86 g 1 0 0 1 ${a} ${n2(y - 1)} cm /S Do Q`);
+          if (f) o.push(`q ${a} ${n2(y - 2)} ${n2(10 * f)} 12 re W n 0 g 1 0 0 1 ${a} ${n2(y - 1)} cm /S Do Q`);
+        }
+      },
+      TINT = { book: '0.75 0.87 1', film: '1 0.82 0.86', series: '0.76 0.93 0.8' };
+    page();
+    text(win(S.name ? `Historie von ${S.name}` : 'Meine Historie'), L, 24, 1);
+    y -= 20;
+    text(win(`${S.hy ? S.hy + ': ' : ''}${histSum(P)}`), L, 11, 0, 0.4);
+    y -= 14;
+    const by = {};
+    for (const x of P) (by[x.finished?.slice(0, 4) || ''] ||= []).push(x);
+    for (const yr of Object.keys(by).sort((a, b) => b.localeCompare(a))) {
+      need(100);
+      y -= 30;
+      text(win(yr || 'Ohne Datum'), L, 18, 1);
+      y -= 8;
+      for (const k of KS) {
+        const l = by[yr].filter((x) => x.type === k);
+        if (!l.length) continue;
+        need(72);
+        y -= 26;
+        o.push(`${TINT[k]} rg ${L} ${n2(y - 7)} ${R - L} 21 re f`);
+        text(win(`${nf(l.length)} ${kn(k, l.length)}`), L + 8, 11, 1);
+        y -= 10;
+        for (const x of l) {
+          const book = k === 'book',
+            tx = book ? L + 74 : L + 8,
+            tw = R - 72 - tx,
+            sub = win([x.author, x.format === 'audio' && book && 'Hörbuch'].filter(Boolean).join(', '));
+          need(34);
+          y -= 18;
+          if (book) text(win(histDate(x)), L + 8, 9, 0, 0.4);
+          if (x.rating) stars(x.rating, R - 54);
+          text(fit(name(x), 11, 1, tw), tx, 11, 1);
+          y -= 12;
+          if (sub) text(fit(sub, 9, 0, tw), tx, 9, 0, 0.4);
+          else y += 6;
+          o.push(`0.9 G 0.5 w ${L} ${n2(y - 7)} m ${R} ${n2(y - 7)} l S`);
+          y -= 5;
+        }
+      }
+    }
+    pages.forEach((p, i) => {
+      o = p;
+      y = 30;
+      text('Stapel', L, 9, 0, 0.5);
+      const t = `Seite ${i + 1} von ${pages.length}`;
+      text(t, R - wide(t, 9), 9, 0, 0.5);
+    });
+    /* Stern als wiederverwendbare Form, 10 x 10 Punkte */
+    const star =
+        Array.from({ length: 10 }, (_, i) => {
+          const a = Math.PI / 2 + (i * Math.PI) / 5,
+            r = i % 2 ? 2.2 : 5;
+          return `${n2(5 + r * Math.cos(a))} ${n2(5 + r * Math.sin(a))} ${i ? 'l' : 'm'}`;
+        }).join(' ') + ' h f',
+      stream = (d, s) => `<< ${d}/Length ${s.length} >>\nstream\n${s}\nendstream`,
+      hex = (t) =>
+        '<FEFF' +
+        [...Array(t.length)]
+          .map((_, i) => t.charCodeAt(i).toString(16).padStart(4, '0'))
+          .join('')
+          .toUpperCase() +
+        '>',
+      first = 7,
+      obj = [
+        '<< /Type /Catalog /Pages 2 0 R /Lang (de-DE) >>',
+        `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${first + i * 2} 0 R`).join(' ')}] >>`,
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+        stream('/Type /XObject /Subtype /Form /BBox [0 0 10 10] ', star),
+        `<< /Title ${hex('Historie')} /Creator ${hex('Stapel')} >>`,
+      ];
+    pages.forEach((p, i) => {
+      obj.push(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /S 5 0 R >> >> /Contents ${first + 1 + i * 2} 0 R >>`,
+        stream('', p.join('\n')),
+      );
+    });
+    let s = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
+    const at = obj.map((b, i) => {
+        const p = s.length;
+        s += `${i + 1} 0 obj\n${b}\nendobj\n`;
+        return p;
+      }),
+      xref = s.length;
+    s += `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${at.map((p) => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${obj.length + 1} /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return new Blob([Uint8Array.from(s, (c) => c.charCodeAt(0))], { type: 'application/pdf' });
+  }
   function saveFile({ filename, data }) {
     const f = new File([data], filename, { type: data.type });
     if (/iPhone|iPad/.test(navigator.userAgent) && navigator.canShare?.({ files: [f] }))
@@ -4057,13 +4348,17 @@
       const ok =
         S.auth === 'up' ? await Store.signUp(mail, pw, name || mail.split('@')[0]) : (await Store.signIn(mail, pw), true);
       delete S.busy.auth;
+      if (S.auth === 'up')
+        try {
+          localStorage.setItem('stapel-neu', '1');
+        } catch {}
       if (!ok) {
         S.auth = 'in';
         S.err.auth = 'Fast fertig: Bestätige die E-Mail, die wir dir geschickt haben, und melde dich dann an.';
         render();
         return;
       }
-      S.view = null;
+      S.view = isNew() ? 'start' : null;
       S.ready = true;
       cur = null;
       afterLogin();
@@ -4171,6 +4466,7 @@
     }
     if (await Store.init(takeData)) {
       S.ready = true;
+      if (isNew()) S.view = 'start';
       afterLogin0();
     } else {
       S.view = 'login';
