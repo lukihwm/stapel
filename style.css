@@ -1954,3 +1954,14 @@ a.btn {
   gap: 18px;
   margin: 0 0 32px;
 }
+
+/* Anleitung: iPhone oder Android */
+.hs .seg {
+  margin-bottom: 18px;
+}
+.start .hs .seg {
+  margin-bottom: 22px;
+}
+.home .hs {
+  margin-top: 14px;
+}

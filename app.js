@@ -491,7 +491,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '24.12.2026, 10:25 Uhr';
+  const VERSION = '24.12.2026, 12:08 Uhr';
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -1420,9 +1420,27 @@
   const UA = navigator.userAgent,
     ios = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1),
     safari = /Version\/\d.*Safari\//.test(UA) && !/CriOS|FxiOS|EdgiOS|OPT\/|OPiOS|GSA\/|DuckDuckGo/.test(UA),
-    canHome = () => ios && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
-  const homeSteps = () =>
-    `${safari ? '' : '<p>Öffne diese Seite zuerst in Safari.</p>'}<ol class="steps"><li>Tippe in Safari auf ${ico('share')} <b>Teilen</b>. Siehst du das Symbol nicht, tippe erst auf <b>•••</b>.</li><li>Wähle <b>Zum Home-Bildschirm</b>. Steht es nicht da, scrolle nach unten oder tippe auf <b>Mehr</b>.</li><li>Tippe auf <b>Hinzufügen</b>, öffne Stapel über das neue Symbol und melde dich dort einmal an.</li></ol>`;
+    android = /Android/.test(UA),
+    canHome = () => (ios || android) && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+  /* Anleitung für beide Systeme. Vorgewählt ist das eigene, umschalten tauscht nur die Schritte aus. */
+  const osNow = () => S.os || (android ? 'and' : 'ios');
+  const homeSteps = () => {
+    const o = osNow();
+    return `<div class="hs">${segs(
+      'os',
+      [
+        ['ios', 'iPhone'],
+        ['and', 'Android'],
+      ],
+      o,
+      'System',
+      'k',
+    )}${
+      o === 'and'
+        ? `${android && !/Chrome\//.test(UA) ? '<p>Öffne diese Seite zuerst in Chrome.</p>' : ''}<ol class="steps"><li>Tippe in Chrome oben rechts auf <b>⋮</b>.</li><li>Wähle <b>Zum Startbildschirm hinzufügen</b>. Fragt Chrome nach, tippe auf <b>Installieren</b>.</li><li>Bestätige und öffne Stapel ab jetzt über das neue Symbol.</li></ol>`
+        : `${ios && !safari ? '<p>Öffne diese Seite zuerst in Safari.</p>' : ''}<ol class="steps"><li>Tippe in Safari auf ${ico('share')} <b>Teilen</b>. Siehst du das Symbol nicht, tippe erst auf <b>•••</b>.</li><li>Wähle <b>Zum Home-Bildschirm</b>. Steht es nicht da, scrolle nach unten oder tippe auf <b>Mehr</b>.</li><li>Tippe auf <b>Hinzufügen</b>, öffne Stapel über das neue Symbol und melde dich dort einmal an.</li></ol>`
+    }</div>`;
+  };
   const homeLogin = () =>
     !canHome() || (S.auth === 'up' && !pendingInvite)
       ? ''
@@ -1864,33 +1882,53 @@
   <div class="mg">${row('', 'Jahresrückblick', GY(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length && !S.demo ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
   <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
-  <div class="mg">${row('m-farbe', 'Hell oder dunkel', themes.find((t) => t[0] === theme())[1])}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-quellen', 'Quellen')}</div>
+  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-quellen', 'Quellen')}</div>
   <p class="mut sm">Version ${VERSION}. Neue Versionen lädt die App von selbst.</p></div>`;
   };
   V['m-dienste'] = () => mpage('Meine Streamingdienste', diensteView());
   V['m-farbe'] = () =>
     mpage(
-      'Hell oder dunkel',
-      `${segs('farbe', themes, theme(), 'Hell oder dunkel')}<p class="mut sm" style="margin:16px 0 0">„Automatisch“ richtet sich nach deinem Handy. Die Auswahl gilt nur für dieses Gerät.</p>`,
+      'Erscheinungsbild',
+      `${segs('farbe', themes, theme(), 'Erscheinungsbild')}<p class="mut sm" style="margin:16px 0 0">„Automatisch“ richtet sich nach deinem Handy. Die Auswahl gilt nur für dieses Gerät.</p>`,
     );
   V['m-historie'] = () => {
-    const P = hist(),
-      all = list().filter((x) => x.status === 'done' && (!S.hk || x.type === S.hk)),
-      ys = [...new Set(all.map((x) => x.finished?.slice(0, 4)).filter(Boolean))].sort().reverse(),
-      hid = P.filter((x) => x.hidden).length;
+    const pdf = S.hf === 'pdf',
+      P = pdf ? hist() : histAll(),
+      ys = [
+        ...new Set(
+          list()
+            .filter((x) => x.status === 'done' && (!S.hk || x.type === S.hk))
+            .map((x) => x.finished?.slice(0, 4))
+            .filter(Boolean),
+        ),
+      ]
+        .sort()
+        .reverse();
     return mpage(
       'Historie exportieren',
-      `<p style="margin:0 0 18px">Alles, was du gelesen und gesehen hast, mit Datum und Bewertung.</p>${segs(
+      `<p style="margin:0 0 18px">Deine Bücher, Filme und Serien als Datei, so wie bei Goodreads.</p>${segs(
         'hk',
         [['', 'Alles'], ...KS.map((k) => [k, KD[k].many])],
         S.hk || '',
         'Kategorie',
-      )}<div class="chips" style="margin-top:18px;margin-bottom:22px">${['', ...ys].map((y) => `<button class="chip num" data-a="hy" data-v="${y}" aria-pressed="${(S.hy || '') === y}">${y || 'Gesamt'}</button>`).join('')}</div>${
+      )}<div class="chips" style="margin-top:18px;margin-bottom:18px">${['', ...ys].map((y) => `<button class="chip num" data-a="hy" data-v="${y}" aria-pressed="${(S.hy || '') === y}">${y || 'Gesamt'}</button>`).join('')}</div>${segs(
+        'hf',
+        [
+          ['csv', 'Tabelle'],
+          ['pdf', 'PDF'],
+        ],
+        pdf ? 'pdf' : 'csv',
+        'Format',
+      )}<p class="mut sm" style="margin:12px 0 22px">${
+        pdf
+          ? 'Zum Lesen, Drucken und Verschicken: alles Beendete nach Jahren sortiert, ohne deine Notizen.'
+          : `CSV-Datei mit Bewertungen, Daten und deinen Notizen${S.hy ? '' : ', auch vom Merkzettel'}. Du kannst sie unter „Goodreads importieren“ wieder einlesen. Bücher nimmt auch Goodreads an, wähle dafür oben „Bücher“.`
+      }</p>${
         S.demo
           ? '<p class="note">Zurzeit siehst du Beispiele. Sobald du eigene Titel hast, kannst du sie hier exportieren.</p>'
           : P.length
-            ? `<p style="margin:0 0 14px"><strong class="num">${histSum(P)}</strong></p><div class="two"><button class="btn" data-a="hexp" data-v="pdf">Als PDF</button><button class="btn s" data-a="hexp" data-v="csv">Als Tabelle</button></div><p class="mut sm" style="margin:16px 0 0">Das PDF ist zum Lesen, Drucken und Verschicken. Die Tabelle öffnet Excel oder Numbers.${hid ? ` ${hid === 1 ? 'Ein Titel ist' : nf(hid) + ' Titel sind'} für Freunde verborgen, steht${hid === 1 ? '' : 'en'} hier aber mit drin.` : ''}</p>`
-            : '<p class="empty" style="padding:16px 0">In dieser Auswahl ist noch nichts beendet.</p>'
+            ? `<p style="margin:0 0 14px"><strong class="num">${histSum(P)}</strong></p><button class="btn w" data-a="hexp">Exportieren</button>`
+            : '<p class="empty" style="padding:16px 0">In dieser Auswahl gibt es noch nichts.</p>'
       }`,
     );
   };
@@ -1922,7 +1960,7 @@
           : `<ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an.</li><li>Tippe auf <b>Export Library</b>. Fehlt der Knopf, tippe in der Adresszeile auf das Seitenmenü und wähle <b>Desktop-Website anfordern</b>.</li><li>Warte auf den Link mit Datum und tippe darauf. Kommt er nicht, lade die Seite neu. Die Datei landet in der App „Dateien“ unter „Downloads“.</li><li>Wähle sie hier aus.</li></ol>`
       }
   ${I?.run ? `<p class="load">${esc(I.run)}</p>` : I ? `<p class="note">${esc(I.text)}</p>${I.rows.length ? `<div class="two"><button class="btn" data-a="imp">Übernehmen</button><button class="btn s" data-a="impx">Abbrechen</button></div>` : `<button class="btn s" data-a="impx">Andere Datei</button>`}` : `<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file" accept=".csv,.json,text/csv,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}
-  <p class="mut sm" style="margin:18px 0 0">Bewertungen, Lesedaten und deine Rezensionen kommen mit. Eine Sicherung aus Stapel (JSON) kannst du hier auch einlesen.</p>`,
+  <p class="mut sm" style="margin:18px 0 0">Bewertungen, Lesedaten und deine Rezensionen kommen mit. Eine Sicherung (JSON) oder Historie (CSV) aus Stapel kannst du hier auch einlesen.</p>`,
     );
   };
   V['m-sichern'] = () => {
@@ -2313,7 +2351,7 @@
       },
     );
   }
-  /* Bestenliste eines Jahres: Der Laptop holt sie bei Apple und legt sie mit in den Abgleich, dann hat sie auch das Handy */
+  /* Bestenliste eines Jahres: Wer sie zuerst braucht, holt sie bei Apple und legt sie in den Abgleich, dann haben sie alle Geräte */
   const oldShelf = (m) => !m || (Date.now() - new Date(m.at)) / 864e5 > 45;
   async function yearShelf(y) {
     let m = Store.meta('best-' + y);
@@ -3056,6 +3094,11 @@
       paint(id);
       render();
     },
+    os(v) {
+      S.os = v;
+      document.querySelectorAll('.hs').forEach((e) => (e.outerHTML = homeSteps()));
+      document.querySelector(`.hs [data-v="${v}"]`)?.focus({ preventScroll: true });
+    },
     farbe(v) {
       setTheme(v);
       try {
@@ -3072,13 +3115,17 @@
       S.hy = v;
       render();
     },
-    async hexp(v) {
-      const P = hist(),
+    hf(v) {
+      S.hf = v;
+      render();
+    },
+    async hexp() {
+      const v = S.hf === 'pdf' ? 'pdf' : 'csv',
         n = ['stapel-historie', S.hk && KD[S.hk].many.toLowerCase().replace('ü', 'ue'), S.hy].filter(Boolean).join('-');
       try {
         await saveFile({
           filename: `${n}.${v}`,
-          data: v === 'pdf' ? histPdf(P) : new Blob([histCsv(P)], { type: 'text/csv' }),
+          data: v === 'pdf' ? histPdf(hist()) : new Blob([histCsv(histAll())], { type: 'text/csv' }),
         });
       } catch (e) {
         console.warn('Historie', e);
@@ -3433,32 +3480,52 @@
         .map(([k, n]) => `${nf(n)} ${kn(k, n)}`)
         .join(', '),
     histDate = (x) => (!x.finished ? '' : x.type === 'book' ? x.finished.split('-').reverse().join('.') : x.finished.slice(0, 4));
+  /* Aufbau wie der Export von Goodreads, dazu eigene Spalten für Filme, Serien und Viertelsterne. Stapel liest die Datei wieder ein. */
+  const SHELF = { done: 'read', now: 'currently-reading', want: 'to-read', quit: 'did-not-finish' },
+    BIND = { book: 'Book', film: 'Film', series: 'Series' };
+  /* ohne Jahr mit Merkzettel, angefangenen und abgebrochenen Titeln, mit Jahr nur das in diesem Jahr Beendete */
+  const histAll = () =>
+    S.hy
+      ? hist()
+      : list()
+          .filter((x) => !S.hk || x.type === S.hk)
+          .sort((a, b) => (b.finished || b.added || '').localeCompare(a.finished || a.added || ''));
   function histCsv(P) {
-    const q = (v) =>
-      '"' +
-      String(v ?? '')
-        .replace(/"/g, '""')
-        .replace(/^([=+@-])/, "'$1") +
-      '"';
+    const q = (v) => {
+        const t = String(v ?? '').replace(/^([=+@-])/, "'$1");
+        return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+      },
+      d = (v) => (v || '').replace(/-/g, '/'),
+      isbn = (x, n) => (String(x.isbn || '').length === n ? x.isbn : ''),
+      col = {
+        'Book Id': (x) => (/^gr\d+$/.test(x.id) ? x.id.slice(2) : ''),
+        Title: (x) => x.title + (/#/.test(x.series || '') ? ` (${x.series.replace(/[()]/g, '')})` : ''),
+        Author: (x) => x.author,
+        ISBN: (x) => isbn(x, 10),
+        ISBN13: (x) => isbn(x, 13),
+        'My Rating': (x) => (x.rating ? Math.max(1, Math.round(x.rating)) : 0),
+        Binding: (x) => (x.type === 'book' ? (x.format === 'audio' ? 'Audiobook' : '') : BIND[x.type]),
+        'Number of Pages': (x) => (x.type === 'book' ? x.pages || '' : ''),
+        'Original Publication Year': (x) => x.year || '',
+        'Date Read': (x) => (x.status === 'done' ? d(x.finished) : ''),
+        'Date Added': (x) => d(x.added) || d(x.finished) || d(today()),
+        Bookshelves: (x) => SHELF[x.status],
+        'Exclusive Shelf': (x) => SHELF[x.status],
+        'My Review': (x) => x.note,
+        'Read Count': (x) => (x.status === 'done' ? 1 : 0),
+        Type: (x) => BIND[x.type],
+        'Stapel Rating': (x) => x.rating || '',
+        'Original Title': (x) => x.titleEn,
+        Genre: (x) => x.genre,
+        Language: (x) => x.lang,
+        'Date Started': (x) => d(x.started),
+        'Date Stopped': (x) => (x.status === 'quit' ? d(x.quit) : ''),
+        'TMDB Id': (x) => x.tmdb,
+        Hidden: (x) => (x.hidden ? 'yes' : ''),
+      };
     return (
       '\ufeff' +
-      [
-        ['Beendet', 'Art', 'Titel', 'Von', 'Bewertung', 'Genre', 'Format', 'Sprache', 'Seiten', 'Erschienen'],
-        ...P.map((x) => [
-          histDate(x),
-          KD[x.type].one,
-          x.title,
-          x.author,
-          x.rating ? nf(x.rating, 2) : '',
-          x.genre,
-          x.type === 'book' ? (x.format === 'audio' ? 'Hörbuch' : 'Buch') : '',
-          x.type === 'book' ? { de: 'Deutsch', en: 'Englisch' }[x.lang] || '' : '',
-          x.type === 'book' ? x.pages || '' : '',
-          x.year || '',
-        ]),
-      ]
-        .map((r) => r.map(q).join(';'))
-        .join('\r\n')
+      [Object.keys(col), ...P.map((x) => Object.values(col).map((f) => f(x)))].map((r) => r.map(q).join(',')).join('\r\n')
     );
   }
   /* PDF ohne fremde Bibliothek: A4, eingebaute Schrift Helvetica, Text bleibt durchsuchbar.
@@ -4083,7 +4150,7 @@
       } catch (err) {
         S.imp = {
           rows: [],
-          text: 'Diese Datei kann ich nicht lesen. Erwartet wird der CSV-Export von Goodreads oder eine Sicherung aus dieser App.',
+          text: 'Diese Datei kann ich nicht lesen. Erwartet wird der CSV-Export von Goodreads, eine Historie oder eine Sicherung aus Stapel.',
         };
       }
       render();
@@ -4236,51 +4303,78 @@
     const [h, ...d] = csv(t),
       at = (n) => h.indexOf(n);
     if (at('Title') < 0 || at('Exclusive Shelf') < 0) throw 0;
-    const have = new Set(
+    /* eigene Historie: gleiche Spalten wie bei Goodreads und ein paar dazu */
+    const own = at('Type') >= 0,
+      have = new Set(
         Object.values(S.items)
-          .filter((x) => x.type === 'book')
-          .flatMap((x) => [x.title, x.titleEn].filter(Boolean).map((t) => t.toLowerCase())),
+          .filter((x) => x.type)
+          .flatMap((x) => [x.title, x.titleEn].filter(Boolean).map((t) => x.type + t.toLowerCase())),
       ),
       rows = [],
-      n = { done: 0, now: 0, want: 0 };
+      n = { done: 0, now: 0, want: 0, quit: 0 },
+      kinds = { book: 0, film: 0, series: 0 };
     let dup = 0;
     for (const r of d) {
-      const g = (k) => (r[at(k)] || '').trim();
+      const g = (k) => {
+          const v = (r[at(k)] || '').trim();
+          return own ? v.replace(/^'(?=[=+@-])/, '') : v;
+        },
+        type = { Film: 'film', Series: 'series' }[g('Type')] || 'book',
+        book = type === 'book';
       let title = g('Title');
       if (!title) continue;
       const m = title.match(/^(.*?)\s*\(([^()]*#[^()]*)\)$/);
       if (m) title = m[1];
-      if (have.has(title.toLowerCase())) {
+      if (have.has(type + title.toLowerCase())) {
         dup++;
         continue;
       }
-      have.add(title.toLowerCase());
+      have.add(type + title.toLowerCase());
       const dt = (s) => (/^\d{4}\/\d\d\/\d\d$/.test(s) ? s.replace(/\//g, '-') : ''),
         s = g('Exclusive Shelf'),
-        rt = Math.min(5, Math.round((+g('My Rating').replace(',', '.') || 0) * 4) / 4),
+        rt = Math.min(5, Math.round((+(g('Stapel Rating') || g('My Rating')).replace(',', '.') || 0) * 4) / 4),
         fin = dt(g('Date Read')),
         status =
-          s === 'read' ? 'done' : s === 'currently-reading' ? 'now' : s === 'to-read' ? 'want' : rt || fin ? 'done' : 'want';
+          s === 'read'
+            ? 'done'
+            : s === 'currently-reading'
+              ? 'now'
+              : s === 'to-read'
+                ? 'want'
+                : s === 'did-not-finish'
+                  ? 'quit'
+                  : rt || fin
+                    ? 'done'
+                    : 'want';
       n[status]++;
+      kinds[type]++;
       const id = /^\d+$/.test(g('Book Id')) ? 'gr' + g('Book Id') : nid();
       rows.push([
         id,
         strip2({
-          type: 'book',
+          type,
           title,
+          titleEn: g('Original Title') || undefined,
           author: g('Author').replace(/\s+/g, ' '),
           year: num(g('Original Publication Year') || g('Year Published'), 2101),
           pages: num(g('Number of Pages'), 20000),
-          genre: '',
+          genre: g('Genre'),
           status,
           rating: rt,
-          format: /audio|audible/i.test(g('Binding')) ? 'audio' : 'read',
+          format: !book ? undefined : /audio|audible/i.test(g('Binding')) ? 'audio' : 'read',
+          lang: /^(de|en)$/.test(g('Language')) ? g('Language') : undefined,
+          started: dt(g('Date Started')) || undefined,
+          quit: status === 'quit' ? dt(g('Date Stopped')) || undefined : undefined,
+          tmdb: (!book && num(g('TMDB Id'), 1e9)) || undefined,
+          hidden: g('Hidden') === 'yes' || undefined,
           finished: status === 'done' ? fin : '',
           added: dt(g('Date Added')) || today(),
           note:
-            g('My Review')
-              .replace(/<br\s*\/?>/gi, '\n')
-              .replace(/<[^>]+>/g, '') || undefined,
+            (own
+              ? g('My Review')
+              : g('My Review')
+                  .replace(/<br\s*\/?>/gi, '\n')
+                  .replace(/<[^>]+>/g, '')) || undefined,
           series: m ? m[2] : undefined,
           isbn: (g('ISBN13') || g('ISBN')).replace(/[^\dX]/g, '') || undefined,
           pos: status === 'now' ? 0 : undefined,
@@ -4290,8 +4384,12 @@
     return {
       rows,
       text: rows.length
-        ? `${rows.length} Bücher gefunden: ${n.done} gelesen, ${n.now} aktuell, ${n.want} gemerkt.${dup ? ` ${dup} hast du schon.` : ''}`
-        : `Nichts Neues in der Datei.${dup ? ` Alle ${dup} Bücher hast du schon.` : ''}`,
+        ? `${KS.filter((k) => kinds[k])
+            .map((k) => `${nf(kinds[k])} ${kn(k, kinds[k])}`)
+            .join(
+              ', ',
+            )} gefunden: ${n.done} ${own ? 'beendet' : 'gelesen'}, ${n.now} aktuell, ${n.want} gemerkt${n.quit ? `, ${n.quit} abgebrochen` : ''}.${dup ? ` ${dup} hast du schon.` : ''}`
+        : `Nichts Neues in der Datei.${dup ? ` Alle ${dup} ${own ? 'Titel' : 'Bücher'} hast du schon.` : ''}`,
     };
   }
 
@@ -4396,8 +4494,23 @@
       })
       .catch(() => {});
     loadRecs();
+    relayOn();
     await takeInvite();
   }
+  /* iPhone: Zwischenstelle für Apple einschalten, sobald sie antwortet. Die Probe ist gemerkt und kostet Apple nichts. */
+  let relayAt = 0;
+  async function relayOn() {
+    if (!Api.needRelay || Api.apple || !Store.cloud || !Store.user || Date.now() < relayAt) return;
+    relayAt = Date.now() + 6e5;
+    try {
+      await Store.apple('roman', 1);
+      Api.setRelay(Store.apple);
+      if (route() === 'entdecken') soft();
+    } catch {}
+  }
+  setInterval(() => {
+    if (!document.hidden && S.ready) relayOn();
+  }, 3e4);
   function takeData(d) {
     if (d.signedOut) {
       reset();
@@ -4531,6 +4644,7 @@
         soft();
       }
     };
+    const slowly = shop.includes(x) && Api.viaRelay ? 12000 : 0;
     try {
       if (shop.includes(x)) {
         const f = await Api.shop(x);
@@ -4545,7 +4659,7 @@
         const l = await Api.covers(x, true);
         put(l[0] ? { img: l[0], enCover: undefined, gc: 1 } : { gc: 1 });
       }
-      swapAt = 0;
+      swapAt = slowly && Date.now() + slowly;
     } catch {
       swapAt = Date.now() + 3e5;
     }
@@ -4587,8 +4701,8 @@
   setInterval(warm, 30000);
   setInterval(faster, 6000);
 
-  /* Fehlende Inhaltstexte. Apple hat die besten, antwortet aber nicht am iPhone: Dort wird nur das geöffnete Buch
-     nachgeschlagen, am Laptop nach und nach jedes. Merker tc: 1 ohne Apple geprüft, 2 mit Apple. */
+  /* Fehlende Inhaltstexte. Apple hat die besten. Am iPhone ohne Zwischenstelle wird nur das geöffnete Buch
+     nachgeschlagen, sonst nach und nach jedes. Merker tc: 1 ohne Apple geprüft, 2 mit Apple. */
   let textAt = 0,
     textBg = 0;
   async function texts() {
@@ -4601,7 +4715,7 @@
       );
     const x = l.find((y) => y.id === o && y.full) || (Api.apple && Date.now() > textBg ? l.find((y) => y.id !== o) : null);
     if (!x) return;
-    textBg = Date.now() + 8000;
+    textBg = Date.now() + (Api.viaRelay ? 2e4 : 8000);
     S.txt = x.id;
     if (x.id === o && (!x.summary || foreign(x))) soft();
     try {

@@ -133,11 +133,17 @@ window.Api = (() => {
   };
   const plain = t => new DOMParser().parseFromString(String(t || '').replace(/<br\s*\/?>|<\/p>/gi, '\n'), 'text/html').body.textContent.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   const shopTitle = t => tidy(String(t || '').replace(/\s*[([](enhanced edition|[^()[\]]*(ausgabe|edition))[)\]]/gi, ''));
-  /* Apple beantwortet diese Suche auf dem iPhone nicht, dort reichen die beiden anderen Quellen */
+  /* Apple beantwortet diese Suche auf dem iPhone nicht. Dort fragt die Zwischenstelle in Supabase (relay), sobald es sie gibt.
+     Ohne sie reichen die beiden anderen Quellen. */
   const APPLE = !/iPhone|iPod/.test(navigator.userAgent);
+  let relay = null;
+  const shopOn = () => APPLE || !!relay;
+  const shopGet = (term, n, timeout) => APPLE
+    ? get(`https://itunes.apple.com/search?country=de&media=ebook&limit=${n}&term=${encodeURIComponent(term)}`, { timeout })
+    : relay(term, n);
   async function apple(q) {
-    if (!APPLE) return [];
-    const b = await get('https://itunes.apple.com/search?country=de&media=ebook&limit=25&term=' + encodeURIComponent(String(q).slice(0, 110)), { timeout: 7000 });
+    if (!shopOn()) return [];
+    const b = await shopGet(String(q).slice(0, 110), 25, 7000);
     return (b.results || []).filter(d => d.trackName && d.artistName).map((d, i) => {
       const text = plain(d.description), names = d.artistName.split(/\s*,\s*|\s+&\s+/).filter(Boolean);
       return drop({
@@ -515,18 +521,20 @@ window.Api = (() => {
     return rows.filter(b => genre ? b[5] === genre : art === 'sach' ? NONFIC.includes(b[5]) : art === 'fikt' ? !NONFIC.includes(b[5]) : true).sort((p, q) => score(q) - score(p) || q[3] - p[3])
       .map(b => drop({ type: 'book', title: b[0], titleEn: '', author: b[1], year: b[2], stars: b[4], count: b[3], genre: b[5], img: b[6] ? `https://is1-ssl.mzstatic.com/image/thumb/${b[6]}/400x400bb.jpg` : undefined }));
   }
-  /* Bücher eines Jahres im deutschen Apple-Katalog, geht nicht am iPhone. Die Jahreszahl im Suchwort trifft das Erscheinungsdatum. */
+  /* Bücher eines Jahres im deutschen Apple-Katalog. Die Jahreszahl im Suchwort trifft das Erscheinungsdatum. */
   async function harvest(year) {
-    if (!APPLE) return [];
+    if (!shopOn()) return [];
     const words = ['thriller', 'krimi', 'fantasy', 'liebesroman', 'historischer roman', 'biografie', 'roman', 'belletristik', 'sachbuch', 'ratgeber', 'politik'], rows = [], seen = new Set(); let bad = 0;
     const one = async t => {
-      const b = await get(`https://itunes.apple.com/search?country=de&media=ebook&limit=200&term=${encodeURIComponent(t + ' ' + year)}`, { timeout: 15000 }).catch(() => { bad++; return {}; });
+      const b = await shopGet(t + ' ' + year, 200, 15000).catch(() => { bad++; return {}; });
       for (const d of b.results || []) {
         if (!(d.releaseDate || '').startsWith(year) || !(d.userRatingCount > 4) || !d.trackName || !d.artistName || !german(d.description) || JUNK.test(d.trackName) || /leseprobe|sammelband|bundle|gesamtausgabe|trilogie/i.test(d.trackName)) continue;
         const title = shopTitle(d.trackName), who = d.artistName.split(/\s*,\s*|\s+&\s+/)[0], k = fold(headOf(title)) + '|' + lastName(who); if (seen.has(k)) continue; seen.add(k);
         rows.push([title, who, +year, d.userRatingCount, d.averageUserRating, appleGenre(d.genres), (d.artworkUrl100 || '').replace(/^https:\/\/[^/]+\/image\/thumb\//, '').replace(/\/\d+x\d+bb\.\w+$/, '')]);
       }
     };
+    /* über die Zwischenstelle nur sieben Suchwörter, damit die Grenze von Apple für die normale Suche reicht */
+    if (!APPLE) words.splice(0, words.length, 'roman', 'thriller', 'fantasy', 'sachbuch', 'krimi', 'liebesroman', 'biografie');
     while (words.length && bad < 3) await Promise.all(words.splice(0, 3).map(one));
     return bad > 2 ? [] : rows.sort((p, q) => q[3] - p[3]).slice(0, 250);
   }
@@ -660,7 +668,7 @@ window.Api = (() => {
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     best: (type, f, own) => type === 'book' ? bestBooks(f, own) : bestScreen(type, f),
     harvest, bestFile, streams,
-    trendingBooks, apple: APPLE, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
+    trendingBooks, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: f => { relay = f; }, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),
   };

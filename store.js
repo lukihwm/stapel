@@ -109,6 +109,14 @@ window.Store = (() => {
     async invite() { const { data, error } = await sb.rpc('create_invite'); if (error) fail(error); return data; },
     async accept(code) { const { data, error } = await sb.rpc('accept_invite', { invite: code }); if (error) fail(error); return data; },
     async friends() { const { data, error } = await sb.rpc('friends_overview'); if (error) fail(error); return data || []; },
+    /* Zwischenstelle für Apples Buchkatalog, gibt es erst nach dem SQL zu Update 15 */
+    async apple(q, n) {
+      if (!cloud || !user) throw Object.assign(new Error('nicht angemeldet'), { status: 401 });
+      const { data, error } = await sb.rpc('apple_books', { q, n });
+      if (error) fail(error);
+      if (data?.error) throw Object.assign(new Error('Apple ' + data.error), { status: data.error });
+      return data;
+    },
     /* Empfehlungen und ganze Listen gibt es erst, wenn das SQL zu Update 12 ausgeführt ist. null heißt: noch nicht vorhanden. */
     async recs() {
       if (!cloud || !user) return null;
