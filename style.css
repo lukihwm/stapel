@@ -1191,7 +1191,8 @@ blockquote footer button {
   gap: 8px;
   margin: 6px 0 16px;
 }
-.pv span {
+.pv span,
+.pv a {
   background: var(--field);
   border-radius: 99px;
   padding: 8px 15px;
@@ -1982,4 +1983,50 @@ a.btn {
 }
 .hs .btn {
   margin-bottom: 4px;
+}
+
+/* Leiste mit Bücher, Filme und Serien bleibt beim Hochscrollen erreichbar */
+.top:has(.big) {
+  position: sticky;
+  z-index: 4;
+  top: -14px;
+  background: var(--bg);
+  margin: calc(-20px - env(safe-area-inset-top)) -20px 16px;
+  padding: calc(20px + env(safe-area-inset-top)) 20px 10px;
+  transition: translate 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.scd .top:has(.big) {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 15px;
+}
+.hid .top:has(.big):not(:has(:focus-visible)) {
+  translate: 0 -105%;
+}
+@media (min-width: 900px) {
+  .top:has(.big) {
+    margin-inline: -40px;
+    padding-inline: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .top:has(.big) {
+    transition: none;
+  }
+}
+
+.pv a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.pv a:active {
+  opacity: 0.6;
+}
+.pv a svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
 }

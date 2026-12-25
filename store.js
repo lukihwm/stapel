@@ -1,6 +1,8 @@
 /* Speicher: Kopie auf dem Gerät, dazu Supabase, sobald in config.js Zugänge stehen. Offline wird gesammelt und später gesendet. */
 window.Store = (() => {
   const cfg = window.REGAL_CONFIG || {}, cloud = !!(cfg.supabaseUrl && cfg.supabaseKey && window.supabase);
+  /* Link aus der Mail zum Zurücksetzen: merken, bevor Supabase die Adresse aufräumt */
+  let recovery = /[#&]type=recovery\b/.test(location.hash), checked = '';
   const sb = cloud ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey) : null;
   let user = null, items = {}, queue = {}, base = {}, since = '', listen = () => {}, busy = false, timer = 0, failed = 0, epoch = 0;
   const key = k => `regal:${user?.id || 'lokal'}:${k}`;
@@ -79,6 +81,14 @@ window.Store = (() => {
   function wipe() { for (const k of ['items', 'queue', 'base', 'since', 'keys', 'antworten']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
   const fail = e => { throw Object.assign(new Error(e.message), { code: e.code || e.name, status: e.status }); };
 
+  async function ask17(name, args) {
+    if (!cloud || !user) throw Object.assign(new Error('nicht angemeldet'), { status: 401 });
+    const { data, error } = await sb.rpc(name, args);
+    if (error) { if (error.code === 'PGRST202' || error.code === '42883') throw Object.assign(new Error('SQL fehlt'), { code: 'no_sql' }); fail(error); }
+    if (data?.error) throw Object.assign(new Error('Apple ' + data.error), { status: +data.error });
+    return data;
+  }
+
   addEventListener('online', () => sync());
   document.addEventListener('visibilitychange', () => { if (!document.hidden || Object.keys(queue).length) sync(); });
   addEventListener('focus', () => sync()); addEventListener('pageshow', () => sync());
@@ -101,6 +111,15 @@ window.Store = (() => {
       if (!data.session) return false;
       await sb.from('profiles').upsert({ user_id: data.user.id, name }); await start(data.user); return true;
     },
+    /* Passwort vergessen: Code per Mail, danach neues Passwort. checked merkt sich den eingelösten Code, falls nur das Passwort abgelehnt wird. */
+    get recovery() { return recovery; }, recovered() { recovery = false; },
+    async resetMail(email) { checked = ''; const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) fail(error); },
+    async resetPw(email, code, password) {
+      if (checked !== email + code) { const { error } = await sb.auth.verifyOtp({ email, token: code, type: 'recovery' }); if (error) fail(error); checked = email + code; }
+      await this.newPw(password); checked = ''; const { data } = await sb.auth.getUser(); await start(data.user);
+    },
+    /* dasselbe Passwort wie vorher ist kein Fehler */
+    async newPw(password) { const { error } = await sb.auth.updateUser({ password }); if (error && error.code !== 'same_password') fail(error); },
     async signOut() { await sync(); for (let i = 0; busy && i < 40; i++) await new Promise(r => setTimeout(r, 100)); wipe(); await sb.auth.signOut({ scope: 'local' }); },
     async deleteAccount() { const { error } = await sb.rpc('delete_account'); if (error) fail(error); wipe(); await sb.auth.signOut({ scope: 'local' }).catch(() => {}); },
     async profile(name) { if (name) { const { error } = await sb.from('profiles').upsert({ user_id: user.id, name }); if (error) fail(error); return name; } const { data } = await sb.from('profiles').select('name').maybeSingle(); if (data) return data.name; const n = (user.user_metadata?.name || user.email.split('@')[0]).slice(0, 40); await sb.from('profiles').upsert({ user_id: user.id, name: n }); return n; },
@@ -117,6 +136,9 @@ window.Store = (() => {
       if (data?.error) throw Object.assign(new Error('Apple ' + data.error), { status: data.error });
       return data;
     },
+    /* beides gibt es erst nach dem SQL zu Update 17 */
+    async appleNew(q) { return ask17('apple_new', { q }); },
+    async appleTop() { return ask17('apple_charts'); },
     /* Empfehlungen und ganze Listen gibt es erst, wenn das SQL zu Update 12 ausgeführt ist. null heißt: noch nicht vorhanden. */
     async recs() {
       if (!cloud || !user) return null;
@@ -140,3 +162,6 @@ window.Store = (() => {
     },
   };
 })();
+
+/* Englisch gewählt: Übersetzung laden, bevor app.js startet. Fehlt die Datei, bleibt Stapel deutsch. */
+try { if (localStorage.getItem('stapel-sprache') === 'en') document.write('<script src="en.js"><\/script>'); } catch {}
