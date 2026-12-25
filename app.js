@@ -182,6 +182,13 @@
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
     ok: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
     next: '<path d="M9 5l7 7-7 7"/>',
+    play: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.500v5l4.500-2.500z"/>',
+    star: '<path d="M12 3.500l2 6.500 6.500 2-6.500 2-2 6.500-2-6.500-6.500-2 6.500-2z"/>',
+    rank: '<path d="M5 20v-6M12 20V4M19 20v-10"/>',
+    globe: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>',
+    lock: '<rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8.500 10.500V7.500a3.500 3.500 0 0 1 7 0v3"/>',
+    up: '<path d="M4 4.500h16M12 20V9M7.500 13.500L12 9l4.500 4.500"/>',
+    turn: '<path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.500 3.500v4.500H15"/>',
   };
   const ico = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
@@ -516,7 +523,26 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '25.12.2026, 01:50 Uhr';
+  const VERSION = '25.12.2026, 11:27 Uhr';
+  /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
+     Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
+     Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
+  const NEWS = [
+    {
+      n: 20,
+      d: '2026-12-25',
+      l: [
+        ['play', 'Direkt zum Streaminganbieter', 'Auf den Anbieter tippen und losschauen.'],
+        ['star', 'Neu für dich', 'Neues, passend zu deinen Bewertungen.'],
+        ['rank', 'Meistgekaufte Bücher', 'Die Top 100 der E-Books in Deutschland.'],
+        ['globe', 'Stapel auf Englisch', 'Umstellbar unter „Mehr“ bei „Sprache“.'],
+        ['lock', 'Passwort ändern', 'Unter „Mehr“ in deinem Konto.'],
+        ['up', 'Schneller wechseln', 'Die Leiste kommt beim Hochscrollen sofort.'],
+        ['turn', 'Mehr Nachschub', '„Andere zeigen“ findet viel mehr Titel.'],
+        ['ok', 'Behoben', 'Hängendes Scrollen und fehlende Cover.'],
+      ],
+    },
+  ];
   let pendingInvite = '';
   const lib = () => (S.demo ? DEMO : S.items),
     list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
@@ -2029,9 +2055,13 @@
   <div class="mg">${row('', 'Jahresrückblick', GY(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length && !S.demo ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
   <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-letterboxd', 'Letterboxd importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
-  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-quellen', 'Quellen')}</div>
+  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-neues', 'Was ist neu')}${row('m-quellen', 'Quellen')}</div>
   <p class="mut sm">Version ${VERSION}. Neue Versionen lädt die App von selbst.</p></div>`;
   };
+  const newsList = (l) =>
+    `<ul class="nws">${l.map(([i, t, x]) => `<li><i>${ico(i)}</i><div><strong>${t}</strong><p>${x}</p></div></li>`).join('')}</ul>`;
+  V['m-neues'] = () =>
+    mpage('Was ist neu', NEWS.map((u) => `<section style="margin-bottom:34px"><h2>${dd(u.d)}</h2>${newsList(u.l)}</section>`).join(''));
   V['m-dienste'] = () => mpage('Meine Streamingdienste', diensteView());
   V['m-farbe'] = () =>
     mpage(
@@ -4115,6 +4145,30 @@
     f?.();
     if (sheetBack?.isConnected) sheetBack.focus({ preventScroll: true });
   }
+  /* Neuigkeiten nach einem Update: einmal je Gerät. Der Pfad gehört zum Merker, weil sich Test-Version und App den Speicher teilen. */
+  const newsKey = 'stapel-gesehen:' + location.pathname.replace(/[^/]*$/, '');
+  const newsSeen = () => {
+    try {
+      localStorage.setItem(newsKey, NEWS[0].n);
+    } catch {}
+  };
+  function whatsNew() {
+    let had;
+    try {
+      had = +localStorage.getItem(newsKey) || 0;
+    } catch {
+      return;
+    }
+    const l = NEWS.filter((u) => u.n > had);
+    if (!l.length) return;
+    /* ohne eigene Titel und ohne Merker: neu dabei, also kein Rückblick auf Updates */
+    if ((!had && S.demo) || S.view || !S.ready || S.edit || pendingInvite || document.hidden || $('#sheet') || /^(d-|rueckblick)/.test(route())) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+    newsSeen();
+    sheet(
+      `<h2>Neu in Stapel</h2>${newsList(l.flatMap((u) => u.l))}<button class="btn w" data-a="unsheet">Alles klar</button><p class="mut sm nwf">Nachlesen kannst du das unter „Mehr“, „Was ist neu“.</p>`,
+    );
+  }
   /* Bild zum Jahr, 1080 x 1920: Zahlen, Bücherstapel, bestbewertete Titel. Was fehlt, fällt weg, der Rest rückt zusammen. */
   async function picture(u) {
     if (!u) return null;
@@ -5113,6 +5167,7 @@
       S.view = isNew() ? 'start' : null;
       S.ready = true;
       cur = null;
+      newsSeen();
       afterLogin();
     } catch (e) {
       delete S.busy.auth;
@@ -5222,8 +5277,12 @@
         render();
         return;
       }
-      if (isNew()) S.view = 'start';
+      if (isNew()) {
+        S.view = 'start';
+        newsSeen();
+      }
       afterLogin0();
+      setTimeout(whatsNew, 900);
     } else {
       S.view = 'login';
       render();
@@ -5563,7 +5622,7 @@
     flush();
     try {
       await Promise.all(
-        ['./', 'style.css', 'config.js', 'api.js', 'store.js', 'app.js'].map((f) => fetch(f, { cache: 'reload' })),
+        ['./', 'style.css', 'config.js', 'api.js', 'store.js', 'app.js', ...(LG ? ['en.js'] : [])].map((f) => fetch(f, { cache: 'reload' })),
       );
       if (!calmNow()) return;
       sessionStorage.setItem('regal-neu', v);
@@ -5576,6 +5635,7 @@
       addEventListener(t, () => (touched = Date.now()), { passive: true });
     document.addEventListener('visibilitychange', async () => {
       if (document.hidden) return;
+      setTimeout(whatsNew, 600);
       const back = Date.now();
       if ((await look4new()) && touched < back && calmNow()) renew();
     });
@@ -5592,7 +5652,7 @@
     sessionStorage.removeItem('regal-wo');
     if (w) {
       if (w[0] === route()) scr[w[0]] = w[1];
-      if (sessionStorage.getItem('regal-neu') === VERSION) setTimeout(() => toast('Neue Version geladen'), 900);
+      if (sessionStorage.getItem('regal-neu') === VERSION) setTimeout(() => $('#sheet') || toast('Neue Version geladen'), 1200);
     }
   } catch {}
   const afterLogin0 = () => (Store.cloud ? afterLogin() : render());

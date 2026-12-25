@@ -2030,3 +2030,50 @@ a.btn {
   height: 13px;
   opacity: 0.7;
 }
+
+/* Was ist neu */
+.nws {
+  list-style: none;
+  margin: 18px 0 24px;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.nws li {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+.nws li > i {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #000;
+  background: var(--s1);
+}
+.nws li:nth-child(3n + 2) > i {
+  background: var(--s2);
+}
+.nws li:nth-child(3n) > i {
+  background: var(--s4);
+}
+.nws .i {
+  width: 21px;
+  height: 21px;
+}
+.nws strong {
+  font-weight: 600;
+}
+.nws p {
+  margin: 1px 0 0;
+  color: var(--mut);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.nwf {
+  text-align: center;
+  margin: 12px 0 0;
+}
