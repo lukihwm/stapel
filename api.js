@@ -756,6 +756,25 @@ window.Api = (() => {
     const tv = pick('tv', ['Creator'], 'series');
     return [...pick('movie', ['Director'], 'film'), ...(tv.length || x?.type !== 'series' ? tv : pick('tv', ['Executive Producer', 'Director', 'Writer'], 'series'))];
   }
+  /* Hauptdarsteller: bei Serien zuerst, wer in den meisten Folgen dabei ist */
+  function castOf(d) {
+    const tv = d.aggregate_credits?.cast, seen = new Set();
+    const l = tv ? tv.map(c => ({ ...c, character: [...(c.roles || [])].sort((p, q) => (q.episode_count || 0) - (p.episode_count || 0))[0]?.character })).sort((p, q) => (q.total_episode_count || 0) - (p.total_episode_count || 0) || p.order - q.order) : [...(d.credits?.cast || [])].sort((p, q) => p.order - q.order);
+    return l.filter(c => c.id && c.name && !seen.has(c.id) && seen.add(c.id)).slice(0, 12).map(c => drop({ id: c.id, n: c.name, r: (c.character || '').slice(0, 80) || undefined, p: c.profile_path || undefined }));
+  }
+  const castQ = k => k === 'tv' ? 'aggregate_credits' : 'credits';
+  async function cast(x) {
+    const id = x.tmdb || (await findScreen(x))?.tmdb; if (!id) return [];
+    return castOf(await tmdb(`${kind(x.type)}/${id}`, { append_to_response: castQ(kind(x.type)) }));
+  }
+  /* Filme und Serien mit einer Darstellerin oder einem Darsteller. Kleine Rollen rutschen nach hinten,
+     Auftritte als sie selbst, Talkshows und einzelne Gastfolgen fallen weg. */
+  async function byActor(id) {
+    const all = ((await tmdb(`person/${+id}/combined_credits`)).cast || []).filter(c => !c.video && !/^(self|selbst|sich selbst|(er|sie) selbst|himself|herself)\b/i.test((c.character || '').trim()) && !/uncredited|archive|archiv/i.test(c.character || '') && !(c.genre_ids || []).some(g => [10763, 10764, 10767, 99].includes(g)));
+    const w = c => (c.vote_count || 0) * (c.order == null || c.order < 6 ? 1 : c.order < 13 ? .5 : .15);
+    const pick = (media, type) => { const seen = new Set(); return all.filter(c => c.media_type === media && (media === 'movie' || (c.episode_count || 0) > 2)).sort((p, q) => w(q) - w(p) || (q.popularity || 0) - (p.popularity || 0)).filter(c => !seen.has(c.id) && seen.add(c.id)).slice(0, 60).map(c => drop({ ...card(c, type), score: c.vote_count > 20 ? c.vote_average : undefined })); };
+    return [...pick('movie', 'film'), ...pick('tv', 'series')];
+  }
   /* neue und angekündigte Filme eines Regisseurs, mit deutschem Kinostart, falls TMDB ihn kennt */
   async function newFilms(name, x) {
     const who = await makerId(name, x); if (!who) return [];
@@ -777,9 +796,9 @@ window.Api = (() => {
   async function screenDetails(x) {
     let p = {}, id = x.tmdb; const k = kind(x.type);
     if (!id) { const f = await findScreen(x); if (!f) return {}; p = merge(x, f); id = f.tmdb; }
-    const d = await tmdb(`${k}/${id}`, { append_to_response: 'credits,translations,watch/providers' });
+    const d = await tmdb(`${k}/${id}`, { append_to_response: castQ(k) + ',translations,watch/providers' });
     const c = card(d, x.type), en = d.translations?.translations?.find(t => t.iso_639_1 === 'en')?.data || {}, enT = en.title || en.name;
-    Object.assign(p, { tmdb: id, img: c.img, back: c.back, watch: watch(d) });
+    Object.assign(p, { tmdb: id, img: c.img, back: c.back, watch: watch(d), cast: castOf(d) });
     if (!x.year && c.year) p.year = c.year;
     if (!x.genre && c.genre) p.genre = c.genre;
     if (!x.titleEn && !p.titleEn) { const e = c.titleEn || enT; p.titleEn = e && kt(e) !== kt(p.title || x.title) ? e : ''; }
@@ -854,6 +873,7 @@ window.Api = (() => {
     return out;
   }
   return {
+    cast, byActor,
     keys, kt, merge, tvGenres,
     search: async (type, q, show) => {
       if (type === 'book') return searchBooks(q, show);

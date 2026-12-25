@@ -185,6 +185,7 @@
     play: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.500v5l4.500-2.500z"/>',
     star: '<path d="M12 3.500l2 6.500 6.500 2-6.500 2-2 6.500-2-6.500-6.500-2 6.500-2z"/>',
     rank: '<path d="M5 20v-6M12 20V4M19 20v-10"/>',
+    chat: '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.500 3.500V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 9.500h8M8 12.700h5"/>',
     globe: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>',
     lock: '<rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8.500 10.500V7.500a3.500 3.500 0 0 1 7 0v3"/>',
     up: '<path d="M4 4.500h16M12 20V9M7.500 13.500L12 9l4.500 4.500"/>',
@@ -523,11 +524,19 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '25.12.2026, 11:27 Uhr';
+  const VERSION = '25.12.2026, 14:57 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 22,
+      d: '2026-12-25',
+      l: [
+        ['people', 'Besetzung', 'Darsteller antippen, weitere Titel sehen.'],
+        ['chat', 'Feedback senden', 'Unter „Mehr“ sagen, was besser werden soll.'],
+      ],
+    },
     {
       n: 20,
       d: '2026-12-25',
@@ -846,7 +855,7 @@
     sh.sort(k);
     const W = wfOn() && sh.length ? wfilter(sh) : null;
     if (W) sh = W.list;
-    return `<div class="top">${kindTabs()}<span style="flex:1"></span><button class="ic" data-a="find" aria-label="Im Regal suchen" aria-expanded="${S.find != null}">${ico(S.find != null ? 'x' : 'find')}</button>${Store.cloud ? `<button class="ic${recGroups().length ? ' dot' : ''}" data-a="go" data-v="freunde" aria-label="Freunde${recGroups().length ? ', neue Empfehlungen' : ''}">${ico('people')}</button>` : ''}<button class="ic" data-a="go" data-v="mehr" aria-label="Mehr">${ico('more')}</button></div>${demoNote()}
+    return `<div class="top">${kindTabs()}<span style="flex:1"></span><button class="ic" data-a="find" aria-label="Im Regal suchen" aria-expanded="${S.find != null}">${ico(S.find != null ? 'x' : 'find')}</button>${Store.cloud ? `<button class="ic${recGroups().length ? ' dot' : ''}" data-a="go" data-v="freunde" aria-label="Freunde${recGroups().length ? ', neue Empfehlungen' : ''}">${ico('people')}</button>` : ''}<button class="ic${fbNew() ? ' dot' : ''}" data-a="go" data-v="mehr" aria-label="Mehr${fbNew() ? ', neues Feedback' : ''}">${ico('more')}</button></div>${demoNote()}
   ${
     S.find != null
       ? `<input id="find" type="search" placeholder="Titel, Name oder Genre" aria-label="Im Regal suchen" value="${esc(S.find)}">`
@@ -1166,7 +1175,10 @@
       .join(', ');
   const pkey = (r) => {
     try {
-      const m = /^p-(book|screen)-(.+)$/.exec(decodeURIComponent(r));
+      const q = decodeURIComponent(r),
+        c = /^p-cast-(\d+)-(.+)$/.exec(q);
+      if (c) return { type: 'cast', id: +c[1], name: c[2] };
+      const m = /^p-(book|screen)-(.+)$/.exec(q);
       return m && { type: m[1], name: m[2] };
     } catch {}
   };
@@ -1180,9 +1192,11 @@
         : list().filter(
             (x) =>
               (x.type === 'book') === (k.type === 'book') &&
-              String(x.author)
-                .split(/,\s+/)
-                .some((n) => kt(n) === kt(k.name)),
+              (k.type === 'cast'
+                ? x.cast?.some((c) => c.id === k.id) || l?.some((y) => y.type === x.type && y.tmdb === x.tmdb)
+                : String(x.author)
+                    .split(/,\s+/)
+                    .some((n) => kt(n) === kt(k.name))),
           ),
       seen = own.filter((x) => x.status === 'done'),
       rt = seen.filter((x) => x.rating),
@@ -1211,10 +1225,27 @@
     load(
       'per' + r,
       'x',
-      () => Api.by(k.type === 'book' ? 'book' : 'film', k.name, p.x),
+      () => (k.type === 'cast' ? Api.byActor(k.id) : Api.by(k.type === 'book' ? 'book' : 'film', k.name, p.x)),
       (l) => (S.per[r].list = l),
     );
   }
+  /* Hauptdarsteller als Reihe, Antippen zeigt ihre anderen Titel. Ohne Foto bleiben die Anfangsbuchstaben stehen. */
+  const castView = (x) =>
+    x.cast?.length
+      ? `<section class="sec"><h2>Besetzung</h2><div class="row cast" id="castr">${x.cast
+          .map(
+            (c) =>
+              `<button data-a="actor" data-v="${esc(c.id)}"><i>${esc(
+                String(c.n)
+                  .split(/\s+/)
+                  .map((w) => w[0])
+                  .filter((w, i, l) => !i || i === l.length - 1)
+                  .join(''),
+              )}${/^\/[\w-]+\.\w+$/.test(c.p || '') ? `<img src="https://image.tmdb.org/t/p/w185${c.p}" alt="" loading="lazy">` : ''}</i><strong>${esc(c.n)}</strong>${c.r ? `<span class="mut">${esc(role(c.r))}</span>` : ''}</button>`,
+          )
+          .join('')}</div></section>`
+      : '';
+  const role = (r) => (LG ? r : r.replace(/\((voice|voice role)\)/gi, '(Stimme)'));
   function detail(x, id, draft) {
     const film = x.type !== 'book',
       ser = x.type === 'series',
@@ -1271,7 +1302,7 @@
   ${x.rec?.length ? `<p class="rby">${x.rec.map((r) => `<span>Empfohlen von <b>${esc(r.n)}</b>${r.t ? `: „${esc(r.t)}“` : ''}</span>`).join('')}</p>` : ''}
   ${S.recIn && !(own && S.demo) && x.title ? '<p style="margin-top:24px"><button class="btn s w" data-a="reco">Empfehlen</button></p>' : ''}
   <section class="sec"><h2>Inhalt</h2>${LG && x.sumEn?.t ? txt(x.sumEn.t) + `<p class="mut sm src" style="margin-top:10px">Quelle: ${okUrl(x.sumEn.url) ? `<a href="${esc(x.sumEn.url)}" target="_blank" rel="noopener">${esc(x.sumEn.name)}</a>` : esc(x.sumEn.name)}</p>` : x.summary && !foreign(x) ? (LG && x.sumSrc ? `<p class="mut sm" style="margin-bottom:10px">${x.sumEn ? 'Diesen Text gibt es nur auf Deutsch.' : 'Der englische Text wird gesucht.'}</p>` : '') + txt(x.summary) + (x.sumSrc ? `<p class="mut sm src" style="margin-top:10px">Quelle: ${okUrl(x.sumSrc.url) ? `<a href="${esc(x.sumSrc.url)}" target="_blank" rel="noopener">${esc(x.sumSrc.name)}</a>` : esc(x.sumSrc.name)}</p>` : '') : S.busy[ss] || x.blurb ? '' : S.txt === id ? '<p class="load">Der Text wird gesucht</p>' : '<p class="mut">Dazu gibt es noch keinen Text. Über den Stift oben kannst du selbst einen eintragen.</p>'}${x.blurb && okUrl(x.blurb) && thin(x) && !(LG && x.sumEn?.t) ? `<p style="margin-top:14px"><a class="btn s" href="${esc(x.blurb)}" target="_blank" rel="noopener">Klappentext lesen</a></p><p class="mut sm" style="margin-top:8px">Öffnet die Seite der Deutschen Nationalbibliothek.</p>` : ''}${S.busy[ss] ? '<p class="load">Angaben werden geladen</p>' : S.err[ss] ? `<p class="mut sm" style="margin:8px 0 12px">${esc(TX(S.err[ss]))}</p><button class="btn s" data-a="sum">Noch einmal versuchen</button>` : ''}</section>
-  ${film ? watchView(x, id) : ''}
+  ${film ? watchView(x, id) + castView(x) : ''}
   ${
     sg?.length > 1
       ? `<section class="sec"><h2>Reihe: ${esc(x.saga.name)}</h2>${sg
@@ -2047,6 +2078,7 @@
   const mpage = (t, h) =>
     `<div class="top"><button class="ic" data-a="go" data-v="mehr" aria-label="Zurück">${ico('back')}</button><h1>${t}</h1></div><div style="max-width:600px">${h}</div>`;
   V.mehr = () => {
+    S.fbok = false;
     const my = mine(),
       q = list().reduce((s, x) => s + (x.quotes?.length || 0), 0),
       row = (v, t, b = '', a = 'go') =>
@@ -2055,13 +2087,57 @@
   <div class="mg">${row('', 'Jahresrückblick', GY(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length && !S.demo ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
   <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-letterboxd', 'Letterboxd importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
-  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-neues', 'Was ist neu')}${row('m-quellen', 'Quellen')}</div>
+  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-neues', 'Was ist neu')}${S.fb ? row('m-feedback', 'Feedback senden') : ''}${S.fb?.owner ? row('m-eingang', 'Feedback lesen', fbOpen().length || '') : ''}${row('m-quellen', 'Quellen')}</div>
   <p class="mut sm">Version ${VERSION}. Neue Versionen lädt die App von selbst.</p></div>`;
   };
   const newsList = (l) =>
     `<ul class="nws">${l.map(([i, t, x]) => `<li><i>${ico(i)}</i><div><strong>${t}</strong><p>${x}</p></div></li>`).join('')}</ul>`;
   V['m-neues'] = () =>
-    mpage('Was ist neu', NEWS.map((u) => `<section style="margin-bottom:34px"><h2>${dd(u.d)}</h2>${newsList(u.l)}</section>`).join(''));
+    mpage(
+      'Was ist neu',
+      [...new Set(NEWS.map((u) => u.d))]
+        .map((d) => `<section style="margin-bottom:34px"><h2>${dd(d)}</h2>${newsList(NEWS.filter((u) => u.d === d).flatMap((u) => u.l))}</section>`)
+        .join(''),
+    );
+  /* Feedback: S.fb ist null, solange die Datenbank es nicht kann. Der Entwurf bleibt gespeichert, bis er gesendet ist. */
+  const fbOpen = () => (S.fb?.list || []).filter((f) => !f.done);
+  const fbNew = () => {
+    try {
+      const t = localStorage.getItem('stapel-fb-gesehen') || '';
+      return fbOpen().some((f) => f.at > t);
+    } catch {
+      return false;
+    }
+  };
+  const fbDraft = (t) => {
+    try {
+      if (t == null) return localStorage.getItem('stapel-fb') || '';
+      if (t) localStorage.setItem('stapel-fb', t);
+      else localStorage.removeItem('stapel-fb');
+    } catch {}
+    return t || '';
+  };
+  V['m-feedback'] = () =>
+    mpage(
+      'Feedback senden',
+      S.fbok
+        ? `<p style="margin:8px 0 18px">Danke, dein Feedback ist angekommen.</p><button class="btn s" data-a="fbmore">Noch etwas schreiben</button>`
+        : `<form id="fbf" class="fl" style="gap:14px;margin-top:4px"><label class="lab" for="fbt" style="margin:0">Was können wir besser machen?</label><textarea id="fbt" rows="7" maxlength="2000" placeholder="Ideen, Wünsche oder etwas, das nicht klappt">${esc(fbDraft())}</textarea><button class="btn"${S.busy.fb ? ' disabled' : ''}>${S.busy.fb ? 'Einen Moment' : 'Senden'}</button></form><p class="mut sm" style="margin:14px 0 0">Mitgeschickt werden dein Name, die App-Version und die Art deines Geräts.</p>`,
+    );
+  V['m-eingang'] = () => {
+    const l = S.fb?.list || [],
+      one = (f) =>
+        `<li class="fb${f.done ? ' off' : ''}"><p class="fbx">${esc(f.text)}</p><p class="mut sm">${esc(f.name)}, ${dd(new Date(f.at).toLocaleDateString('sv'))}${f.info ? ' · ' + KEEP(esc(f.info)) : ''}</p><button class="fbb" data-a="fbdone" data-v="${esc(f.id)}">${f.done ? 'Wieder öffnen' : 'Erledigt'}</button></li>`,
+      done = l.filter((f) => f.done);
+    /* gesehen: der Punkt am Menü verschwindet */
+    try {
+      if (fbNew()) localStorage.setItem('stapel-fb-gesehen', fbOpen().map((f) => f.at).sort().pop());
+    } catch {}
+    return mpage(
+      'Feedback lesen',
+      `${fbOpen().length ? `<ul class="fbs">${fbOpen().map(one).join('')}</ul>` : `<p class="mut" style="margin-top:8px">${l.length ? 'Alles erledigt.' : 'Noch kein Feedback angekommen.'}</p>`}${done.length ? `<section class="sec"><h2>Erledigt</h2><ul class="fbs">${done.map(one).join('')}</ul></section>` : ''}`,
+    );
+  };
   V['m-dienste'] = () => mpage('Meine Streamingdienste', diensteView());
   V['m-farbe'] = () =>
     mpage(
@@ -2384,8 +2460,11 @@
         document.querySelectorAll('.cv,.sp,.bk').forEach((e) => (e.style.viewTransitionName = ''));
       });
   }
+  /* zurück von einer Personenseite: Titelseite wieder an derselben Stelle zeigen, sonst beginnt sie oben */
   let drawn = '',
-    toTop = false;
+    toTop = false,
+    again2 = '',
+    castX = [];
   function render(bg) {
     const r = route(),
       ae = document.activeElement;
@@ -2439,6 +2518,7 @@
     if (/^[td]-/.test(r))
       setTimeout(() => {
         autoGo();
+        autoCast();
         autoEn();
         autoSim();
       });
@@ -2471,7 +2551,7 @@
     document
       .querySelectorAll('nav a')
       .forEach((a) => (a.hash === '#' + S.tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-    const goal0 = first && /^[td]-/.test(r) ? 0 : keep;
+    const goal0 = first && /^[td]-/.test(r) && again2 !== r ? 0 : keep;
     if (Math.abs(scrollY - goal0) > 1) scrollTo(0, goal0);
     if (first || goal0 < 90) bar(true);
     lastY = scrollY;
@@ -2479,6 +2559,8 @@
     app.querySelectorAll('.row,.chips,.rcs').forEach((e, i) => {
       if (rowx[i]?.[1] && rowx[i][0] === e.id && !(simNew && e.id === 'simr')) e.scrollLeft = rowx[i][1];
     });
+    if (first && again2 === r && castX[0] === r && $('#castr')) $('#castr').scrollLeft = castX[1];
+    if (first) again2 = '';
     if (simNew && $('#simr')) simNew = false;
     if (stx) $('.story').scrollLeft = stx;
     marks();
@@ -2821,6 +2903,19 @@
       .catch(() => {});
   }
   /* Englisch: Inhaltstext und englischen Titel einmal je Titel nachladen, gespeichert als sumEn */
+  /* Titel von vor Update 22 kennen ihre Besetzung noch nicht */
+  function autoCast() {
+    const { id, draft, x } = curItem();
+    if (!/^[td]-/.test(route()) || !x?.title || x.type === 'book' || x.cast || !x.full || !Api.keys.tmdb || S.edit) return;
+    if (S.busy['sum' + id] || S.auto['c' + id]) return;
+    S.auto['c' + id] = 1;
+    Api.cast(x)
+      .then((cast) => {
+        patchId(id, draft, { cast });
+        soft();
+      })
+      .catch(() => {});
+  }
   function autoEn() {
     const { id, draft, x } = curItem();
     if (!LG || !/^[td]-/.test(route()) || !x?.title || x.sumEn || S.demo || S.edit || S.auto['e' + id] || S.busy['sum' + id])
@@ -2952,6 +3047,37 @@
       S.recIn = n;
       if (/^(regal|freunde|[td]-)/.test(route())) soft();
     } catch {}
+  }
+  async function loadFb() {
+    if (!Store.cloud || !Store.user || !S.ready) return;
+    try {
+      const n = await Store.inbox();
+      if (JSON.stringify(n) === JSON.stringify(S.fb)) return;
+      S.fb = n;
+      if (/^(regal|mehr|m-eingang)$/.test(route())) soft();
+    } catch {}
+  }
+  async function sendFb() {
+    const t = $('#fbt').value.trim();
+    if (S.busy.fb) return;
+    if (t.length < 3) return toast('Schreib erst ein paar Worte.');
+    fbDraft(t);
+    S.busy.fb = 1;
+    render();
+    try {
+      const UA = navigator.userAgent,
+        ios = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1),
+        dev = ios ? 'iPhone oder iPad' : /Android/.test(UA) ? 'Android' : 'Computer',
+        home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+      await Store.sendFeedback(t, `${dev}, ${home ? 'Home-Bildschirm' : 'Browser'}, Version ${VERSION}`);
+      fbDraft('');
+      S.fbok = true;
+      loadFb();
+    } catch (e) {
+      toast(/zu viele/.test(e?.message) ? 'Heute hast du schon viel geschrieben. Versuche es morgen noch einmal.' : 'Das hat nicht geklappt. Dein Text bleibt hier stehen.');
+    }
+    delete S.busy.fb;
+    if (route() === 'm-feedback') render();
   }
   function answerRec(id, yes) {
     const g = recGroups().find((q) => q.by.some((r) => r.id === id));
@@ -3136,6 +3262,17 @@
       scr[r] = 0;
       go(r);
     },
+    actor(v) {
+      const { x } = curItem(),
+        c = x.cast?.find((q) => q.id === +v);
+      if (!c) return;
+      castX = [route(), $('#castr')?.scrollLeft || 0];
+      const r = 'p-' + encodeURIComponent(`cast-${c.id}-${c.n}`);
+      S.per[r] = { ...S.per[r], x: { type: x.type }, from: route() };
+      delete S.err['per' + r];
+      scr[r] = 0;
+      go(r);
+    },
     permore(t) {
       const p = S.per[route()];
       p['n' + t] = (p['n' + t] || 20) + 20;
@@ -3147,7 +3284,10 @@
     },
     back() {
       const p = route().startsWith('p-') && S.per[route()]?.from;
-      if (p) return go(p);
+      if (p) {
+        again2 = p;
+        return go(p);
+      }
       const b = S.from;
       S.from = null;
       go(b && b !== route() ? b : S.tab || 'regal');
@@ -3509,6 +3649,24 @@
       } catch (e) {
         console.warn('Historie', e);
         toast('Die Datei wurde nicht gespeichert.');
+      }
+    },
+    fbmore() {
+      S.fbok = false;
+      render();
+      $('#fbt')?.focus();
+    },
+    async fbdone(v) {
+      const f = S.fb?.list?.find((q) => q.id === v);
+      if (!f) return;
+      f.done = !f.done;
+      render();
+      try {
+        await Store.feedbackDone(v, f.done);
+      } catch {
+        f.done = !f.done;
+        render();
+        toast('Das hat nicht geklappt. Versuche es noch einmal.');
       }
     },
     startok() {
@@ -4423,6 +4581,9 @@
   function reset() {
     for (const k of ['items', 'drafts', 'recs', 'best', 'goals', 'part', 'moved', 'auto', 'err', 'busy']) S[k] = {};
     S.friends = S.fr = S.inv = S.fa = S.recIn = null;
+    S.fb = undefined;
+    S.fbok = false;
+    fbDraft('');
     S.fl = {};
     S.demo = false;
     S.ready = false;
@@ -4462,6 +4623,7 @@
       keepInvite(c);
       takeInvite();
     }
+    if (f.id === 'fbf') sendFb();
     if (f.id === 'rf') recs();
     if (f.id === 'nf') {
       const n = $('#myname').value.trim();
@@ -4559,6 +4721,7 @@
     }
     if (t.id === 'zt') S.zt = t.value;
     if (t.id === 'zp') S.zp = t.value;
+    if (t.id === 'fbt') fbDraft(t.value);
     if (t.id === 'q') S.q = t.value;
     if (t.id === 'pos') {
       const x = { ...curItem().x, pos: +t.value };
@@ -5186,6 +5349,7 @@
       })
       .catch(() => {});
     loadRecs();
+    loadFb();
     relayOn();
     await takeInvite();
   }
@@ -5570,7 +5734,10 @@
     if (!document.hidden && Date.now() - recAt > 18e4) loadRecs();
   }, 15000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - recAt > 2e4) loadRecs();
+    if (!document.hidden && Date.now() - recAt > 2e4) {
+      loadRecs();
+      if (S.fb === undefined || S.fb?.owner) loadFb();
+    }
   });
   /* Bestenlisten der letzten Jahre nach und nach vorbereiten, alle vier Minuten ein Jahr */
   let shelfAt = Date.now() + 6e4;

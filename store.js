@@ -139,6 +139,15 @@ window.Store = (() => {
     /* beides gibt es erst nach dem SQL zu Update 17 */
     async appleNew(q) { return ask17('apple_new', { q }); },
     async appleTop() { return ask17('apple_charts'); },
+    /* Feedback gibt es erst nach dem SQL zu Update 21. null heißt: noch nicht vorhanden. */
+    async inbox() {
+      if (!cloud || !user) return null;
+      const { data, error } = await sb.rpc('feedback_inbox');
+      if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); }
+      return data;
+    },
+    async sendFeedback(message, info) { const { error } = await sb.rpc('send_feedback', { message, info }); if (error) fail(error); },
+    async feedbackDone(id, done) { const { error } = await sb.rpc('feedback_done', { feedback_id: id, is_done: done }); if (error) fail(error); },
     /* Empfehlungen und ganze Listen gibt es erst, wenn das SQL zu Update 12 ausgeführt ist. null heißt: noch nicht vorhanden. */
     async recs() {
       if (!cloud || !user) return null;
