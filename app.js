@@ -499,6 +499,8 @@
     look: 'cover',
     look2: 'cover',
     wf: 'all',
+    gf: 'all',
+    gm: false,
     fl: {},
     recIn: null,
     per: {},
@@ -524,11 +526,16 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '25.12.2026, 14:57 Uhr';
+  const VERSION = '25.12.2026, 23:58 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 23,
+      d: '2026-12-25',
+      l: [['ok', 'Besitze ich schon', 'Für Bücher auf dem Merkzettel, mit Filter.']],
+    },
     {
       n: 22,
       d: '2026-12-25',
@@ -776,16 +783,18 @@
     `<div class="rows">${l
       .map(
         (x, i) =>
-          `<button ${tid(x)} style="--i:${Math.min(i, 16)}">${cover(x)}<span><b>${tt(x)}</b><span class="mut sm num">${esc([x.author, x.year].filter(Boolean).join(', '))}</span></span>${x.rating ? stars(x.rating) : x.status === 'now' && pct(x) ? `<span class="mut sm num">${pct(x)} %</span>` : '<span></span>'}</button>`,
+          `<button ${tid(x)} style="--i:${Math.min(i, 16)}">${cover(x)}<span><b>${tt(x)}</b><span class="mut sm num">${esc([x.author, x.year].filter(Boolean).join(', '))}</span></span>${x.rating ? stars(x.rating) : x.status === 'now' && pct(x) ? `<span class="mut sm num">${pct(x)} %</span>` : gotOf(x) ? `<i class="got in" role="img" aria-label="Besitze ich">${ico('ok')}</i>` : '<span></span>'}</button>`,
       )
       .join('')}</div>`;
   const look = () => (S.kind === 'book' ? S.look : S.look2);
+  /* Häkchen auf Büchern vom Merkzettel, die man schon besitzt */
+  const gotOf = (x) => x.type === 'book' && x.status === 'want' && !!x.got;
   const shelfView = (l) =>
-    look() === 'spine'
+    look() === 'spine' && !gmOn()
       ? spines(l)
-      : look() === 'list'
+      : look() === 'list' && !gmOn()
         ? rowsOf(l)
-        : `<div class="grid" id="grid">${l.map((x, i) => `<button style="--i:${Math.min(i, 16)}" data-a="go" data-v="t-${x.id}" aria-label="${tt(x)}, ${esc(x.author)}">${cover(x)}${x.rating ? stars(x.rating) : ''}</button>`).join('')}</div>`;
+        : `<div class="grid" id="grid">${l.map((x, i) => `<button style="--i:${Math.min(i, 16)}" ${gmOn() ? `data-a="gotit" data-v="${x.id}" aria-pressed="${gotOf(x)}"` : `data-a="go" data-v="t-${x.id}"`} aria-label="${tt(x)}, ${esc(x.author)}${gotOf(x) && !gmOn() ? ', besitze ich' : ''}">${cover(x)}${gotOf(x) || gmOn() ? `<i class="got${gotOf(x) ? '' : ' no'}">${gotOf(x) ? ico('ok') : ''}</i>` : ''}${x.rating ? stars(x.rating) : ''}</button>`).join('')}</div>`;
   /* Szenenbild von TMDB, sonst eine gezeichnete Kulisse */
   function scene(x) {
     if (okUrl(x.back)) return `<div class="scn real" style="--a:${tone(x)}" aria-hidden="true">${image(x.back)}</div>`;
@@ -853,7 +862,7 @@
         author: (a, b) => (a.author || '').localeCompare(b.author || '', 'de'),
       }[S.sort];
     sh.sort(k);
-    const W = wfOn() && sh.length ? wfilter(sh) : null;
+    const W = !sh.length ? null : wfOn() ? wfilter(sh) : gfOn() ? gfilter(sh) : null;
     if (W) sh = W.list;
     return `<div class="top">${kindTabs()}<span style="flex:1"></span><button class="ic" data-a="find" aria-label="Im Regal suchen" aria-expanded="${S.find != null}">${ico(S.find != null ? 'x' : 'find')}</button>${Store.cloud ? `<button class="ic${recGroups().length ? ' dot' : ''}" data-a="go" data-v="freunde" aria-label="Freunde${recGroups().length ? ', neue Empfehlungen' : ''}">${ico('people')}</button>` : ''}<button class="ic${fbNew() ? ' dot' : ''}" data-a="go" data-v="mehr" aria-label="Mehr${fbNew() ? ', neues Feedback' : ''}">${ico('more')}</button></div>${demoNote()}
   ${
@@ -1268,6 +1277,7 @@
   <h1 lang="${LG ? 'en' : 'de'}" style="hyphens:auto;overflow-wrap:anywhere">${tt(x)}</h1>${tn2(x) ? `<p class="en" lang="${LG ? 'de' : 'en'}">${tt2(x)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${makers(x)}</p><p class="meta num">${info(x)}</p>
   ${x.reason ? `<p style="margin:-6px 0 22px;font-weight:550">${esc(TX(x.reason))}</p>` : ''}
   ${draft ? recNote(x) : ''}${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', stOf(x), x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
+  ${own && !film && x.status === 'want' ? `<label class="tog gott"><span>Besitze ich schon</span><input type="checkbox" id="got" role="switch"${x.got ? ' checked' : ''}></label>` : ''}
   ${own && !now ? `<div class="rate"><span class="st" id="rate" role="slider" tabindex="0" aria-label="Bewertung" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${x.rating || 0}" aria-valuetext="${nf(x.rating, 2)} von 5 Sternen" style="--r:${(x.rating || 0) * 20}%"></span><output class="num">${x.rating ? nf(x.rating, 2) : ''}</output></div>${x.rating ? `<div class="fine"><button data-a="rless" aria-label="Viertelstern weniger"${x.rating <= 0.25 ? ' disabled' : ''}>−</button><span class="mut sm">Viertelstern</span><button data-a="rplus" aria-label="Viertelstern mehr"${x.rating >= 5 ? ' disabled' : ''}>+</button><button class="mut sm txt" data-a="unrate">Entfernen</button></div>` : ''}` : ''}
   ${own && now ? `<div style="margin:22px 0"><label class="lab num" for="pos" id="posl">${posText(x)}</label><input id="pos" type="range" min="0" max="${total(x) || 100}" value="${x.pos || 0}" style="--p:${pct(x)}%">${ser ? `<div class="two" style="margin-top:10px"><button class="btn" data-a="plus">Folge gesehen</button><button class="btn s" data-a="finish">Fertig geschaut</button></div>` : `<button class="btn w" data-a="finish" style="margin-top:10px">${au ? 'Zu Ende gehört' : 'Ausgelesen'}</button>`}</div>` : ''}
   ${
@@ -1414,6 +1424,28 @@
       list,
       empty,
       note: cur !== 'all' && list.length && open ? `<p class="mut sm" style="margin-top:22px">${wait.trim()}</p>` : '',
+    };
+  }
+  /* Bücher auf dem Merkzettel: nach Besitz filtern oder mehrere auf einmal markieren */
+  const gfOn = () => S.kind === 'book' && S.shelf === 'want' && S.find == null,
+    gmOn = () => S.gm && gfOn() && route() === 'regal';
+  function gfilter(l) {
+    const have = l.filter((x) => x.got),
+      cur = S.gf,
+      chip = (v, t, c) =>
+        `<button class="chip s" data-a="gf" data-v="${v}" aria-pressed="${cur === v}">${t}${c == null ? '' : `<span class="num">${c}</span>`}</button>`;
+    if (gmOn())
+      return {
+        bar: '',
+        list: l,
+        empty: '',
+        note: '<div class="gmb"><p>Tippe alle Bücher an, die du schon besitzt.</p><button class="btn" data-a="gm">Fertig</button></div>',
+      };
+    return {
+      bar: `<div class="chips wf" role="group" aria-label="Nach Besitz filtern">${chip('all', 'Alle')}${chip('yes', 'Besitze ich', have.length)}${chip('no', 'Noch nicht', l.length - have.length)}<button class="chip s" data-a="gm">Markieren</button></div>`,
+      list: cur === 'yes' ? have : cur === 'no' ? l.filter((x) => !x.got) : l,
+      empty: `<div class="empty">${cur === 'yes' ? 'Noch kein Buch markiert.<br><button class="btn" data-a="gm">Bücher markieren</button>' : 'Du besitzt alle Bücher auf deinem Merkzettel.'}</div>`,
+      note: '',
     };
   }
   /* Läden, bei denen man leiht oder kauft */
@@ -2475,6 +2507,7 @@
       if (cur) scr[cur] = scrollY;
       if (cur) {
         S.edit = S.form = S.del = S.zq = S.qx = S.cv = null;
+        S.gm = false;
         if (!S.imp?.run) S.imp = null;
         S.zt = S.zp = '';
         S.ge = false;
@@ -3216,9 +3249,26 @@
       if (route() === 'entdecken' && S.disc === 'best' && !S.best[bkey()]) best();
     },
     shelf(v) {
+      S.gm = false;
       S.shelf = v;
       S.limit = 120;
       fx = 1;
+      render();
+    },
+    gf(v) {
+      S.gf = v;
+      S.limit = 120;
+      render();
+    },
+    gm() {
+      S.gm = !S.gm;
+      if (S.gm) S.gf = 'all';
+      render();
+    },
+    gotit(v) {
+      const x = lib()[v];
+      if (!x) return;
+      save(v, strip({ ...x, got: x.got ? undefined : true }));
       render();
     },
     wf(v) {
@@ -4093,6 +4143,7 @@
         'Exclusive Shelf': (x) => SHELF[x.status],
         'My Review': (x) => x.note,
         'Read Count': (x) => (x.status === 'done' ? 1 : 0),
+        'Owned Copies': (x) => (x.got ? 1 : 0),
         Type: (x) => BIND[x.type],
         'Stapel Rating': (x) => x.rating || '',
         'Original Title': (x) => x.titleEn,
@@ -4777,6 +4828,7 @@
     }
     if (t.id === 'note') flush();
     if (t.id === 'cov' && t.files[0]) setCover(t.files[0]);
+    if (t.id === 'got') patch({ got: t.checked || undefined });
     if (t.id === 'hid') {
       patch({ hidden: t.checked || undefined });
     }
@@ -5139,6 +5191,7 @@
           quit: status === 'quit' ? dt(g('Date Stopped')) || undefined : undefined,
           tmdb: (!book && num(g('TMDB Id'), 1e9)) || undefined,
           hidden: g('Hidden') === 'yes' || undefined,
+          got: (book && +g('Owned Copies') > 0) || undefined,
           finished: status === 'done' ? fin : '',
           added: dt(g('Date Added')) || today(),
           note:
