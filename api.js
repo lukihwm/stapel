@@ -257,7 +257,7 @@ window.Api = (() => {
   }
   const neat = ({ names, votes, votesEn, pos, eds, tr, isbns, from, isEn, log, lang, en, ger, ...x }) => drop(x);
 
-  /* opt.raw: genau so suchen, wie es dasteht. opt.fix: die Schreibweise, nach der stattdessen gesucht wurde. */
+  /* opt.raw: genau so suchen, wie es dasteht. opt.fix: die Schreibweise, nach der stattdessen gesucht wurde. opt.tip: eine andere Schreibweise, die nur angeboten wird. */
   async function searchBooks(q, show, opt) {
     const digits = q.replace(/[\s-]/g, '');
     if (/^\d{9}[\dX]$|^\d{13}$/i.test(digits)) {
@@ -273,14 +273,19 @@ window.Api = (() => {
     let [a, d] = await Promise.all([lim(apple(text), 4000), lim(dnb(exact(w)), 6000)]), term = q, slow2 = [];
     let r = rank(joinBooks(a, d, []), term);
     const fresh = (old, l) => { const k = x => fold(x.title) + '|' + x.author, seen = new Set(old.map(k)); return old.concat(l.filter(x => !seen.has(k(x)) && seen.add(k(x)))); };
-    if (r.top < .97 || r.list.length < 3) {
-      /* andere Schreibweisen probieren und die nehmen, die am besten trifft */
-      const tries = await Promise.all((await hint).slice(0, 2).map(async right => {
-        const fixed = right.join(' '), [a2, d2] = await Promise.all([lim(apple(fixed), 4000), lim(dnb(exact(right)), 6000)]), na = fresh(a, a2), nd = fresh(d, d2);
-        return { fixed, a: na, d: nd, r: rank(joinBooks(na, nd, []), fixed) };
-      }));
-      /* passt die Eingabe schon genau, muss die andere Schreibweise deutlich mehr finden */
-      const good = tries.filter(t => t.r.list.length && (r.top < .97 ? t.r.top >= .8 && t.r.top > r.top : t.r.top >= .97 && t.r.list.length > 5)).sort((p, q) => (q.r.top >= .97) - (p.r.top >= .97))[0];
+    /* andere Schreibweisen probieren */
+    const tried = async () => Promise.all((await hint).slice(0, 2).map(async right => {
+      const fixed = right.join(' '), [a2, d2] = await Promise.all([lim(apple(fixed), 4000), lim(dnb(exact(right)), 6000)]), na = fresh(a, a2), nd = fresh(d, d2);
+      return { fixed, a: na, d: nd, r: rank(joinBooks(na, nd, []), fixed) };
+    }));
+    if (r.top >= .97 && r.list.length < 3 && !opt.raw) {
+      /* Gibt es die Eingabe genau so, bleibt es dabei. Findet eine andere Schreibweise deutlich mehr, wird sie nur angeboten. */
+      const l = await Promise.race([tried(), new Promise(ok => setTimeout(ok, 2000, []))]);
+      opt.tip = l.find(t => t.r.top >= .97 && t.r.list.length > 5)?.fixed || '';
+    }
+    if (r.top < .97) {
+      /* sonst die Schreibweise nehmen, die am besten trifft */
+      const good = (await tried()).filter(t => t.r.list.length && t.r.top >= .8 && t.r.top > r.top).sort((p, q) => (q.r.top >= .97) - (p.r.top >= .97))[0];
       if (good) { ({ a, d, r } = good); term = good.fixed; opt.fix = term; slow2 = lim(olSearch(olq(term), { limit: 14 }), 9000); }
       if (r.top < .8) {
         /* sonst nur Wortanfang und Wortende vergleichen und Wörter einzeln weglassen */
@@ -750,9 +755,12 @@ window.Api = (() => {
     /* Jahr am Ende: „Dune 2021“ */
     const year = /^(19|20)\d\d$/.test(w.at(-1)) && w.length > 1 && w.at(-1);
     if (year && !now.l.length) { const l = await screens(type, w.slice(0, -1).join(' '), year).catch(() => []); if (l.length) return done(l); }
+    /* genauer Treffer: dabei bleiben, eine bekanntere Schreibweise nur anbieten */
+    const same = now.top >= .97;
     const tries = await Promise.all((await spell(w).catch(() => [])).slice(0, 3).map(async f => ({ fixed: f.join(' '), ...rate(await screens(type, f.join(' ')).catch(() => []), f) })));
-    const good = tries.filter(t => t.l.length && t.top >= .75 && (now.top < .97 ? t.top > now.top || !now.l.length : t.votes > 20 + now.votes * 5)).sort((p, q) => (q.top >= .97) - (p.top >= .97) || (Math.abs(q.top - p.top) < .05 ? q.votes - p.votes : q.top - p.top))[0];
+    const good = tries.filter(t => t.l.length && t.top >= .75 && (same ? t.votes > 20 + now.votes * 5 : t.top > now.top || !now.l.length)).sort((p, q) => (q.top >= .97) - (p.top >= .97) || (Math.abs(q.top - p.top) < .05 ? q.votes - p.votes : q.top - p.top))[0];
     if (!good) return done(now.l);
+    if (same) { opt.tip = good.fixed; return done(now.l); }
     opt.fix = good.fixed; return done(good.l);
   }
   async function findScreen(x) {
@@ -763,27 +771,6 @@ window.Api = (() => {
     const day = TODAY(), at = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
     return { at, v: 2, flat: n(w?.flatrate), free: n([...(w?.free || []), ...(w?.ads || [])]), rent: n([...(w?.rent || []), ...(w?.buy || [])]), cinema: [], src: [{ title: 'JustWatch', url: w?.link || 'https://www.justwatch.com/de' }] };
   }
-  /* Direkte Links zu Streaminganbietern: Wikidata kennt für viele Titel die Kennung des Anbieters und das Muster seiner Adresse.
-     Ergebnis: { netflix: 'https://…' }. Was fehlt, läuft über die Übersicht von TMDB (watch.src). */
-  const HOSTS = { netflix: 'netflix.com', disney: 'disneyplus.com', prime: 'primevideo.com|amazon.de', appletv: 'tv.apple.com', hbo: 'hbomax.com', rtl: 'plus.rtl.de', joyn: 'joyn.de', paramount: 'paramountplus.com', ard: 'ardmediathek.de', zdf: 'zdf.de', arte: 'arte.tv', mubi: 'mubi.com', crunchyroll: 'crunchyroll.com', rakuten: 'rakuten.tv', magenta: 'magenta.tv', dreisat: '3sat.de', filmfriend: 'filmfriend.de', plex: 'watch.plex.tv' };
-  const goQuery = (type, id) => `SELECT ?f ?v WHERE { ?i wdt:${kind(type) === 'tv' ? 'P4983' : 'P4947'} "${+id}" . ?p wikibase:directClaim ?d ; wdt:P1630 ?f . FILTER(REGEX(STR(?f), "${Object.values(HOSTS).join('|').replace(/\./g, '[.]')}")) ?i ?d ?v . }`;
-  function goLinks(rows) {
-    const out = {};
-    for (const r of rows) {
-      const v = String(r.v?.value || ''); let u; if (!v || !String(r.f?.value).includes('$1')) continue;
-      try { u = new URL(r.f.value.replace('$1', /^[\w.:/-]+$/.test(v) ? v : encodeURIComponent(v))); } catch { continue; }
-      if (!/^https?:$/.test(u.protocol)) continue; u.protocol = 'https:';
-      const h = u.hostname, k = Object.keys(HOSTS).find(n => HOSTS[n].split('|').some(d => h === d || h.endsWith('.' + d))); if (!k || out[k]) continue;
-      /* Kennungen, die nur in einem Land gelten oder aus der Zeit vor einem Umbau stammen, führen ins Leere */
-      if (k === 'prime' && !/gti/.test(u.href)) continue;
-      if (k === 'hbo' && /urn:|urn%3A/i.test(u.href)) continue;
-      if (k === 'disney' && !/entity|[0-9a-f]{8}-[0-9a-f]{4}-/.test(u.href)) continue;
-      if (k === 'appletv') u.pathname = u.pathname.replace(/^\/(?=(movie|show|episode)\/)/, '/de/');
-      out[k] = u.href;
-    }
-    return out;
-  }
-  const goto = async x => { const id = x.tmdb || (await findScreen(x))?.tmdb; return id ? goLinks(await sparql(goQuery(x.type, id))) : {}; };
   /* App auf Englisch: Inhaltstext und englischer Titel. sumEn ohne t heißt: gesucht, aber nichts gefunden. */
   async function englishText(x) {
     if (x.type !== 'book') {
@@ -974,7 +961,7 @@ window.Api = (() => {
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
     best: (type, f, own) => type === 'book' ? bestBooks(f, own) : bestScreen(type, f),
-    harvest, bestFile, streams, englishText, goto, goQuery, goLinks,
+    harvest, bestFile, streams, englishText,
     trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, newBooks, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),

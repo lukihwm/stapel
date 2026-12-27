@@ -182,6 +182,7 @@
     share: '<path d="M12 15V3.500M8 7l4-3.500L16 7M8 10.500H5.500V20.500h13V10.500H16"/>',
     out: '<path d="M8 16L17 7M9 7h8v8"/>',
     find: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
+    tour: '<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>',
     more: '<path d="M4 8h16M4 16h16"/>',
     dots: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -539,19 +540,61 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '27.12.2026, 10:32 Uhr';
+  const VERSION = '27.12.2026, 15:26 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
+     Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
+     dann stehen sie nur unter „Was ist neu“.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 36,
+      d: '2026-12-27',
+      l: [['find', 'Suche bleibt bei deinem Wort', 'Andere Schreibweisen sind nur noch ein Vorschlag.', 'klein']],
+    },
+    {
+      n: 35,
+      d: '2026-12-27',
+      l: [['tour', 'Rundgang ergänzt', 'Jetzt auch mit Merkzettel und Statistik.', 'klein']],
+    },
+    {
+      n: 34,
+      d: '2026-12-27',
+      l: [['list', 'Goodreads-Anleitung', 'Klarer, was nach dem Anmelden zu tun ist.', 'klein']],
+    },
+    {
+      n: 33,
+      d: '2026-12-27',
+      l: [
+        ['tour', 'Rundgang', 'Zeigt dir kurz, wo was ist. Unter „Mehr“.'],
+        ['list', 'Goodreads am Handy importieren', 'Neue Anleitung, die in Safari bleibt.'],
+      ],
+    },
+    {
+      n: 32,
+      d: '2026-12-27',
+      l: [
+        ['out', 'Mehr Dienste öffnen ihre App', 'Zum Beispiel HBO Max, Joyn und ZDF.', 'klein'],
+        ['ok', 'Weniger Neuigkeiten', 'Nach Updates siehst du nur noch das Wichtigste.', 'klein'],
+      ],
+    },
+    {
+      n: 31,
+      d: '2026-12-27',
+      l: [['out', 'Streamingdienste öffnen', 'Antippen öffnet den Dienst, der Titel ist zum Suchen kopiert.']],
+    },
+    {
+      n: 30,
+      d: '2026-12-27',
+      l: [['people', 'Gerade dabei', 'Bei Freunden getrennt nach Büchern und Serien, mit Fortschritt.']],
+    },
     {
       n: 29,
       d: '2026-12-27',
       l: [
         ['play', 'Schneller', 'Start, Regal und Suche reagieren flüssiger.'],
-        ['edit', 'Doppeltippen markiert alles', 'In jeder Eingabezeile, auch neben dem Wort.'],
-        ['chat', 'Längere Kurzrezensionen', 'Jetzt bis zu 1.000 Zeichen.'],
-        ['list', 'Goodreads am Handy importieren', 'Neuer Link, der nicht mehr in der Goodreads-App landet.'],
+        ['edit', 'Doppeltippen markiert alles', 'In jeder Eingabezeile, auch neben dem Wort.', 'klein'],
+        ['chat', 'Längere Kurzrezensionen', 'Jetzt bis zu 1.000 Zeichen.', 'klein'],
       ],
     },
     {
@@ -564,7 +607,7 @@
       d: '2026-12-27',
       l: [
         ['chat', 'Kurzrezensionen', 'Ein, zwei Sätze für deine Freunde.'],
-        ['up', 'Schnell nach oben', 'Tippe unten noch einmal auf den Bereich.'],
+        ['up', 'Schnell nach oben', 'Tippe unten noch einmal auf den Bereich.', 'klein'],
       ],
     },
     {
@@ -572,7 +615,7 @@
       d: '2026-12-27',
       l: [
         ['find', 'Suche versteht Tippfehler', 'Auch in Namen, bei Filmen und Serien.'],
-        ['turn', 'Mehr ähnliche Bücher', '„Andere zeigen“ findet deutlich mehr Titel.'],
+        ['turn', 'Mehr ähnliche Bücher', '„Andere zeigen“ findet deutlich mehr Titel.', 'klein'],
       ],
     },
     {
@@ -581,7 +624,7 @@
       l: [
         ['people', 'Freunde von Freunden', 'Ansehen und anfragen. Abschalten: „Dein Konto“.'],
         ['star', 'Bewertung der anderen', 'Steht jetzt auf der Seite jedes Titels.'],
-        ['ok', 'Merkzettel ohne Sterne', 'Bewerten kannst du, sobald du fertig bist.'],
+        ['ok', 'Merkzettel ohne Sterne', 'Bewerten kannst du, sobald du fertig bist.', 'klein'],
       ],
     },
     {
@@ -613,9 +656,9 @@
         ['star', 'Neu für dich', 'Neues, passend zu deinen Bewertungen.'],
         ['rank', 'Meistgekaufte Bücher', 'Die Top 100 der E-Books in Deutschland.'],
         ['globe', 'Stapel auf Englisch', 'Umstellbar unter „Mehr“ bei „Sprache“.'],
-        ['lock', 'Passwort ändern', 'Unter „Mehr“ in deinem Konto.'],
-        ['up', 'Schneller wechseln', 'Die Leiste kommt beim Hochscrollen sofort.'],
-        ['turn', 'Mehr Nachschub', '„Andere zeigen“ findet viel mehr Titel.'],
+        ['lock', 'Passwort ändern', 'Unter „Mehr“ in deinem Konto.', 'klein'],
+        ['up', 'Schneller wechseln', 'Die Leiste kommt beim Hochscrollen sofort.', 'klein'],
+        ['turn', 'Mehr Nachschub', '„Andere zeigen“ findet viel mehr Titel.', 'klein'],
         ['ok', 'Behoben', 'Hängendes Scrollen und fehlende Cover.'],
       ],
     },
@@ -1128,7 +1171,7 @@
   }
   V.neu = () => `<div class="top">${kindTabs()}</div>
   <form id="sf"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="${{ book: 'Titel, Autor oder ISBN', film: 'Filmtitel', series: 'Serientitel' }[S.kind]}" aria-label="Suchen" value="${esc(S.q)}"><button class="btn w" style="margin-top:12px">Suchen</button></form>
-  <div aria-live="polite">${S.busy.add && !S.res ? `<p class="load">${S.busy.add}</p>` : S.err.add ? `<p class="note" style="margin:20px 0 0">${esc(TX(S.err.add))}</p>` : S.res ? (S.fix ? `<p style="margin:20px 0 0">Ergebnisse für „${esc(S.fix)}“</p><button class="mut sm" data-a="rawq" style="min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:3px">Stattdessen nach „${esc(S.asked)}“ suchen</button>` : '') + (S.res.length ? `<div style="margin-top:14px">${S.res.map((x, i) => item(x, i, 'res')).join('')}</div>` : `<p class="empty">Dazu habe ich nichts Sicheres gefunden.</p>`) : ''}</div>
+  <div aria-live="polite">${S.busy.add && !S.res ? `<p class="load">${S.busy.add}</p>` : S.err.add ? `<p class="note" style="margin:20px 0 0">${esc(TX(S.err.add))}</p>` : S.res ? (S.fix ? `<p style="margin:20px 0 0">Ergebnisse für „${esc(S.fix)}“</p><button class="mut sm" data-a="rawq" style="min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:3px">Stattdessen nach „${esc(S.asked)}“ suchen</button>` : S.tip ? `<button class="mut sm" data-a="tipq" style="min-height:44px;margin-top:10px;text-align:left;text-decoration:underline;text-underline-offset:3px">Meintest du „${esc(S.tip)}“?</button>` : '') + (S.res.length ? `<div style="margin-top:14px">${S.res.map((x, i) => item(x, i, 'res')).join('')}</div>` : `<p class="empty">Dazu habe ich nichts Sicheres gefunden.</p>`) : ''}</div>
   <p style="margin-top:10px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>${S.kind === 'book' && !S.res ? '<p style="margin-top:10px"><button class="btn s w" data-a="gr">Goodreads-Liste mitnehmen</button></p>' : ''}${S.kind === 'film' && !S.res ? '<p style="margin-top:10px"><button class="btn s w" data-a="go" data-v="m-letterboxd">Letterboxd-Liste mitnehmen</button></p>' : ''}
   <p class="mut sm src" style="margin-top:22px">${S.kind === 'book' ? 'Buchdaten und Cover von der Deutschen Nationalbibliothek, Apple Books und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`;
   const tmdbNote =
@@ -1545,16 +1588,83 @@
     };
   }
   /* Läden, bei denen man leiht oder kauft */
-  const shopKey = (p) =>
-    /^apple tv/i.test(p)
+  /* Startseite je Dienst. Bewusst nicht der Titel: Solche Links fehlen oft oder sind veraltet (bis Update 30 aus Wikidata).
+     Am iPhone entscheidet die Adresse, ob die App aufgeht. Welche das sind, steht je Dienst unter
+     app-site-association.cdn-apple.com/a/v1/ADRESSE. Die Seite muss auch ohne App etwas Sinnvolles zeigen. */
+  const HOME = {
+    netflix: 'www.netflix.com/browse/',
+    prime: 'www.primevideo.com/',
+    disney: 'www.disneyplus.com/',
+    wow: 'www.wowtv.de/watch/home',
+    rtl: 'plus.rtl.de/',
+    joyn: 'www.joyn.de/mediatheken/',
+    joynplus: 'www.joyn.de/mediatheken/',
+    appletv: 'tv.apple.com/de',
+    paramount: 'www.paramountplus.com/',
+    hbo: 'play.hbomax.com/movies',
+    ard: 'www.ardmediathek.de/',
+    ardplus: 'www.ardplus.de/',
+    zdf: 'www.zdf.de/filme-serien',
+    arte: 'www.arte.tv/de',
+    dreisat: 'www.3sat.de/',
+    funk: 'www.funk.net/',
+    kika: 'www.kika.de/',
+    crunchyroll: 'www.crunchyroll.com/de/',
+    magenta: 'www.magenta.tv/',
+    skygo: 'skygo.sky.de/',
+    discovery: 'play.discoveryplus.com/home',
+    mubi: 'mubi.com/de/de/showing',
+    pluto: 'pluto.tv/de/search/',
+    toggo: 'www.toggo.de/',
+    tele5: 'tele5.de/',
+    servus: 'www.servustv.com/',
+    youtube: 'www.youtube.com/',
+    ytpremium: 'www.youtube.com/',
+    rakuten: 'www.rakuten.tv/de',
+    plex: 'watch.plex.tv/',
+    netzkino: 'www.netzkino.de/',
+    filmfriend: 'www.filmfriend.de/',
+    sooner: 'sooner.de/',
+    adn: 'animationdigitalnetwork.com/de/',
+    hayu: 'www.hayu.com/home',
+  };
+  /* Zusatzkanäle laufen in der App des Anbieters, bei dem man sie bucht */
+  const homeOf = (p) => {
+    const k = /^apple tv|apple tv channel$/i.test(p)
       ? 'appletv'
-      : /^amazon video/i.test(p)
+      : /^amazon|amazon channel$/i.test(p)
         ? 'prime'
         : /^rakuten/i.test(p)
           ? 'rakuten'
           : /^magenta/i.test(p)
             ? 'magenta'
-            : '';
+            : dienst(p);
+    return HOME[k] ? 'https://' + HOME[k] : '';
+  };
+  /* Kopieren, bevor die Seite wechselt. Der alte Weg arbeitet sofort, der neue erst kurz danach. */
+  const copyNow = (t) => {
+    const f = document.createElement('textarea');
+    f.value = t;
+    f.readOnly = true;
+    f.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    document.body.append(f);
+    f.select();
+    f.setSelectionRange(0, t.length);
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {}
+    f.remove();
+    return ok ? Promise.resolve() : Promise.resolve().then(() => navigator.clipboard.writeText(t));
+  };
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[data-copy]');
+    if (a)
+      copyNow(a.dataset.copy).then(
+        () => toast('Titel kopiert'),
+        () => {},
+      );
+  });
   const watchView = (x) => {
     const w = x.watch;
     if (!w) return '';
@@ -1570,25 +1680,22 @@
       for (const p of w[f]) {
         const k = f === 'rent' ? '' : dienst(p),
           n = k ? DN[k] : p;
-        m.set(n, { n, me: !!k && my.includes(k), go: w.go?.[k || (/channel$/i.test(p) ? '' : shopKey(p))] });
+        m.set(n, { n, me: !!k && my.includes(k), go: homeOf(p) });
       }
       return [...m.values()].sort((a, b) => b.me - a.me);
     };
-    /* direkt zum Titel, sonst über die Übersicht von TMDB. Dort führt jedes Logo zum Titel beim Anbieter. */
-    const via = okUrl(w.src?.[0]?.url) && /themoviedb/.test(w.src[0].url) ? w.src[0].url : '';
     const pill = (p) => {
-      const u = okUrl(p.go) ? p.go : via,
-        c = p.me ? ' class="me"' : '';
-      return u
-        ? `<a${c} href="${esc(u)}" target="_blank" rel="noopener"${p.go ? ' data-go="1"' : ''} aria-label="${esc(p.n)}, ${p.go ? 'direkt öffnen' : 'über TMDB öffnen'}">${esc(p.n)}${p.go ? ico('out') : ''}</a>`
+      const c = p.me ? ' class="me"' : '';
+      return p.go
+        ? `<a${c} href="${p.go}" target="_blank" rel="noopener" data-copy="${esc(x.title)}" aria-label="${esc(p.n)} öffnen, Titel wird kopiert">${esc(p.n)}${ico('out')}</a>`
         : `<span${c}>${esc(p.n)}</span>`;
     };
-    const some = G3.some(([f]) => w[f]?.length);
+    const some = G3.some(([f]) => w[f]?.some(homeOf));
     return `<section class="sec"><h2>Wo läuft das?</h2>${
       G3.filter(([f]) => w[f]?.length)
         .map(([f, l]) => `<span class="lab">${l}</span><div class="pv">${names(f).map(pill).join('')}</div>`)
         .join('') || '<p style="margin-bottom:12px">Zurzeit bei keinem bekannten Anbieter in Deutschland.</p>'
-    }${some && via ? `<p class="mut sm" style="margin:-4px 0 6px">Tippe auf einen Anbieter, um den Titel dort zu öffnen. Mit Pfeil geht es direkt hin, sonst über die Übersicht von TMDB: Dort tippst du auf das Logo.</p>` : ''}<p class="mut sm src">Stand ${dd(w.at)}, Deutschland. Quelle: <a href="${esc(okUrl(w.src?.[0]?.url) ? w.src[0].url : 'https://www.justwatch.com/de')}" target="_blank" rel="noopener">JustWatch</a></p></section>`;
+    }${some ? `<p class="mut sm" style="margin:-4px 0 6px">Tippe auf einen Dienst, um ihn zu öffnen. Stapel kopiert dabei den Titel, du fügst ihn dort in die Suche ein.</p>` : ''}<p class="mut sm src">Stand ${dd(w.at)}, Deutschland. Quelle: <a href="${esc(okUrl(w.src?.[0]?.url) ? w.src[0].url : 'https://www.justwatch.com/de')}" target="_blank" rel="noopener">JustWatch</a></p></section>`;
   };
   /* Cover aussuchen: gefundene zur Auswahl, dazu ein eigenes Bild */
   const coverBox = (x, id) => {
@@ -1810,6 +1917,20 @@
           .join('')}</span><span>${l.length === 1 ? '1 Freund' : `${nf(l.length)} Freunde`}</span><span class="mut" aria-hidden="true">›</span></button>`
       : '';
   };
+  /* Gerade dabei auf der Freundesseite: je Kategorie eine kurze Liste mit Fortschritt */
+  const NOWMAX = 4;
+  const nowList = (f, k) => {
+    const l = f.now.map((x, i) => ({ x, i })).filter((e) => e.x.type === k),
+      all = S.fnx === f.id + k || l.length <= NOWMAX + 1;
+    return l.length
+      ? `<h3 class="lab">${KD[k].many}</h3>${(all ? l : l.slice(0, NOWMAX))
+          .map(
+            ({ x, i }) =>
+              `<button class="fnw" data-a="open" data-v="fnow:${i}">${cover(x)}<span><strong>${tt(x)}</strong><span class="mut sm num">${posText(x)}</span><span class="bar"><i style="width:${pct(x)}%;background:${KD[k].c}"></i></span></span></button>`,
+          )
+          .join('')}${all ? '' : `<button class="btn s w" data-a="fnall" data-v="${k}" style="margin:6px 0 10px">Alle ${l.length} anzeigen</button>`}`
+      : '';
+  };
   const FST = {
     '': (v) => `<button class="btn" data-a="fask" data-v="${v}">Anfragen</button>`,
     angefragt: (v) => `<button class="btn s" data-a="funask" data-v="${v}" aria-label="Anfrage zurückziehen">Angefragt</button>`,
@@ -1825,7 +1946,7 @@
     if (f && S.ff) return fofView(f);
     if (f)
       return `<div class="top"><button class="ic" data-a="fback" aria-label="Zurück">${ico('back')}</button>${avatar(f.name, 'l')}<h1>${esc(f.name)}</h1></div><p class="num" style="font-weight:600;margin-bottom:26px">${yearLine(f)}</p>${fofRow(f)}
-  ${f.now.length ? `<section><h2 style="margin-bottom:14px">Gerade dabei</h2><div class="row">${f.now.map((x, i) => fcard(x, i, 'fnow')).join('')}</div></section>` : ''}
+  ${f.now.length ? `<section><h2>Gerade dabei</h2>${KS.map((k) => nowList(f, k)).join('')}</section>` : ''}
   ${
     KS.map((k) => {
       const l = f.done.map((x, i) => ({ x, i })).filter((e) => e.x.type === k);
@@ -2348,7 +2469,7 @@
   <div class="mg">${row('', 'Jahresrückblick', GY(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length && !S.demo ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
   <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-letterboxd', 'Letterboxd importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
-  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('m-neues', 'Was ist neu')}${S.fb ? row('m-feedback', 'Feedback senden') : ''}${S.fb?.owner ? row('m-eingang', 'Feedback lesen', fbOpen().length || '') : ''}${row('m-quellen', 'Quellen')}${row('m-kontakt', 'Kontakt und Datenschutz')}</div>
+  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('regal', 'Rundgang', '', 'tour')}${row('m-neues', 'Was ist neu')}${S.fb ? row('m-feedback', 'Feedback senden') : ''}${S.fb?.owner ? row('m-eingang', 'Feedback lesen', fbOpen().length || '') : ''}${row('m-quellen', 'Quellen')}${row('m-kontakt', 'Kontakt und Datenschutz')}</div>
   <p class="mut sm">Version ${VERSION}. Neue Versionen lädt die App von selbst.</p></div>`;
   };
   const newsList = (l) =>
@@ -2483,16 +2604,16 @@
   ${impBox(`<label class="btn" style="cursor:pointer">Datei auswählen<input id="lbx" type="file" multiple${ios ? '' : ' accept=".zip,.csv,application/zip,text/csv"'} style="position:absolute;width:1px;height:1px;opacity:0"></label>`)}
   <p class="mut sm" style="margin:18px 0 0">Gesehene Filme, Sterne, Tagebuch, Rezensionen und Watchlist kommen mit. Cover und deutsche Titel sucht die App danach heraus.</p>`,
     );
-  /* Die Goodreads-App fängt am Handy fast jeden goodreads.com-Link ab, und in ihr lässt sich keine Datei laden.
-     Ausgenommen ist die Anmeldeseite. Sie nimmt das Ziel mit und führt nach dem Anmelden auf die Exportseite. */
-  const GRX = 'https://www.goodreads.com/review/import',
-    GRL = 'https://www.goodreads.com/user/sign_in?returnurl=%2Freview%2Fimport';
+  /* Die Goodreads-App fängt am Handy fast jeden Link zu goodreads.com ab, auch nach einer Weiterleitung (Links bis Update 31).
+     In ihr lässt sich keine Datei laden. Eine Adresse, die man selbst in den Browser einfügt, bleibt dagegen dort. Deshalb hier kein Link.
+     Wer schon angemeldet ist, landet mit /user/sign_in?returnurl= auf der Startseite, deshalb die Exportseite selbst. */
+  const GRX = 'https://www.goodreads.com/review/import';
   V['m-goodreads'] = () => {
     const I = S.imp,
       pc = S.gw ? S.gw === 'pc' : !(ios || /Android/.test(UA));
     return mpage(
       'Goodreads importieren',
-      `<p style="margin:0 0 16px">Goodreads gibt dir deine Bücher als CSV-Datei. Die Goodreads-App kann das nicht, du brauchst die Webseite.</p>${segs(
+      `<p style="margin:0 0 16px">Goodreads gibt dir deine Bücher als CSV-Datei. ${pc ? 'Die Goodreads-App kann das nicht, du brauchst die Webseite.' : `<b>Das geht nur ${android ? 'im Browser' : 'in Safari'}, nicht in der Goodreads-App.</b>`}</p>${segs(
         'gw',
         [
           ['tel', 'Am Handy'],
@@ -2504,14 +2625,17 @@
       )}${
         pc
           ? `<ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an. Du findest die Seite auch über „My Books“, links unter „Tools“.</li><li>Klicke auf <b>Export Library</b>. Bei vielen Büchern dauert es ein paar Minuten.</li><li>Darunter erscheint ein Link mit Datum. Klicke darauf, dann lädt die CSV-Datei herunter.</li><li>Öffne Stapel am selben Computer und wähle die Datei hier aus. Die Bücher sind danach auch auf deinem Handy.</li></ol>`
-          : `<ol class="steps"><li><a href="${GRL}" target="_blank" rel="noopener">Bei Goodreads anmelden</a>. Danach öffnet sich die Seite „Import and export“.${ios && !canHome() ? ' Tippe vorher unten auf das <b>Safari-Symbol</b> (Kompass), damit die Seite richtig in Safari aufgeht.' : ''}</li><li>Tippe auf <b>Export Library</b> und warte, bis darunter <b>Your export from …</b> steht.</li><li>${
+          : `<ol class="steps"><li>Kopiere die Adresse der Exportseite.<button class="btn s w" data-a="grcopy" style="margin-top:10px">Adresse kopieren</button></li><li>${
+              android
+                ? 'Öffne deinen <b>Browser</b>, zum Beispiel Chrome, füge sie oben in die Adresszeile ein und melde dich an.'
+                : 'Geh auf deinen Home-Bildschirm, öffne <b>Safari</b>, füge sie in die Adresszeile ein und melde dich an.'
+            }</li><li>${android ? 'Fragt das Handy' : 'Fragt Safari'}, ob es Goodreads öffnen soll, tippe auf <b>Abbrechen</b>. Auch oben auf der Seite nicht auf „Öffnen“ tippen.</li><li>Nach dem Anmelden zeigt Goodreads nur seine Startseite oder einen Fehler. Das ist normal. <b>Füge die Adresse im selben Tab noch einmal ein</b>, dann kommt die Exportseite.</li><li>Tippe auf <b>Export Library</b> und warte, bis darunter <b>Your export from …</b> steht.</li><li>${
               android
                 ? 'Tippe auf diesen Link. Die Datei landet in deinen Downloads.'
-                : '<b>Halte diesen Link gedrückt</b> und wähle <b>Verknüpfte Datei laden</b>. Die Datei landet in der App „Dateien“ unter „Downloads“.'
+                : '<b>Tippe einfach auf diesen Link</b>, nicht gedrückt halten. Fragt Safari nach, wähle <b>Laden</b>. Die Datei landet in der App „Dateien“ unter „Downloads“.'
             }</li><li>Komm zurück und wähle sie hier aus.</li></ol>`
       }
   ${impBox(`<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file"${ios ? '' : ' accept=".csv,.json,text/csv,application/json"'} style="position:absolute;width:1px;height:1px;opacity:0"></label>`)}
-  ${I || pc ? '' : `<section class="sec"><h2>Nicht auf der Exportseite gelandet?</h2><p style="margin:8px 0 14px">Zeigt sich die Startseite oder die Goodreads-App, kopiere die Adresse und füge sie in die Adresszeile ${android ? 'des Browsers' : 'von Safari'} ein. In der App selbst lässt sich die Datei nicht laden.</p><button class="btn s w" data-a="grcopy">Adresse kopieren</button></section>`}
   ${I || pc ? '' : `<section class="sec"><h2>Datei lässt sich nicht sichern?</h2>${S.ptx ? `<p style="margin:8px 0 12px">Füge hier den ganzen Text der Datei ein.</p><textarea id="pcsv" rows="5" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Book Id,Title,Author …"></textarea><button class="btn w" data-a="pread" style="margin-top:12px">Einlesen</button>` : `<p style="margin:8px 0 14px">Öffne den Link, halte den Finger auf den Text, tippe auf <b>Alles auswählen</b> und <b>Kopieren</b>. Komm dann hierher zurück.</p><button class="btn s w" data-a="paste">Kopierten Text einfügen</button>`}</section>`}
   <p class="mut sm" style="margin:18px 0 0">Bewertungen, Lesedaten und deine Rezensionen kommen mit. Eine Sicherung (JSON) oder Historie (CSV) aus Stapel kannst du hier auch einlesen.</p>`,
     );
@@ -2772,8 +2896,10 @@
       ae = document.activeElement;
     late = false;
     flush();
+    if ($('#tour')) S.view || !S.ready ? tourEnd() : requestAnimationFrame(tourPlace);
     if (cur !== r) {
       if (cur) unsheet();
+      if (cur) tourEnd();
       if (cur) scr[cur] = scrollY;
       if (cur) {
         S.edit = S.form = S.del = S.zq = S.qx = S.cv = S.rva = S.rvd = S.fbr = null;
@@ -2822,7 +2948,6 @@
     if (/^[td]-/.test(r))
       setTimeout(() => {
         autoRv();
-        autoGo();
         autoCast();
         autoCrowd();
         autoEn();
@@ -2936,7 +3061,7 @@
       opt = { raw: !!raw };
     if (!q) return;
     S.res = null;
-    S.fix = '';
+    S.fix = S.tip = '';
     S.asked = q;
     $('#q')?.blur();
     let first = 0;
@@ -2947,6 +3072,7 @@
     const put = (l) => {
       if (S.run !== me) return;
       S.fix = opt.fix || '';
+      S.tip = opt.tip || '';
       if (first && S.res && (touched > first || Date.now() - first > 3000)) {
         const by = new Map(l.map((x) => [key(x), x])),
           have = new Set(S.res.map(key));
@@ -3205,32 +3331,6 @@
   }
   /* Ähnliche Titel erst, wenn die Angaben geladen sind: Dann kennt die App Autor, Genre und Inhalt, und die Kataloge werden
      nicht doppelt gefragt */
-  function autoGo() {
-    const { id, draft, x } = curItem(),
-      w = x?.watch;
-    if (
-      !/^[td]-/.test(route()) ||
-      !w ||
-      w.go ||
-      S.demo ||
-      S.auto['w' + id] === 1 ||
-      ![w.flat, w.free, w.rent].some((l) => l?.length)
-    )
-      return;
-    if (S.busy['sum' + id]) return;
-    /* schon gefragt, die Links sind nur beim Auffrischen der Anbieter verloren gegangen */
-    const had = S.auto['w' + id];
-    S.auto['w' + id] = 1;
-    (had ? Promise.resolve(had) : Api.goto(x))
-      .then((go) => {
-        S.auto['w' + id] = go;
-        const now = draft && !S.moved[id] ? S.drafts[id] : lib()[S.moved[id] || id];
-        if (!now?.watch) return;
-        patchId(id, draft, { watch: { ...now.watch, go } });
-        soft();
-      })
-      .catch(() => {});
-  }
   /* Englisch: Inhaltstext und englischen Titel einmal je Titel nachladen, gespeichert als sumEn */
   /* Titel von vor Update 22 kennen ihre Besetzung noch nicht */
   /* Bewertung der anderen beim Öffnen holen und nach 30 Tagen erneuern */
@@ -4022,6 +4122,10 @@
       render();
       document.getElementById('rv-' + v)?.focus({ preventScroll: true });
     },
+    fnall(v) {
+      S.fnx = S.fr + v;
+      render();
+    },
     async grcopy() {
       try {
         await navigator.clipboard.writeText(GRX);
@@ -4246,6 +4350,18 @@
       }
       render();
     },
+    tour() {
+      S.find = null;
+      if (route() !== 'regal') go('regal');
+      else render();
+      setTimeout(tour, 250);
+    },
+    tourgo() {
+      tourAt >= tourList().length - 1 ? tourEnd() : tourStep(tourAt + 1);
+    },
+    tourx() {
+      tourEnd();
+    },
     startok() {
       try {
         localStorage.removeItem('stapel-neu');
@@ -4254,6 +4370,7 @@
       S.homeOff = true;
       render();
       scrollTo(0, 0);
+      firstTour();
     },
     homeo() {
       S.homeOpen = true;
@@ -4284,6 +4401,12 @@
     rawq() {
       toTop = true;
       S.q = S.asked;
+      search(true);
+    },
+    /* die angebotene Schreibweise nehmen */
+    tipq() {
+      toTop = true;
+      S.q = S.tip;
       search(true);
     },
     sim() {
@@ -5034,6 +5157,90 @@
     f?.();
     if (sheetBack?.isConnected) sheetBack.focus({ preventScroll: true });
   }
+  /* Rundgang: Sprechblasen an den echten Knöpfen. Neue Konten sehen ihn einmal, danach steht er unter „Mehr“.
+     Dass er gesehen wurde, liegt als meta-rundgang im Abgleich, sonst käme er nach Safari in der App noch einmal.
+     Was gerade nicht auf der Seite steht (ohne Anmeldung zum Beispiel „Freunde“), wird ausgelassen. */
+  const TOUR = [
+    ['.top [data-a=kind]', 'Bücher, Filme, Serien', 'Hier wechselst du zwischen deinen drei Regalen.'],
+    ['nav a[href="#entdecken"]', 'Entdecken', 'Bestenlisten, Neues und Vorschläge, die zu deinen Präferenzen passen.'],
+    ['nav a[href="#neu"]', 'Neu', 'Hier trägst du ein, was du liest oder schaust. Was du noch vorhast, kommt auf den Merkzettel.'],
+    ['nav a[href="#statistik"]', 'Statistik', 'Deine Zahlen für jedes Jahr, dein Jahresziel und der Jahresrückblick.'],
+    ['.top [data-v=freunde]', 'Freunde', 'Lade Freunde ein, sieh, was sie lesen und schauen, und empfiehl ihnen Titel.'],
+    ['.top [data-v=mehr]', 'Mehr', 'Goodreads mitnehmen, Streamingdienste wählen und alle Einstellungen. Den Rundgang findest du hier auch wieder.'],
+  ];
+  let tourAt = 0;
+  const tourBox = (sel) => {
+      const l = [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((q) => q.width && q.height);
+      if (!l.length) return null;
+      const x = Math.max(4, Math.min(...l.map((q) => q.left)) - 6),
+        y = Math.max(4, Math.min(...l.map((q) => q.top)) - 4);
+      return {
+        x,
+        y,
+        w: Math.min(innerWidth - 4, Math.max(...l.map((q) => q.right)) + 6) - x,
+        h: Math.min(innerHeight - 4, Math.max(...l.map((q) => q.bottom)) + 4) - y,
+      };
+    },
+    tourList = () => TOUR.filter(([sel]) => tourBox(sel));
+  function tour() {
+    if ($('#tour') || $('#sheet') || S.view || !S.ready || route() !== 'regal' || !tourList().length) return;
+    tourSeen();
+    scrollTo(0, 0);
+    document.body.classList.remove('scd', 'hid');
+    document.body.insertAdjacentHTML('beforeend', '<div class="tour" id="tour"><i class="th"></i><i class="tz"></i><div class="tb" role="dialog" aria-modal="true" aria-labelledby="tt" aria-describedby="tp" tabindex="-1"></div></div>');
+    /* ein Tipp auf den hellen Knopf geht weiter, daneben passiert nichts */
+    $('#tour').addEventListener('click', (e) => {
+      const b = tourBox(tourList()[tourAt]?.[0]);
+      if (!e.target.closest('.tb') && b && e.clientX >= b.x && e.clientX <= b.x + b.w && e.clientY >= b.y && e.clientY <= b.y + b.h) A.tourgo();
+    });
+    app.inert = $('nav').inert = true;
+    tourStep(0);
+  }
+  function tourStep(i) {
+    const l = tourList(),
+      t = l[i];
+    if (!t || !$('#tour')) return tourEnd();
+    tourAt = i;
+    const last = i === l.length - 1;
+    $('#tour .tb').innerHTML = HTML(
+      `<h2 id="tt">${t[1]}</h2><p id="tp">${t[2]}</p><div class="tf"><span class="num">${i + 1} von ${l.length}</span>${last ? '' : '<button data-a="tourx">Überspringen</button>'}<button class="btn" data-a="tourgo">${last ? 'Fertig' : 'Weiter'}</button></div>`,
+    );
+    tourPlace();
+    $('#tour .tb').focus({ preventScroll: true });
+  }
+  function tourPlace() {
+    const t = $('#tour'),
+      b = t && tourBox(tourList()[tourAt]?.[0]);
+    if (!b) return t && tourEnd();
+    const box = t.querySelector('.tb'),
+      mid = b.x + b.w / 2,
+      up = b.y + b.h / 2 < innerHeight / 2,
+      set = (e, o) => Object.assign(t.querySelector(e).style, o);
+    set('.th', { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+    const w = box.offsetWidth,
+      h = box.offsetHeight,
+      y = up ? b.y + b.h + 16 : b.y - 16 - h;
+    const x = Math.max(16, Math.min(innerWidth - w - 16, mid - w / 2));
+    set('.tb', { left: x + 'px', top: Math.max(8, Math.min(innerHeight - h - 8, y)) + 'px' });
+    /* die Spitze nie an der runden Ecke */
+    set('.tz', { left: Math.max(x + 18, Math.min(x + w - 34, mid - 8)) + 'px', top: (up ? b.y + b.h + 9 : b.y - 25) + 'px' });
+  }
+  function tourEnd() {
+    if (!$('#tour')) return;
+    $('#tour').remove();
+    app.inert = $('nav').inert = false;
+  }
+  const tourSeen = () => {
+    if (!Store.meta('rundgang')) Store.setMeta('rundgang', { at: today() });
+  };
+  /* nur für neue Konten: noch kein eigener Titel und den Rundgang noch nicht gesehen */
+  function firstTour() {
+    setTimeout(() => {
+      if (!S.ready || !S.demo || S.offline || S.edit || S.find != null || pendingInvite || document.hidden || Store.meta('rundgang')) return;
+      tour();
+    }, 700);
+  }
+  addEventListener('resize', () => tourPlace());
   /* Neuigkeiten nach einem Update: einmal je Gerät. Der Pfad gehört zum Merker, weil sich Test-Version und App den Speicher teilen. */
   const newsKey = 'stapel-gesehen:' + location.pathname.replace(/[^/]*$/, '');
   const newsSeen = () => {
@@ -5041,7 +5248,7 @@
       localStorage.setItem(newsKey, NEWS[0].n);
     } catch {}
   };
-  /* höchstens die letzten drei Updates, den Rest gibt es auf der Seite „Was ist neu“ */
+  /* nur Wichtiges und höchstens die letzten drei Updates, den Rest gibt es auf der Seite „Was ist neu“ */
   function whatsNew() {
     let had;
     try {
@@ -5049,10 +5256,13 @@
     } catch {
       return;
     }
-    const l = NEWS.filter((u) => u.n > had);
-    if (!l.length) return;
+    const l = NEWS.filter((u) => u.n > had).map((u) => ({ ...u, l: u.l.filter((x) => x[3] !== 'klein') })).filter((u) => u.l.length);
+    if (!l.length) {
+      if (had) newsSeen();
+      return;
+    }
     /* ohne eigene Titel und ohne Merker: neu dabei, also kein Rückblick auf Updates */
-    if ((!had && S.demo) || S.view || !S.ready || S.edit || pendingInvite || document.hidden || $('#sheet') || /^(d-|rueckblick)/.test(route())) return;
+    if ((!had && S.demo) || S.view || !S.ready || S.edit || pendingInvite || document.hidden || $('#sheet') || $('#tour') || /^(d-|rueckblick)/.test(route())) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
     newsSeen();
     sheet(
@@ -5345,7 +5555,7 @@
     scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
   });
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('#home [data-a],#sheet [data-a]');
+    const b = e.target.closest('#home [data-a],#sheet [data-a],#tour [data-a]');
     if (b && !b.disabled) A[b.dataset.a]?.(b.dataset.v, b);
   });
   app.addEventListener('click', (e) => {
@@ -5619,6 +5829,7 @@
   });
   app.addEventListener('scroll', marks, true);
   addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#tour')) return tourEnd();
     if (e.key === 'Escape' && $('#sheet')) return unsheet();
     if (route() !== 'rueckblick' || $('#sheet')) return;
     if (e.key === 'ArrowRight') A.slide(1);
@@ -6146,7 +6357,9 @@
     loadRecs();
     loadFb();
     relayOn();
+    firstTour();
     await takeInvite();
+    firstTour();
   }
   /* iPhone: Zwischenstelle für Apple einschalten, sobald sie antwortet. Die Probe ist gemerkt und kostet Apple nichts. */
   let relayAt = 0;
@@ -6590,6 +6803,7 @@
       !S.imp &&
       !S.inv &&
       !$('#sheet') &&
+      !$('#tour') &&
       !Object.keys(S.busy).length &&
       !/^(d-|rueckblick)/.test(route()) &&
       !(route() === 'neu' && S.q)
@@ -6634,6 +6848,7 @@
     document.addEventListener('visibilitychange', async () => {
       if (document.hidden) return;
       setTimeout(whatsNew, 600);
+      firstTour();
       const back = Date.now();
       if ((await look4new()) && touched < back && calmNow()) renew();
     });

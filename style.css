@@ -2497,3 +2497,101 @@ html:not([lang='en']) :is(.ds, .dsp) .en {
   -webkit-line-clamp: 6;
   overflow: hidden;
 }
+/* Gerade dabei auf der Freundesseite */
+.fnw {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 0;
+  text-align: left;
+}
+.fnw strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.fnw .bar {
+  margin: 7px 0 0;
+}
+h3.lab {
+  margin: 14px 0 3px;
+  font-weight: 400;
+}
+
+/* Rundgang */
+.tour {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+.th,
+.tz,
+.tb {
+  position: absolute;
+  transition:
+    left 0.3s,
+    top 0.3s,
+    width 0.3s,
+    height 0.3s;
+}
+.th {
+  border-radius: 14px;
+  box-shadow: 0 0 0 max(200vw, 200vh) rgb(0 0 0 / 0.72);
+}
+.tz {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--s1);
+  transform: rotate(45deg);
+}
+.tb {
+  width: min(380px, 100vw - 32px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  background: var(--s1);
+  color: #08233d;
+  border-radius: 20px;
+  padding: 18px 18px 14px;
+  outline: none;
+}
+.tb h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+.tb p {
+  margin: 0 0 12px;
+  line-height: 1.4;
+}
+.tf {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+.tf .num {
+  margin-right: auto;
+}
+.tf button:not(.btn) {
+  min-height: 44px;
+  padding: 0 14px;
+  color: inherit;
+  font-size: 15px;
+}
+.tf .btn {
+  background: #08233d;
+  color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .th,
+  .tz,
+  .tb {
+    transition: none;
+  }
+}
