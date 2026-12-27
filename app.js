@@ -260,17 +260,17 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '27.12.2026, 18:05 Uhr';
+  const VERSION = '27.12.2026, 18:36 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
-     dann stehen sie nur unter „Was ist neu“.
+     dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
     {
-      n: 41,
+      n: 42,
       d: '2026-12-27',
-      l: [['cover', 'Neues Logo', 'Fürs neue Symbol Stapel neu zum Home-Bildschirm legen.']],
+      l: [['cover', 'Neues Logo', 'Der bunte Stapel ist jetzt das Symbol der App.', 'symbol']],
     },
     {
       n: 40,
@@ -2366,12 +2366,18 @@
     return `<div class="top"><button class="ic" data-a="go" data-v="${S.tab || 'regal'}" aria-label="Zurück">${ico('back')}</button><h1>Mehr</h1></div><div style="max-width:600px">
   <div class="mg">${row('', 'Jahresrückblick', GY(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
-  <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-letterboxd', 'Letterboxd importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}</div>
+  <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-letterboxd', 'Letterboxd importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}${symOld() ? row('m-symbol', 'Neues Symbol holen') : ''}</div>
   <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('regal', 'Rundgang', '', 'tour')}${row('m-neues', 'Was ist neu')}${S.fb ? row('m-feedback', 'Feedback senden') : ''}${S.fb?.owner ? row('m-eingang', 'Feedback lesen', fbOpen().length || '') : ''}${row('m-quellen', 'Quellen')}${row('m-kontakt', 'Kontakt und Datenschutz')}</div>
   <p class="mut sm">Version ${VERSION}. Neue Versionen lädt die App von selbst.</p></div>`;
   };
   const newsList = (l) =>
-    `<ul class="nws">${l.map(([i, t, x]) => `<li><i>${ico(i)}</i><div><strong>${t}</strong><p>${x}</p></div></li>`).join('')}</ul>`;
+    `<ul class="nws">${l
+      .map(([i, t, x, f]) =>
+        f === 'symbol'
+          ? `<li><img src="icons/logo-180.png" alt=""><div><strong>${t}</strong><p>${symOld() ? 'Auf deinem iPhone wechselt es nicht von selbst.' : x}</p>${symOld() ? '<button class="lk" data-a="symgo">So holst du es dir</button>' : ''}</div></li>`
+          : `<li><i>${ico(i)}</i><div><strong>${t}</strong><p>${x}</p></div></li>`,
+      )
+      .join('')}</ul>`;
   V['m-neues'] = () =>
     mpage(
       'Was ist neu',
@@ -2478,6 +2484,13 @@
     );
   };
   V['m-home'] = () => mpage('Auf den Home-Bildschirm', homeSteps());
+  V['m-symbol'] = () =>
+    mpage(
+      'Neues Symbol holen',
+      `<div class="symv"><img src="icons/logo-180.png" alt="Das neue Symbol: ein bunter Stapel" width="76" height="76"><p>Das ist freiwillig. Stapel läuft mit dem alten Symbol genauso weiter, und deine Titel liegen in deinem Konto.</p></div>${
+        S.offline ? '<p class="note">Du bist gerade offline. Verbinde dich zuerst, damit alle Änderungen übertragen werden.</p>' : ''
+      }<ol class="steps"><li>Halte dein Passwort bereit, du meldest dich nachher einmal neu an. Hast du es vergessen, hilft „Passwort vergessen?“ auf der Anmeldeseite.</li><li>Kopiere die Adresse von Stapel.<button class="btn s w" data-a="symcopy" style="margin-top:10px">Adresse kopieren</button></li><li>Öffne Safari und füge sie oben ein. Warte ein paar Sekunden und lade die Seite einmal neu.</li><li>Tippe auf ${ico('share')} <b>Teilen</b>, dann auf <b>Zum Home-Bildschirm</b> und auf <b>Hinzufügen</b>. Siehst du „Teilen“ nicht, tippe erst auf <b>•••</b>.</li><li>Öffne Stapel über das neue Symbol und melde dich an.</li><li>Klappt alles, halte das alte Symbol gedrückt und lösche es.</li></ol><button class="btn s w" data-a="symhas" style="margin-top:26px">Ich habe das neue Symbol schon</button>`,
+    );
   V['m-cover'] = () =>
     mpage(
       'Cover und Angaben ergänzen',
@@ -4104,6 +4117,21 @@
       S.fnx = S.fr + v;
       render();
     },
+    symgo() {
+      unsheet();
+      go('m-symbol');
+    },
+    symcopy() {
+      const u = location.origin + location.pathname;
+      copyNow(u).then(
+        () => toast('Adresse kopiert'),
+        () => toast(KEEP(u.replace('https://', ''))),
+      );
+    },
+    symhas() {
+      symSet('neu');
+      go('mehr');
+    },
     async grcopy() {
       try {
         await navigator.clipboard.writeText(GRX);
@@ -5244,6 +5272,30 @@
       localStorage.setItem(newsKey, NEWS[0].n);
     } catch {}
   };
+  /* Neues Logo (Update 41): Am iPhone behält die App auf dem Home-Bildschirm ihr altes Symbol, bis man sie neu hinzufügt.
+     Sie hat dort einen eigenen Speicher, deshalb verrät er, ob sie von vorher stammt. Nach dem neuen Hinzufügen ist er leer,
+     und der Hinweis fällt von selbst weg. Der Merker wird einmal beim Start gesetzt, vor newsSeen. */
+  const symKey = 'stapel-symbol:' + location.pathname.replace(/[^/]*$/, '');
+  const symSet = (v) => {
+    symIs = v;
+    try {
+      localStorage.setItem(symKey, v);
+    } catch {}
+  };
+  let symIs = '';
+  const symOld = () => symIs === 'alt';
+  (() => {
+    if (!ios || navigator.standalone !== true) return;
+    try {
+      symIs = localStorage.getItem(symKey) || '';
+      if (symIs) return;
+      const had = +localStorage.getItem(newsKey) || 0,
+        k = Object.keys(localStorage).find((n) => /^sb-.+-auth-token$/.test(n)),
+        /* letzte Anmeldung, nur wichtig für alle, die Update 41 schon geöffnet hatten */
+        at = k ? JSON.parse(localStorage.getItem(k))?.user?.last_sign_in_at || '' : '';
+      symSet(had > 41 || (!had && !k) || (had === 41 && at >= '2026-12-27T17:11') ? 'neu' : 'alt');
+    } catch {}
+  })();
   /* nur Wichtiges und höchstens die letzten drei Updates, den Rest gibt es auf der Seite „Was ist neu“ */
   function whatsNew() {
     let had;
@@ -5252,7 +5304,7 @@
     } catch {
       return;
     }
-    const l = NEWS.filter((u) => u.n > had).map((u) => ({ ...u, l: u.l.filter((x) => x[3] !== 'klein') })).filter((u) => u.l.length);
+    const l = NEWS.filter((u) => u.n > had).map((u) => ({ ...u, l: u.l.filter((x) => x[3] !== 'klein' && (x[3] !== 'symbol' || had < 41 || symOld())) })).filter((u) => u.l.length);
     if (!l.length) {
       if (had) newsSeen();
       return;
@@ -5262,7 +5314,7 @@
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
     newsSeen();
     sheet(
-      `<h2>Neu in Stapel</h2>${newsList(l.slice(0, 3).flatMap((u) => u.l))}<button class="btn w" data-a="unsheet">Alles klar</button>${l.length > 3 ? '<button class="btn s w" data-a="allnews" style="margin-top:10px">Alle ansehen</button>' : '<p class="mut sm nwf">Nachlesen kannst du das unter „Mehr“, „Was ist neu“.</p>'}`,
+      `<h2>Neu in Stapel</h2>${newsList(l.slice(0, 3).flatMap((u) => u.l))}<button class="btn w" data-a="unsheet">Alles klar</button>${l.length > 3 ? '<button class="btn s w" data-a="allnews" style="margin-top:10px">Alle ansehen</button>' : `<p class="mut sm nwf">${symOld() && l.some((u) => u.l.some((x) => x[3] === 'symbol')) ? 'Später findest du das unter „Mehr“, „Neues Symbol holen“.' : 'Nachlesen kannst du das unter „Mehr“, „Was ist neu“.'}</p>`}`,
     );
   }
   /* Bild zum Jahr, 1080 x 1920: Zahlen, Bücherstapel, bestbewertete Titel. Was fehlt, fällt weg, der Rest rückt zusammen. */

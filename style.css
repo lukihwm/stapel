@@ -2176,6 +2176,33 @@ a.btn {
 .nws li:nth-child(3n) > i {
   background: var(--s4);
 }
+.nws li > img {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.nws .lk {
+  min-height: 34px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.symv {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 26px;
+}
+.symv img {
+  border-radius: 18px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.symv p {
+  margin: 0;
+}
 .nws .i {
   width: 21px;
   height: 21px;
