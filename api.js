@@ -89,6 +89,9 @@ window.Api = (() => {
   /* ---- Suche aus drei Quellen: Deutsche Nationalbibliothek (deutsche Titel), Open Library (Beliebtheit, Cover), Apple Books (Text, Cover) ---- */
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ß/g, 'ss').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const lastName = a => fold(String(a || '').split(',')[0]).split(' ').pop();
+  /* gleiche Person: ein gemeinsamer Nachname, bei langen Namen auch in anderer Umschrift (Dostojewski, Dostoevsky) */
+  const whos = a => String(a || '').split(/,|&|;| und | and /).map(v => fold(v).split(' ').pop()).filter(v => v.length > 1);
+  const sameWho = (a, b) => whos(a).some(x => whos(b).some(y => x === y || (x.length > 6 && y.length > 6 && x[0] === y[0] && lev(x, y, 2) <= 2)));
   function lev(a, b, max) {
     if (Math.abs(a.length - b.length) > max) return max + 1;
     let p = Array.from({ length: b.length + 1 }, (_, i) => i), pp;
@@ -141,9 +144,17 @@ window.Api = (() => {
   const shopGet = (term, n, timeout) => APPLE
     ? get(`https://itunes.apple.com/search?country=de&media=ebook&limit=${n}&term=${encodeURIComponent(term)}`, { timeout })
     : relay(term, n);
+  /* dieselbe Suche kurz hintereinander (Inhalt, Bewertung) fragt Apple nur einmal */
+  const shopMemo = new Map();
+  function shopOnce(term) {
+    const old = shopMemo.get(term); if (old && Date.now() - old.at < 3e5) return old.p;
+    const p = shopGet(term, 25, 7000); shopMemo.set(term, { at: Date.now(), p }); p.catch(() => shopMemo.delete(term));
+    if (shopMemo.size > 40) shopMemo.delete(shopMemo.keys().next().value);
+    return p;
+  }
   async function apple(q) {
     if (!shopOn()) return [];
-    const b = await shopGet(String(q).slice(0, 110), 25, 7000);
+    const b = await shopOnce(String(q).slice(0, 110));
     return (b.results || []).filter(d => d.trackName && d.artistName).map((d, i) => {
       const text = plain(d.description), names = d.artistName.split(/\s*,\s*|\s+&\s+/).filter(Boolean);
       return drop({
@@ -239,7 +250,8 @@ window.Api = (() => {
   }
   const neat = ({ names, votes, votesEn, pos, eds, tr, isbns, from, isEn, log, lang, en, ger, ...x }) => drop(x);
 
-  async function searchBooks(q, show) {
+  /* opt.raw: genau so suchen, wie es dasteht. opt.fix: die Schreibweise, nach der stattdessen gesucht wurde. */
+  async function searchBooks(q, show, opt) {
     const digits = q.replace(/[\s-]/g, '');
     if (/^\d{9}[\dX]$|^\d{13}$/i.test(digits)) {
       const [o, d] = await Promise.all([olSearch('isbn:' + digits).catch(() => []), dnb('num=' + digits, 5).catch(() => [])]), l = joinBooks([], d, o);
@@ -250,17 +262,19 @@ window.Api = (() => {
     /* jede Quelle hat nur begrenzt Zeit, eine langsame hält die anderen nicht auf */
     const lim = (p, ms) => Promise.race([p.catch(() => { miss++; return []; }), new Promise(ok => setTimeout(ok, ms, []))]);
     const exact = l => l.length === 1 ? `tit=${l[0]} or per=${l[0]}` : l.map(v => 'woe=' + v).join(' and ');
-    const slow = lim(olSearch(olq(q), { limit: 14 }), 9000), goog = lim(googleSearch(q), 4000), hint = lim(spell(w), 2500);
+    const slow = lim(olSearch(olq(q), { limit: 14 }), 9000), goog = lim(googleSearch(q), 4000), hint = opt.raw ? [] : lim(spell(w), 3000);
     let [a, d] = await Promise.all([lim(apple(text), 4000), lim(dnb(exact(w)), 6000)]), term = q, slow2 = [];
     let r = rank(joinBooks(a, d, []), term);
     const fresh = (old, l) => { const k = x => fold(x.title) + '|' + x.author, seen = new Set(old.map(k)); return old.concat(l.filter(x => !seen.has(k(x)) && seen.add(k(x)))); };
     if (r.top < .97 || r.list.length < 3) {
-      const right = await hint; // richtig geschriebene Wörter, wenn Wikipedia den Titel oder Namen erkennt
-      if (right.length) {
-        const fixed = right.join(' '); slow2 = lim(olSearch(olq(fixed), { limit: 14 }), 9000);
-        const [a2, d2] = await Promise.all([lim(apple(fixed), 4000), lim(dnb(exact(right)), 6000)]), r2 = rank(joinBooks(fresh(a, a2), fresh(d, d2), []), fixed);
-        if (r2.top >= .8 && r2.list.length) { a = fresh(a, a2); d = fresh(d, d2); r = r2; term = fixed; }
-      }
+      /* andere Schreibweisen probieren und die nehmen, die am besten trifft */
+      const tries = await Promise.all((await hint).slice(0, 2).map(async right => {
+        const fixed = right.join(' '), [a2, d2] = await Promise.all([lim(apple(fixed), 4000), lim(dnb(exact(right)), 6000)]), na = fresh(a, a2), nd = fresh(d, d2);
+        return { fixed, a: na, d: nd, r: rank(joinBooks(na, nd, []), fixed) };
+      }));
+      /* passt die Eingabe schon genau, muss die andere Schreibweise deutlich mehr finden */
+      const good = tries.filter(t => t.r.list.length && (r.top < .97 ? t.r.top >= .8 && t.r.top > r.top : t.r.top >= .97 && t.r.list.length > 5)).sort((p, q) => (q.r.top >= .97) - (p.r.top >= .97))[0];
+      if (good) { ({ a, d, r } = good); term = good.fixed; opt.fix = term; slow2 = lim(olSearch(olq(term), { limit: 14 }), 9000); }
       if (r.top < .8) {
         /* sonst nur Wortanfang und Wortende vergleichen und Wörter einzeln weglassen */
         const long = w.map((v, i) => [v.length, i]).filter(e => e[0] > 3).sort((x, y) => y[0] - x[0]).slice(0, 3).map(e => e[1]), less = w.length === 1 ? [] : long.map(i => w.filter((_, k) => k !== i)).filter(l => l.some(v => !FILL.has(v)));
@@ -284,15 +298,42 @@ window.Api = (() => {
     if (miss > 2 && !r.list.length) throw new Error('Keine Quelle erreichbar');
     return now();
   }
-  /* Rechtschreibhilfe: Wikipedia findet Titel und Namen auch mit Tippfehlern */
-  async function spell(w) {
-    const b = await get('https://de.wikipedia.org/w/api.php?action=opensearch&profile=fuzzy&redirects=resolve&limit=6&format=json&origin=*&search=' + encodeURIComponent(w.join(' ')), { timeout: 2500 });
-    for (const t of Array.isArray(b?.[1]) ? b[1] : []) {
-      const tw = raws(t.replace(/\(.*?\)/g, ''));
-      const fix = w.map(v => { const f = fold(v), max = f.length > 6 ? 2 : f.length > 3 ? 1 : 0; return tw.find(x => fold(x) === f) || tw.map(x => [lev(f, fold(x), max), x]).filter(e => e[0] <= max).sort((p, q) => p[0] - q[0])[0]?.[1] || (FILL.has(v) ? v : ''); });
-      if (fix.every(Boolean)) return fix.join(' ') === w.join(' ') ? [] : fix;
+  /* Rechtschreibhilfe: Wikipedia findet Titel und Namen auch mit Tippfehlern. Liefert bis zu drei Schreibweisen, die wahrscheinlichste zuerst.
+     1. Artikel, deren Titel ähnlich beginnt, 2. unscharfe Volltextsuche (Wort~), dort zählt, welche Schreibweise in den Treffern am häufigsten steht,
+     3. der Vorschlag „Meintest du“ der Volltextsuche. */
+  const NOISE = /^(b[uü]ch|buch|roman|h(ö|oe)rbuch|film|serie|staffel)$/;
+  const plainAe = t => t.replace(/([aou])e/g, '$1');
+  const off = (a, b) => { const x = fold(a), y = fold(b), max = x.length > 6 ? 2 : x.length > 2 ? 1 : 0; return x === y ? 0 : Math.min(lev(x, y, max), lev(plainAe(x), y, max) + .5) <= max ? Math.max(.5, Math.min(lev(x, y, max), lev(plainAe(x), y, max) + .5)) : 9; };
+  async function spell(all) {
+    const core = all.filter(v => !NOISE.test(v)), w = core.some(v => !FILL.has(v)) ? core : all, text = w.join(' ');
+    const words = w.filter(v => !FILL.has(v) && v.length > 1), search = (q, prop) => WP('de', `list=search&srlimit=8&srprop=${prop}&srinfo=suggestion&srsearch=` + encodeURIComponent(q), 2600).catch(() => null);
+    const [open, vague, said] = await Promise.all([
+      get('https://de.wikipedia.org/w/api.php?action=opensearch&profile=fuzzy&redirects=resolve&limit=8&format=json&origin=*&search=' + encodeURIComponent(text), { timeout: 2600 }).catch(() => null),
+      words.length ? search(words.map(v => v.length > 2 && !/\d/.test(v) ? v + '~' : v).join(' '), 'snippet') : null, search(text, ''),
+    ]);
+    const out = [], add = l => { const t = l.join(' '); if (t && t !== all.join(' ') && !out.some(o => o.join(' ') === t)) out.push(l); };
+    /* 1. */
+    const near1 = (v, tw) => tw.map((x, i) => [FILL.has(x) && !FILL.has(v) ? 9 : off(v, x), i, x]).filter(e => e[0] < 9 && (e[0] === 0 || v.length > 3 || !FILL.has(v))).sort((p, q) => p[0] - q[0] || p[1] - q[1])[0];
+    const titles = (Array.isArray(open?.[1]) ? open[1] : []).map(t => {
+      const tw = raws(t.replace(/\(.*?\)/g, '')), hit = w.map(v => near1(v, tw)), miss = w.filter((v, i) => !hit[i] && !FILL.has(v)).length;
+      /* kurze Wörter nur ändern, wenn ein anderes Wort des Titels genau passt */
+      const shaky = w.some((v, i) => hit[i]?.[0] && fold(v).length < 4) && !w.some((v, i) => hit[i]?.[0] === 0 && !FILL.has(v));
+      return miss || shaky ? null : { n: hit.reduce((n, h) => n + (h?.[0] || 0), 0), l: w.map((v, i) => hit[i]?.[2] || v) };
+    }).filter(Boolean).sort((p, q) => p.n - q.n);
+    if (titles[0]?.n === 0) { add(w); return out; } // richtig geschrieben
+    if (titles[0]) add(titles[0].l);
+    /* 2. */
+    const votes = w.map(() => new Map());
+    for (const [i, h] of (vague?.query?.search || []).entries()) {
+      const tw = new Set([...raws(h.title), ...[...String(h.snippet || '').matchAll(/searchmatch">([^<]+)</g)].flatMap(m => raws(m[1]))]);
+      w.forEach((v, k) => { if (!FILL.has(v)) for (const x of tw) { const d = FILL.has(x) ? 9 : off(v, x); if (d < 9) votes[k].set(x, (votes[k].get(x) || 0) + (1 - d / 10) / (1 + i / 8)); } });
     }
-    return [];
+    const best = w.map((v, k) => FILL.has(v) ? v : [...votes[k]].sort((p, q) => q[1] - p[1])[0]?.[0] || '');
+    const full = best.every(Boolean); if (full) add(best);
+    /* 3. */
+    const tip = raws(said?.query?.searchinfo?.suggestion || ''); if (tip.length) add(tip);
+    if (!full && best.some(v => v && !FILL.has(v))) add(best.map((v, i) => v || w[i]));
+    return out.slice(0, 3);
   }
   /* ein bestimmtes Buch: deutscher Text und Cover von Apple, Angaben von der Nationalbibliothek */
   async function appleOne(x) {
@@ -505,7 +546,7 @@ window.Api = (() => {
   const DULL = /^fiction|fiction$|, fiction|reading level|large type|bestseller|general$|language materials|accessible|daisy|translations|literature|^roman|nyt:|book$|books$|novels?$|^children|juvenile|-- |series:|stories$| & |^amerikan|^(europe|england|london|germany|france|united states|new york)/i;
   /* ---- Ähnliche Bücher ---- Wikipedia findet Artikel mit verwandtem Inhalt (deutsch und englisch), Wikidata liefert deutsche
      Titel und Autoren, Open Library Cover und Beliebtheit. Gemeinsame Schlagwörter allein führten zu beliebigen Treffern. */
-  const WP = (l, q) => get(`https://${l}.wikipedia.org/w/api.php?format=json&origin=*&action=query&${q}`, { timeout: 9000 });
+  const WP = (l, q, timeout = 9000) => get(`https://${l}.wikipedia.org/w/api.php?format=json&origin=*&action=query&${q}`, { timeout });
   const sparql = q => get('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { timeout: 20000 }).then(b => b.results?.bindings || []);
   async function wikiLike(x) {
     let qid = (await wiki(x).catch(() => null))?.qid;
@@ -556,7 +597,7 @@ window.Api = (() => {
       return drop({ type: 'book', ol: d?.ol || e.ol, title, titleEn: e.en && kt(e.en) !== kt(title) && LATIN.test(e.en) ? e.en : '', author: e.who.slice(0, 2).join(', '), year, pages: d?.pages, genre: g, img: d?.img, isbn: d?.isbn, score: s });
     }).filter(Boolean).sort((p, q) => q.score - p.score);
     /* zu wenig Passendes, etwa bei neuen deutschen Büchern: nach dem Inhalt in Apples Katalog suchen */
-    const more = scored.filter(e => e.score > 2).length < 6 || scored.length < 18 ? await shopLike(x).catch(() => []) : [], have = new Set(scored.map(e => kt(e.title)));
+    const more = scored.filter(e => e.score > 2).length < 6 || scored.length < 24 ? await shopLike(x).catch(() => []) : [], have = new Set(scored.map(e => kt(e.title)));
     const all = scored.concat(more.filter(e => !have.has(kt(e.title)))).sort((p, q) => q.score - p.score), floor = Math.max(1.2, (all[0]?.score || 0) * .25), self = kt(headOf(x.title));
     /* höchstens zwei Bücher je Autor, und das schwache Ende fällt weg */
     const n = {}, fit = all.filter(e => kt(headOf(e.title)) !== self), good = fit.filter((e, i) => e.score > floor || i < 8), low = fit.filter(e => !good.includes(e) && e.score > .3);
@@ -565,19 +606,30 @@ window.Api = (() => {
   /* Bücher aus denselben Jahren im deutschen Apple-Katalog, geordnet nach der Ähnlichkeit der Beschreibung */
   const WORD = { Roman: 'roman', 'Krimi und Thriller': 'thriller', 'Science-Fiction': 'science fiction', Fantasy: 'fantasy', Horror: 'horror', Liebesroman: 'liebesroman', 'Historischer Roman': 'historischer roman', Jugendbuch: 'jugendbuch', Kinderbuch: 'kinderbuch', Biografie: 'biografie', Sachbuch: 'sachbuch', 'Geschichte und Politik': 'politik', 'Wissenschaft und Technik': 'wissen', Wirtschaft: 'wirtschaft', 'Psychologie und Ratgeber': 'ratgeber' };
   const STOP = new Set('aber alle allem allen aller alles also andere anderen auch beim bist dabei damit dann dass dein doch dort durch eine einem einen einer eines einfach einmal erst etwas euch ganz gegen geht hatte hatten ihnen ihre ihrem ihren ihrer immer jede jeden jeder jetzt kann kein keine konnen macht mehr mein muss nach nicht nichts noch oder ohne roman buch bestseller autor autorin geschichte leben schon sehr sein seine seinem seinen seiner seit selbst sich sind soll uber unter waren weil weiter wenn werden wieder will wird zwei zwischen neue neuen neuer grosse grossen spiegel leser leserinnen presse zeitung jahre jahren welt diese diesem diesen dieser dieses'.split(' '));
-  async function shopLike(x) {
+  /* große Listen teilen sich Bücher aus denselben Jahren, deshalb eine Stunde merken */
+  const bigMemo = new Map();
+  function shopBig(term) {
+    const old = bigMemo.get(term); if (old && Date.now() - old.at < 36e5) return old.p;
+    const p = shopGet(term, 200, 9000); bigMemo.set(term, { at: Date.now(), p }); p.catch(() => bigMemo.delete(term));
+    if (bigMemo.size > 24) bigMemo.delete(bigMemo.keys().next().value);
+    return p;
+  }
+  /* Schritt 0: das Erscheinungsjahr und die Jahre daneben. Jeder weitere Schritt nimmt zwei Jahre mehr dazu. */
+  const STEPS = 5;
+  async function shopLike(x, step = 0) {
     if (!shopOn()) return [];
     const now = TODAY().getFullYear(), y = Math.min(x.year || now, now), text = x.summary || (await appleOne(x).catch(() => null))?.summary || '';
     const words = t => new Set(fold(plain(t)).split(' ').filter(v => v.length > 3 && !STOP.has(v)).map(v => v.slice(0, 7)));
-    const b = (await Promise.all([y, y < now ? y + 1 : y - 1].map(v => shopGet(`${WORD[x.genre] || 'roman'} ${v}`, 200, 9000).catch(() => ({}))))).flatMap(v => v.results || []), seen = new Set();
+    const years = [y]; for (let i = 1; years.length < 3 + 2 * STEPS; i++) { if (y + i <= now) years.push(y + i); years.push(y - i); }
+    const b = (await Promise.all((step ? years.slice(1 + 2 * step, 3 + 2 * step) : years.slice(0, 3)).map(v => shopBig(`${WORD[x.genre] || 'roman'} ${v}`).catch(() => ({}))))).flatMap(v => v.results || []), seen = new Set();
     const l = b.filter(d => d.trackName && d.artistName && d.userRatingCount > 4 && german(d.description) && !JUNK.test(d.trackName) && !/leseprobe|sammelband|bundle|gesamtausgabe|trilogie/i.test(d.trackName)).filter(d => { const k = fold(headOf(shopTitle(d.trackName))); return !seen.has(k) && seen.add(k); });
     const bags = l.map(d => words(d.description)), df = {}; for (const w of bags) for (const t of w) df[t] = (df[t] || 0) + 1;
     const idf = t => Math.log((l.length + 1) / (df[t] || 1)), len = w => Math.sqrt([...w].reduce((s, t) => s + (df[t] ? idf(t) ** 2 : 0), 0)) || 1, own = words(text);
     return l.map((d, i) => {
       const g = appleGenre(d.genres), cos = [...bags[i]].reduce((s, t) => s + (own.has(t) ? idf(t) ** 2 : 0), 0) / len(own) / len(bags[i]), title = shopTitle(d.trackName), who = d.artistName.split(/\s*,\s*|\s+&\s+/)[0];
       if (lastName(who) === lastName(x.author) || (g !== x.genre && cos < .06)) return null;
-      return drop({ type: 'book', title, titleEn: '', author: who, year: +(d.releaseDate || '').slice(0, 4) || undefined, genre: g, img: d.artworkUrl100?.replace(/\/\d+x\d+bb/, '/400x400bb'), score: Math.min(cos * 9, 1.8) + (g === x.genre ? .8 : -.4) + (d.averageUserRating - 4) * 1.2 + Math.log10(d.userRatingCount) / 3 });
-    }).filter(Boolean).sort((p, q) => q.score - p.score).slice(0, 16);
+      return drop({ type: 'book', title, titleEn: '', author: who, year: +(d.releaseDate || '').slice(0, 4) || undefined, genre: g, img: d.artworkUrl100?.replace(/\/\d+x\d+bb/, '/400x400bb'), score: Math.min(cos * 9, 1.8) + (g === x.genre ? .8 : -.4) - (NONFIC.includes(g) !== NONFIC.includes(x.genre) ? .8 : 0) - (/^(Kinder|Jugend)buch$/.test(g) && !/^(Kinder|Jugend)buch$/.test(x.genre) ? .8 : 0) + (d.averageUserRating - 4) * 1.2 + Math.log10(d.userRatingCount) / 3 });
+    }).filter(e => e?.score > .9).sort((p, q) => q.score - p.score).slice(0, 24);
   }
   /* Bestenliste für Bücher. Open Library kennt kaum neue deutsche Bücher, deshalb liegt für einzelne Jahre eine fertige
      Liste bei (bestenliste.json): deutsche Bücher mit den Bewertungen aus Apple Books. Zeile: Titel, Autor, Jahr, Zahl der
@@ -680,7 +732,22 @@ window.Api = (() => {
     const k = kind(type), title = d.title || d.name || '', orig = d.original_title || d.original_name || '';
     return drop({ type, tmdb: d.id, title, titleEn: d.original_language === 'en' && kt(orig) !== kt(title) ? orig : d.inEn && kt(d.inEn) !== kt(title) ? d.inEn : '', author: '', year: +(d.release_date || d.first_air_date || '').slice(0, 4) || undefined, genre: genreOf(d.genre_ids || d.genres, k), img: d.poster_path ? IMG + 'w342' + d.poster_path : undefined, back: d.backdrop_path ? IMG + 'w780' + d.backdrop_path : undefined });
   }
-  const searchScreen = async (type, q) => ((await tmdb('search/' + kind(type), { query: q, include_adult: 'false' })).results || []).slice(0, 12).map(d => card(d, type));
+  const screens = (type, q, year) => tmdb('search/' + kind(type), { query: q, include_adult: 'false', ...(year ? { [type === 'film' ? 'year' : 'first_air_date_year']: year } : {}) }).then(b => (b.results || []).slice(0, 12));
+  const searchScreen = async (type, q) => (await screens(type, q)).map(d => card(d, type));
+  async function searchScreens(type, q, opt) {
+    const w = raws(q).slice(0, 10); if (!w.length) return [];
+    /* wie genau die besten Treffer passen und ob ein bekannter dabei ist */
+    const rate = (l, w) => { const hit = l.slice(0, 6).map(d => [covers(w, [d.title, d.name, d.original_title, d.original_name].filter(Boolean).join(' ')), d.vote_count || 0]), top = Math.max(0, ...hit.map(h => h[0])); return { l, top, votes: Math.max(0, ...hit.filter(h => h[0] > top - .05).map(h => h[1])) }; };
+    const now = rate(await screens(type, q), w), done = l => l.map(d => card(d, type));
+    if (opt.raw || (now.top >= .97 && now.votes > 20)) return done(now.l);
+    /* Jahr am Ende: „Dune 2021“ */
+    const year = /^(19|20)\d\d$/.test(w.at(-1)) && w.length > 1 && w.at(-1);
+    if (year && !now.l.length) { const l = await screens(type, w.slice(0, -1).join(' '), year).catch(() => []); if (l.length) return done(l); }
+    const tries = await Promise.all((await spell(w).catch(() => [])).slice(0, 3).map(async f => ({ fixed: f.join(' '), ...rate(await screens(type, f.join(' ')).catch(() => []), f) })));
+    const good = tries.filter(t => t.l.length && t.top >= .75 && (now.top < .97 ? t.top > now.top || !now.l.length : t.votes > 20 + now.votes * 5)).sort((p, q) => (q.top >= .97) - (p.top >= .97) || (Math.abs(q.top - p.top) < .05 ? q.votes - p.votes : q.top - p.top))[0];
+    if (!good) return done(now.l);
+    opt.fix = good.fixed; return done(good.l);
+  }
   async function findScreen(x) {
     for (const t of uniq([x.title, x.titleEn])) { const r = await searchScreen(x.type, t), near = r.filter(y => !x.year || !y.year || Math.abs(y.year - x.year) < 2); const hit = near.find(y => [kt(y.title), kt(y.titleEn)].includes(kt(t))) || near[0]; if (hit) return hit; }
   }
@@ -762,6 +829,25 @@ window.Api = (() => {
     const l = tv ? tv.map(c => ({ ...c, character: [...(c.roles || [])].sort((p, q) => (q.episode_count || 0) - (p.episode_count || 0))[0]?.character })).sort((p, q) => (q.total_episode_count || 0) - (p.total_episode_count || 0) || p.order - q.order) : [...(d.credits?.cast || [])].sort((p, q) => p.order - q.order);
     return l.filter(c => c.id && c.name && !seen.has(c.id) && seen.add(c.id)).slice(0, 12).map(c => drop({ id: c.id, n: c.name, r: (c.character || '').slice(0, 80) || undefined, p: c.profile_path || undefined }));
   }
+  /* Durchschnitt aller Nutzer eines Dienstes auf 5 Sterne: r Wert, n Zahl der Bewertungen, s Dienst. Unter drei Bewertungen sagt er nichts, dann ist n 0. */
+  const crowdOf = (r, n, s) => r > 0 && n > 2 ? { r: Math.round(Math.min(r, 5) * 100) / 100, n, s } : { n: 0 };
+  const screenCrowd = d => crowdOf(d.vote_average / 2, d.vote_count, 'TMDB');
+  /* Bücher: Apple Books in Deutschland. Hat dort kaum jemand bewertet, zählt Open Library mit, der mit mehr Bewertungen gewinnt.
+     Der Titel muss genau passen, sonst stünde bei Band 1 die Bewertung des Sammelbands. */
+  async function crowd(x) {
+    if (x.type !== 'book') { const id = x.tmdb || (await findScreen(x))?.tmdb; return id ? screenCrowd(await tmdb(`${kind(x.type)}/${id}`)) : { n: 0 }; }
+    const main = headOf(x.title), last = lastName(x.author), t = [x.title, main].map(fold); let err;
+    const a = (await apple(`${main} ${last}`).catch(e => { err = e; return []; }))
+      .filter(y => y.votes && y.stars && [y.title, headOf(y.title)].some(v => t.includes(fold(v))) && y.names.some(n => lastName(n) === last)).sort((p, q) => q.votes - p.votes)[0];
+    const A = a ? crowdOf(a.stars, a.votes, 'Apple Books') : { n: 0 }; if (A.n > 4) return A;
+    const O = await (async () => {
+      const k = x.ol || (await findBook(x))?.ol; if (!k) return { n: 0 };
+      const d = (await get(`${OL}/search.json?q=${encodeURIComponent(`key:"${k}"`)}&limit=1&fields=key,ratings_average,ratings_count`)).docs?.[0];
+      return d ? crowdOf(d.ratings_average, d.ratings_count, 'Open Library') : { n: 0 };
+    })().catch(e => { err = e; return { n: 0 }; });
+    const best = O.n > A.n ? O : A; if (!best.n && err) throw err;
+    return best;
+  }
   const castQ = k => k === 'tv' ? 'aggregate_credits' : 'credits';
   async function cast(x) {
     const id = x.tmdb || (await findScreen(x))?.tmdb; if (!id) return [];
@@ -798,7 +884,7 @@ window.Api = (() => {
     if (!id) { const f = await findScreen(x); if (!f) return {}; p = merge(x, f); id = f.tmdb; }
     const d = await tmdb(`${k}/${id}`, { append_to_response: castQ(k) + ',translations,watch/providers' });
     const c = card(d, x.type), en = d.translations?.translations?.find(t => t.iso_639_1 === 'en')?.data || {}, enT = en.title || en.name;
-    Object.assign(p, { tmdb: id, img: c.img, back: c.back, watch: watch(d), cast: castOf(d) });
+    Object.assign(p, { tmdb: id, img: c.img, back: c.back, watch: watch(d), cast: castOf(d), pub: { ...screenCrowd(d), d: TODAY().toLocaleDateString('sv') } });
     if (!x.year && c.year) p.year = c.year;
     if (!x.genre && c.genre) p.genre = c.genre;
     if (!x.titleEn && !p.titleEn) { const e = c.titleEn || enT; p.titleEn = e && kt(e) !== kt(p.title || x.title) ? e : ''; }
@@ -873,19 +959,16 @@ window.Api = (() => {
     return out;
   }
   return {
-    cast, byActor,
+    cast, byActor, sameWho,
     keys, kt, merge, tvGenres,
-    search: async (type, q, show) => {
-      if (type === 'book') return searchBooks(q, show);
-      const l = await searchScreen(type, q); if (l.length) return l;
-      const fix = await spell(raws(q)).catch(() => []); return fix.length ? searchScreen(type, fix.join(' ')) : l;
-    },
+    search: (type, q, show, opt = {}) => type === 'book' ? searchBooks(q, show, opt) : searchScreens(type, q, opt),
     find: x => x.type === 'book' ? findBook(x) : findScreen(x),
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
+    likeMore: shopLike, likeSteps: STEPS,
     best: (type, f, own) => type === 'book' ? bestBooks(f, own) : bestScreen(type, f),
     harvest, bestFile, streams, englishText, goto, goQuery, goLinks,
-    trendingBooks, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, newBooks, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
+    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, newBooks, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),
   };

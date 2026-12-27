@@ -1,3 +1,23 @@
+/* Schrift liegt in der App, damit niemand dafür Google fragt. Lizenz: fonts/LIZENZ.txt */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(fonts/hanken-grotesk-ext.woff2) format('woff2');
+  unicode-range:
+    U+100-130, U+132-151, U+154-17E, U+18F, U+192, U+19D, U+1A0-1A1, U+1AF-1B0, U+1CD-1D4, U+1E6-1E7, U+1EA-1EB,
+    U+1FA-1FF, U+218-21B, U+232-233, U+237, U+259, U+272, U+2C7, U+2DD, U+1E20-1E21, U+1E44-1E45, U+1E80-1E85, U+1E9E,
+    U+1EF2-1EF9, U+2020, U+20AB, U+20B1, U+20B3-20B4, U+20B8, U+20BD;
+}
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(fonts/hanken-grotesk.woff2) format('woff2');
+  unicode-range:
+    U+20-7E, U+A0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+2013-2014,
+    U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215;
+}
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fff, #000);
@@ -2201,4 +2221,270 @@ a.btn {
 .got.in {
   position: static;
   box-shadow: none;
+}
+/* Kontakt und Datenschutz: in der App und als eigene Seite (datenschutz.html) */
+.ds {
+  overflow-wrap: anywhere;
+}
+.ds h2 {
+  margin: 34px 0 10px;
+}
+.ds > h2:is(:first-child, :first-child + h2) {
+  margin-top: 8px;
+}
+.ds h3 {
+  margin: 26px 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+  scroll-margin-top: 80px;
+}
+.ds h4 {
+  margin: 18px 0 4px;
+  font-size: 16px;
+}
+.ds p {
+  margin: 0 0 12px;
+}
+.ds ul {
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+.ds li {
+  margin-bottom: 8px;
+}
+.ds a,
+.dst a,
+.dst button {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+details.ds {
+  margin-top: 34px;
+  border-top: 1px solid var(--line);
+}
+.ds summary {
+  padding: 16px 0;
+  font-weight: 700;
+  font-size: 17px;
+  cursor: pointer;
+}
+html[lang='en'] :is(.ds, .dsp) .de,
+html:not([lang='en']) :is(.ds, .dsp) .en {
+  display: none;
+}
+.dsp {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: max(20px, env(safe-area-inset-top)) 20px 60px;
+}
+.dsp h1 {
+  margin: 14px 0 22px;
+}
+.dst {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.dst > * {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.ds :is(div, h2, span).en,
+.dsp h1 .en,
+.dst .en {
+  color: inherit;
+  font-size: inherit;
+  margin-top: 0;
+}
+.ds h2.en {
+  font-size: 21px;
+}
+.ds .imp h2 {
+  margin-top: 34px;
+}
+/* Bewertung der anderen */
+.crowd {
+  margin: -12px 0 22px;
+  min-height: 24px;
+}
+.crowd .st {
+  font-size: 17px;
+}
+.crowd b {
+  font-size: 17px;
+  margin: 0 4px 0 2px;
+}
+/* Freunde von Freunden */
+.fofr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin: -14px 0 26px;
+  font-weight: 600;
+}
+.avs {
+  display: flex;
+}
+.avs .av {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.avs .av + .av {
+  margin-left: -10px;
+}
+.fr.fof {
+  padding: 12px 0;
+}
+.fr.fof strong {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.fof .btn,
+.rq .btn {
+  min-height: 44px;
+  padding: 0 18px;
+}
+.rq {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.rq + .rq {
+  margin-top: 12px;
+}
+
+/* Kurzrezensionen */
+.rv {
+  margin: 22px 0 26px;
+}
+.rv textarea {
+  min-height: 76px;
+}
+.rv .rvl {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+}
+.rvl .num {
+  flex: none;
+}
+.rvl .over {
+  color: var(--ink);
+  font-weight: 650;
+}
+.rvm {
+  display: none;
+}
+.rv.on .rvm {
+  display: block;
+}
+/* steht schon Text da, würde die Notiz ihn überschreiben */
+.rv.on .rvc {
+  display: none;
+}
+.rv .tog {
+  margin: 10px 0 14px;
+}
+.rvt {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: 0;
+}
+.rv .rvt {
+  margin: 4px 0 8px;
+}
+.rvb {
+  display: flex;
+  gap: 24px;
+}
+.rvb button,
+.rvc,
+.rvz {
+  min-height: 44px;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rvz {
+  color: var(--mut);
+}
+.rvs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rvs li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rvs li:first-child {
+  padding-top: 14px;
+}
+.rvs li:last-child {
+  border-bottom: 0;
+}
+.rvh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin: 0 0 4px;
+}
+.rvh strong {
+  overflow-wrap: anywhere;
+}
+/* kleines Zeichen am Titel eines Freundes */
+.rvq {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.rows .rvq {
+  margin-top: 0;
+}
+.rvk {
+  display: inline-flex;
+  color: var(--mut);
+}
+.rvk svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Melden und blockieren */
+.ml {
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rvd {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px -12px -12px auto;
+  color: var(--mut);
+}
+.rvd svg {
+  width: 20px;
+  height: 20px;
+}
+.rto.why {
+  max-height: none;
+}
+.rto.why button {
+  grid-template-columns: minmax(0, 1fr) 28px;
+  min-height: 50px;
+}
+.blk {
+  margin: 0 0 24px;
 }
