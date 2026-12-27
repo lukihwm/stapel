@@ -2,7 +2,14 @@
 window.Api = (() => {
   const keys = { tmdb: '', google: '' };
   const TODAY = () => new Date();
-  const kt = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  /* Vergleichsform eines Titels. Gemerkt, weil das Regal beim Zeichnen tausendfach dieselben Titel vergleicht. */
+  const ktMemo = new Map();
+  const kt = s => {
+    const v = String(s || ''), old = ktMemo.get(v); if (old !== undefined) return old;
+    const k = v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (ktMemo.size > 20000) ktMemo.clear();
+    ktMemo.set(v, k); return k;
+  };
   const uniq = a => [...new Set(a.filter(Boolean))];
   const drop = o => { for (const k in o) if (o[k] === undefined || o[k] === null) delete o[k]; return o; };
 

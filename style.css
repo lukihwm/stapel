@@ -1289,15 +1289,16 @@ blockquote footer button {
 .in {
   --e: cubic-bezier(0.2, 0.85, 0.25, 1);
 }
-.in .grid > button,
-.in .li,
-.in .row > button,
+/* nur, was beim Öffnen zu sehen ist. Hunderte unsichtbare Bewegungen auf einmal bremsen das Handy. */
+.in .grid > button:nth-child(-n + 18),
+.in .li:nth-child(-n + 14),
+.in .row > button:nth-child(-n + 8),
 .in .now,
 .in .goal {
   animation: up 0.5s var(--e) both;
   animation-delay: calc(var(--i, 0) * 30ms);
 }
-.in .sp {
+.in .sp:nth-child(-n + 60) {
   animation: ris 0.55s var(--e) both;
   animation-delay: calc(var(--i, 0) * 24ms);
 }
@@ -1521,6 +1522,8 @@ nav a[aria-current] svg {
 }
 /* Bilder: ruhige Fläche statt gezeichnetem Cover, solange das echte lädt */
 .cv.pic {
+  /* nur gezeichnete Cover messen sich an ihrer Breite */
+  container-type: normal;
   background: color-mix(in srgb, var(--c) 35%, var(--field));
 }
 .cv.pic > svg,
@@ -2487,4 +2490,10 @@ html:not([lang='en']) :is(.ds, .dsp) .en {
 }
 .blk {
   margin: 0 0 24px;
+}
+.rvt.cut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
 }

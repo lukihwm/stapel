@@ -33,8 +33,10 @@
   const pad = (n) => String(n).padStart(2, '0'),
     iso = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()),
     today = () => iso(new Date());
-  const nf = (n, k = 0) =>
-    Number(n || 0).toLocaleString(LG ? 'en-US' : 'de-DE', { maximumFractionDigits: k, minimumFractionDigits: 0 });
+  /* Zahlenformate einrichten ist teuer, deshalb jedes nur einmal */
+  const fmts = {},
+    fmt = (min, max) => (fmts[min + '-' + max] ??= new Intl.NumberFormat(LG ? 'en-US' : 'de-DE', { minimumFractionDigits: min, maximumFractionDigits: max }));
+  const nf = (n, k = 0) => fmt(0, k).format(Number(n || 0));
   const hm = (m) =>
     LG
       ? m >= 60
@@ -537,11 +539,21 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '27.12.2026, 01:10 Uhr';
+  const VERSION = '27.12.2026, 10:32 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 29,
+      d: '2026-12-27',
+      l: [
+        ['play', 'Schneller', 'Start, Regal und Suche reagieren flüssiger.'],
+        ['edit', 'Doppeltippen markiert alles', 'In jeder Eingabezeile, auch neben dem Wort.'],
+        ['chat', 'Längere Kurzrezensionen', 'Jetzt bis zu 1.000 Zeichen.'],
+        ['list', 'Goodreads am Handy importieren', 'Neuer Link, der nicht mehr in der Goodreads-App landet.'],
+      ],
+    },
     {
       n: 28,
       d: '2026-12-27',
@@ -609,8 +621,21 @@
     },
   ];
   let pendingInvite = '';
-  const lib = () => (S.demo ? DEMO : S.items),
-    list = () => Object.entries(lib()).map(([id, x]) => ({ id, ...x }));
+  /* Titel als Liste. Die Kopie mit Kennung bleibt gemerkt, solange sich der Titel nicht ändert (Speichern legt immer ein neues Objekt an).
+     Deshalb Einträge aus list() nie direkt ändern, nur über patch und patchId. */
+  const twins = new WeakMap(),
+    lib = () => (S.demo ? DEMO : S.items),
+    list = () => {
+      const l = lib(),
+        out = [];
+      for (const id in l) {
+        const x = l[id];
+        let y = twins.get(x);
+        if (y?.id !== id) twins.set(x, (y = { id, ...x }));
+        out.push(y);
+      }
+      return out;
+    };
   const route = () => location.hash.slice(1) || 'regal';
   const scr = {};
   let cur = null;
@@ -634,7 +659,7 @@
     if (x) S.items[id] = x;
     else delete S.items[id];
     S.demo = false;
-    if (!Store.save(id, x || null)) toast('Der Speicher auf diesem Gerät ist voll.');
+    Store.save(id, x || null);
     return Promise.resolve();
   }
   const nid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -700,34 +725,42 @@
   const seen = new Set();
   const image = (u, c = '') =>
     `<img src="${esc(u)}" alt="" class="${c}${seen.has(u) ? ' ok' : ''}" ${seen.has(u) ? 'decoding="sync"' : 'decoding="async"'}${cors(u)}>`;
+  /* gezeichnetes Cover. Mit Bild steht es nicht auf der Seite, sondern entsteht erst, wenn das Bild fehlt. */
+  const drawnCover = (h, film, t, by) => {
+    const w = Math.max(...t.split(/[\s-]+/).map((v) => v.length)),
+      fs = Math.max(8.5, Math.min(t.length < 9 ? 22 : t.length < 18 ? 16.5 : t.length < 32 ? 12.5 : 10.5, 86 / (0.6 * Math.min(w, 13)))),
+      m = MO[(h >>> 3) % MO.length](h >>> 5);
+    return `<svg viewBox="0 0 100 150" preserveAspectRatio="none">${film ? `<g transform="translate(0 -72)">${m}</g><rect y="83" width="100" height="67" stroke="none" style="fill:var(--c)"/><path d="M0 83H100" stroke-width=".8"/>` : m}</svg><b lang="${LG ? 'en' : 'de'}" style="font-size:${fs.toFixed(1)}cqw">${esc(t)}<small>${esc(by)}</small></b>`;
+  };
   function cover(x, large) {
     const src = picOf(x),
-      big = large && src ? Api.large(src) : src;
-    const t = tn(x) || TX('Ohne Titel'),
+      big = large && src ? Api.large(src) : src,
+      t = tn(x) || TX('Ohne Titel'),
       h = hash((x.title || 'Ohne Titel') + x.author),
       film = x.type !== 'book',
-      w = Math.max(...t.split(/[\s-]+/).map((v) => v.length));
-    const fs = Math.max(
-      8.5,
-      Math.min(t.length < 9 ? 22 : t.length < 18 ? 16.5 : t.length < 32 ? 12.5 : 10.5, 86 / (0.6 * Math.min(w, 13))),
-    );
-    const m = MO[(h >>> 3) % MO.length](h >>> 5);
-    const [bg, tx, mo] = hues(x);
-    return `<span class="cv${film ? ' f' : ''}${src ? ' pic' : ''}" style="--c:${bg};--t:${tx};--m:${mo}" aria-hidden="true"><svg viewBox="0 0 100 150" preserveAspectRatio="none">${film ? `<g transform="translate(0 -72)">${m}</g><rect y="83" width="100" height="67" stroke="none" style="fill:var(--c)"/><path d="M0 83H100" stroke-width=".8"/>` : m}</svg><b lang="${LG ? 'en' : 'de'}" style="font-size:${fs.toFixed(1)}cqw">${esc(t)}<small>${esc(x.author)}</small></b>${src ? image(src) + (big !== src ? image(big, 'big') : '') : ''}</span>`;
+      [bg, tx, mo] = hues(x);
+    return `<span class="cv${film ? ' f' : ''}${src ? ' pic' : ''}" style="--c:${bg};--t:${tx};--m:${mo}"${src ? ` data-h="${h}" data-t="${esc(t)}" data-y="${esc(x.author)}"` : ''} aria-hidden="true">${src ? image(src) + (big !== src ? image(big, 'big') : '') : drawnCover(h, film, t, x.author)}</span>`;
+  }
+  /* Bild fehlt: das gezeichnete Cover einsetzen */
+  function bare(c) {
+    if (!c) return;
+    c.classList.remove('pic');
+    if (!c.querySelector('b') && c.dataset.t != null) c.insertAdjacentHTML('afterbegin', HTML(drawnCover(+c.dataset.h, c.classList.contains('f'), c.dataset.t, c.dataset.y)));
   }
   const stars = (r, c = '') =>
     `<span class="st ${c}" style="--r:${(r || 0) * 20}%" role="img" aria-label="${r ? nf(r, 2) + ' von 5 Sternen' : 'Nicht bewertet'}"></span>`;
   /* Auf dem Merkzettel zählt keine Bewertung. Eine frühere bleibt gespeichert und kommt mit „Gelesen“ zurück. */
   const rat = (x) => (x.status === 'want' ? 0 : x.rating || 0);
   /* Durchschnitt der anderen: Sterne und dahinter die Zahl mit einer Stelle */
-  const nf1 = (n) => Number(n).toLocaleString(LG ? 'en-US' : 'de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+  const nf1 = (n) => fmt(1, 1).format(Number(n)),
     crowdStars = (r) => `${stars(r)} <b class="num">${nf1(r)}</b>`;
   const crowdOld = (x) => !x.pub?.d || Date.now() - new Date(x.pub.d) > 30 * 864e5;
   const crowdLine = (x, id) =>
     x.pub?.n
       ? `<p class="crowd">${crowdStars(x.pub.r)} <span class="mut sm num">${nf(x.pub.n)} Bewertungen, ${esc(x.pub.s)}</span></p>`
-      : S.busy['pub' + id]
-        ? '<p class="crowd" aria-hidden="true">&nbsp;</p>'
+      : S.auto['p' + id] || (!x.pub && x.title && (x.type !== 'book' || x.author))
+        ? /* wird noch gesucht oder wurde eben erst nicht gefunden: Platz frei halten, damit beim Laden nichts springt */
+          '<p class="crowd" aria-hidden="true">&nbsp;</p>'
         : '';
   const epi = (x) => (x.eps?.length ? x.eps.reduce((a, b) => a + b, 0) : x.episodes || 0),
     total = (x) => (x.type === 'series' ? epi(x) : x.format === 'audio' ? x.minutes : x.pages);
@@ -1588,7 +1621,8 @@
   };
   /* Kurzrezensionen: eigener Text am Titel (rev: t Text, s Spoiler, d Tag), getrennt von der privaten Notiz.
      Die Texte der Freunde liegen nur im Arbeitsspeicher und kommen immer frisch aus der Datenbank. */
-  const RVMAX = 300;
+  /* so viele Zeichen lässt die Datenbank zu: 300, mit dem SQL zu Update 29 sind es 1000 */
+  let RVMAX = 300;
   const rvDrafts = (v) => {
     const k = 'stapel-rv:' + (Store.user?.id || '');
     try {
@@ -1611,8 +1645,8 @@
       .replace(/[ \t]+\n/g, '\n')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
-  const rvOwn = (v) => (typeof v?.t === 'string' && rvClean(v.t) ? strip2({ t: rvClean(v.t).slice(0, RVMAX), s: v.s ? 1 : undefined, d: v.d }) : undefined);
-  const rvCount = (n) => (n >= RVMAX - 50 ? `${n} von ${RVMAX}` : '');
+  const rvOwn = (v) => (typeof v?.t === 'string' && rvClean(v.t) ? strip2({ t: rvClean(v.t).slice(0, 1000), s: v.s ? 1 : undefined, d: v.d }) : undefined);
+  const rvCount = (n) => (n >= RVMAX - (RVMAX > 300 ? 100 : 50) ? `${n} von ${RVMAX}` : '');
   const rvEdit = (x, id) => {
     if (!S.rvs || S.demo || !/^(done|quit)$/.test(x.status)) return '';
     const d = rvDraft(id),
@@ -1621,7 +1655,7 @@
     if (v && !d)
       return `<div class="rv"><span class="lab">Deine Kurzrezension</span><p class="rvt">${esc(v.t)}</p><p class="mut sm">${who}${v.s ? ', als Spoiler verdeckt' : ''}</p><p class="rvb"><button data-a="rvedit">Bearbeiten</button><button data-a="rvdel">${S.rvd === id ? 'Wirklich löschen?' : 'Löschen'}</button></p></div>`;
     const t = d?.t || '';
-    return `<form id="rvf" class="rv${t || v ? ' on' : ''}"><label class="lab" for="rvt">Deine Kurzrezension</label><textarea id="rvt" rows="2" placeholder="Ein, zwei Sätze für deine Freunde" aria-describedby="rvw">${esc(t)}</textarea><p class="mut sm rvl"><span id="rvw">${who}</span><span class="num${t.length > RVMAX ? ' over' : ''}" id="rvn" aria-live="polite">${rvCount(t.length)}</span></p>${x.note?.trim() ? `<button type="button" class="rvc" data-a="rvnote">Aus Notiz übernehmen</button>` : ''}<div class="rvm"><label class="tog"><span>Enthält Spoiler</span><input type="checkbox" id="rvs" role="switch"${d?.s ? ' checked' : ''}></label><div class="two"><button class="btn">Speichern</button><button type="button" class="btn s" data-a="rvx">Verwerfen</button></div></div></form>`;
+    return `<form id="rvf" class="rv${t || v ? ' on' : ''}"><label class="lab" for="rvt">Deine Kurzrezension</label><textarea id="rvt" rows="2" placeholder="Ein paar Sätze für deine Freunde" aria-describedby="rvw">${esc(t)}</textarea><p class="mut sm rvl"><span id="rvw">${who}</span><span class="num${t.length > RVMAX ? ' over' : ''}" id="rvn" aria-live="polite">${rvCount(t.length)}</span></p>${x.note?.trim() ? `<button type="button" class="rvc" data-a="rvnote">Aus Notiz übernehmen</button>` : ''}<div class="rvm"><label class="tog"><span>Enthält Spoiler</span><input type="checkbox" id="rvs" role="switch"${d?.s ? ' checked' : ''}></label><div class="two"><button class="btn">Speichern</button><button type="button" class="btn s" data-a="rvx">Verwerfen</button></div></div></form>`;
   };
   /* Dasselbe Buch bei Freunden: gleiche Kennung, sonst gleicher Titel (deutsch oder englisch) und gleicher Nachname.
      Fehlt eine Angabe oder ist etwas unklar, gehört die Rezension nicht dazu. Filme und Serien nur über TMDB. */
@@ -1638,6 +1672,7 @@
         .replace(/\s*[:.(\-–—]\s*(ein |kriminal|historischer |psycho|a )?(roman|novel|thriller|krimi|erzählung|erzahlung|novelle)\)?\s*$/i, ''),
     );
   const rvVol = (x) => /#\s*([\d.]+)/.exec(x.series || '')?.[1] || '';
+  const RVFACT = /sachbuch|wissenschaft|biogra|geschichte|philosoph|politik|wirtschaft|psycholog|gesellschaft|ratgeber|natur|reise|religion/i;
   const rvFits = (a, b) => {
     if (a.type !== b.type) return false;
     if (a.type !== 'book') return !!a.tmdb && +a.tmdb === +b.tmdb;
@@ -1645,8 +1680,14 @@
     if (a.ol && a.ol === b.ol) return true;
     if (rvIsbn(a.isbn) && rvIsbn(a.isbn) === rvIsbn(b.isbn)) return true;
     if (!Api.sameWho(a.author, b.author)) return false;
-    const A = [rvTitle(a.title), rvTitle(a.titleEn)].filter(Boolean);
-    return [rvTitle(b.title), rvTitle(b.titleEn)].some((t) => t && A.includes(t));
+    const T = (x) => [x.title, x.titleEn].filter(Boolean),
+      A = T(a).map(rvTitle).filter(Boolean);
+    if (T(b).some((t) => rvTitle(t) && A.includes(rvTitle(t)))) return true;
+    /* Einer hat den Untertitel dabei, der andere nicht. Nur bei Sachbüchern: Bei Romanen steht dort oft der Band einer Reihe. */
+    if (!RVFACT.test(a.genre || '') && !RVFACT.test(b.genre || '')) return false;
+    const head = (t) => rvTitle(t.split(/[:?!.(]\s|\s[-–—]\s/)[0]),
+      short = (x, y) => T(x).some((t) => head(t) === rvTitle(t) && head(t).length > 3 && T(y).some((v) => head(v) === head(t)));
+    return short(a, b) || short(b, a);
   };
   /* je Freund höchstens ein Eintrag, der neueste. Wer von der Seite eines Freundes kommt, sieht dessen Text zuerst. */
   function rvFor(x) {
@@ -1665,7 +1706,7 @@
       .slice(0, n)
       .map(
         (r) =>
-          `<li>${avatar(r.name)}<div><p class="rvh"><strong>${esc(r.name)}</strong>${r.rating ? stars(r.rating) : r.status === 'quit' ? '<span class="mut sm">Abgebrochen</span>' : ''}${S.bl ? `<button class="rvd" data-a="meld" data-v="${esc(r.from)}|${esc(r.k)}" aria-label="${esc(r.name)}: Melden oder blockieren">${ico('dots')}</button>` : ''}</p>${r.s && !S.rvo[r.k] ? `<button class="rvz" data-a="rvopen" data-v="${esc(r.k)}">Enthält Spoiler, zum Lesen antippen</button>` : `<p class="rvt" tabindex="-1" id="rv-${esc(r.k)}">${esc(r.t)}</p>`}</div></li>`,
+          `<li>${avatar(r.name)}<div><p class="rvh"><strong>${esc(r.name)}</strong>${r.rating ? stars(r.rating) : r.status === 'quit' ? '<span class="mut sm">Abgebrochen</span>' : ''}${S.bl ? `<button class="rvd" data-a="meld" data-v="${esc(r.from)}|${esc(r.k)}" aria-label="${esc(r.name)}: Melden oder blockieren">${ico('dots')}</button>` : ''}</p>${r.s && !S.rvo[r.k] ? `<button class="rvz" data-a="rvopen" data-v="${esc(r.k)}">Enthält Spoiler, zum Lesen antippen</button>` : `<p class="rvt${r.t.length > 340 && !S.rvo['m' + r.k] ? ' cut' : ''}" tabindex="-1" id="rv-${esc(r.k)}">${esc(r.t)}</p>${r.t.length > 340 && !S.rvo['m' + r.k] ? `<button class="rvz" data-a="rvmore" data-v="${esc(r.k)}">Weiterlesen</button>` : ''}`}</div></li>`,
       )
       .join('')}</ul>${l.length > n ? '<button class="btn s" data-a="rvall" style="margin-top:14px">Alle anzeigen</button>' : ''}</section>`;
   };
@@ -2347,7 +2388,7 @@
   V['m-eingang'] = () => {
     const l = S.fb?.list || [],
       one = (f) =>
-        `<li class="fb${f.done ? ' off' : ''}"><p class="fbx">${esc(f.text)}</p><p class="mut sm">${esc(f.name)}, ${dd(new Date(f.at).toLocaleDateString('sv'))}${f.info ? ' · ' + KEEP(esc(f.info)) : ''}</p><button class="fbb" data-a="fbdone" data-v="${esc(f.id)}">${f.done ? 'Wieder öffnen' : 'Erledigt'}</button></li>`,
+        `<li class="fb${f.done ? ' off' : ''}"><p class="fbx">${esc(f.text)}</p><p class="mut sm">${esc(f.name)}, ${dd(new Date(f.at).toLocaleDateString('sv'))}${f.info ? ' · ' + KEEP(esc(f.info)) : ''}</p>${f.removed ? '<p class="mut sm">Text entfernt</p>' : ''}<button class="fbb" data-a="fbdone" data-v="${esc(f.id)}">${f.done ? 'Wieder öffnen' : 'Erledigt'}</button>${f.review ? `<button class="fbb" data-a="fbrm" data-v="${esc(f.id)}" style="margin-left:24px">${S.fbr === f.id ? 'Wirklich entfernen?' : 'Text entfernen'}</button>` : ''}</li>`,
       done = l.filter((f) => f.done);
     /* gesehen: der Punkt am Menü verschwindet */
     try {
@@ -2442,6 +2483,10 @@
   ${impBox(`<label class="btn" style="cursor:pointer">Datei auswählen<input id="lbx" type="file" multiple${ios ? '' : ' accept=".zip,.csv,application/zip,text/csv"'} style="position:absolute;width:1px;height:1px;opacity:0"></label>`)}
   <p class="mut sm" style="margin:18px 0 0">Gesehene Filme, Sterne, Tagebuch, Rezensionen und Watchlist kommen mit. Cover und deutsche Titel sucht die App danach heraus.</p>`,
     );
+  /* Die Goodreads-App fängt am Handy fast jeden goodreads.com-Link ab, und in ihr lässt sich keine Datei laden.
+     Ausgenommen ist die Anmeldeseite. Sie nimmt das Ziel mit und führt nach dem Anmelden auf die Exportseite. */
+  const GRX = 'https://www.goodreads.com/review/import',
+    GRL = 'https://www.goodreads.com/user/sign_in?returnurl=%2Freview%2Fimport';
   V['m-goodreads'] = () => {
     const I = S.imp,
       pc = S.gw ? S.gw === 'pc' : !(ios || /Android/.test(UA));
@@ -2459,13 +2504,14 @@
       )}${
         pc
           ? `<ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an. Du findest die Seite auch über „My Books“, links unter „Tools“.</li><li>Klicke auf <b>Export Library</b>. Bei vielen Büchern dauert es ein paar Minuten.</li><li>Darunter erscheint ein Link mit Datum. Klicke darauf, dann lädt die CSV-Datei herunter.</li><li>Öffne Stapel am selben Computer und wähle die Datei hier aus. Die Bücher sind danach auch auf deinem Handy.</li></ol>`
-          : `<ol class="steps"><li>Öffne <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">Import and export bei Goodreads</a> und melde dich an.${ios && !canHome() ? ' Tippe dort auf das <b>Safari-Symbol</b> (Kompass), damit die Seite richtig in Safari aufgeht.' : ''}</li><li>Tippe auf <b>Export Library</b>. Fehlt der Knopf, wähle im Seitenmenü der Adresszeile <b>Desktop-Website anfordern</b>.</li><li>${
+          : `<ol class="steps"><li><a href="${GRL}" target="_blank" rel="noopener">Bei Goodreads anmelden</a>. Danach öffnet sich die Seite „Import and export“.${ios && !canHome() ? ' Tippe vorher unten auf das <b>Safari-Symbol</b> (Kompass), damit die Seite richtig in Safari aufgeht.' : ''}</li><li>Tippe auf <b>Export Library</b> und warte, bis darunter <b>Your export from …</b> steht.</li><li>${
               android
-                ? 'Warte auf den Link <b>Your export from …</b> und tippe darauf. Die Datei landet in deinen Downloads.'
-                : 'Warte auf den Link <b>Your export from …</b> Tippe ihn nicht an, sondern <b>halte ihn gedrückt</b> und wähle <b>Verknüpfte Datei laden</b>. Die Datei landet in der App „Dateien“ unter „Downloads“.'
+                ? 'Tippe auf diesen Link. Die Datei landet in deinen Downloads.'
+                : '<b>Halte diesen Link gedrückt</b> und wähle <b>Verknüpfte Datei laden</b>. Die Datei landet in der App „Dateien“ unter „Downloads“.'
             }</li><li>Komm zurück und wähle sie hier aus.</li></ol>`
       }
   ${impBox(`<label class="btn" style="cursor:pointer">Datei auswählen<input id="csv" type="file"${ios ? '' : ' accept=".csv,.json,text/csv,application/json"'} style="position:absolute;width:1px;height:1px;opacity:0"></label>`)}
+  ${I || pc ? '' : `<section class="sec"><h2>Nicht auf der Exportseite gelandet?</h2><p style="margin:8px 0 14px">Zeigt sich die Startseite oder die Goodreads-App, kopiere die Adresse und füge sie in die Adresszeile ${android ? 'des Browsers' : 'von Safari'} ein. In der App selbst lässt sich die Datei nicht laden.</p><button class="btn s w" data-a="grcopy">Adresse kopieren</button></section>`}
   ${I || pc ? '' : `<section class="sec"><h2>Datei lässt sich nicht sichern?</h2>${S.ptx ? `<p style="margin:8px 0 12px">Füge hier den ganzen Text der Datei ein.</p><textarea id="pcsv" rows="5" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Book Id,Title,Author …"></textarea><button class="btn w" data-a="pread" style="margin-top:12px">Einlesen</button>` : `<p style="margin:8px 0 14px">Öffne den Link, halte den Finger auf den Text, tippe auf <b>Alles auswählen</b> und <b>Kopieren</b>. Komm dann hierher zurück.</p><button class="btn s w" data-a="paste">Kopierten Text einfügen</button>`}</section>`}
   <p class="mut sm" style="margin:18px 0 0">Bewertungen, Lesedaten und deine Rezensionen kommen mit. Eine Sicherung (JSON) oder Historie (CSV) aus Stapel kannst du hier auch einlesen.</p>`,
     );
@@ -2730,7 +2776,7 @@
       if (cur) unsheet();
       if (cur) scr[cur] = scrollY;
       if (cur) {
-        S.edit = S.form = S.del = S.zq = S.qx = S.cv = S.rva = S.rvd = null;
+        S.edit = S.form = S.del = S.zq = S.qx = S.cv = S.rva = S.rvd = S.fbr = null;
         S.rvo = {};
         S.gm = false;
         if (!S.imp?.run) S.imp = null;
@@ -3359,6 +3405,7 @@
     rvAt = Date.now();
     const u = Store.user.id;
     try {
+      if (RVMAX < 1000) RVMAX = (await Store.reviewLimit().catch(() => 0)) || 300;
       const l = await Store.reviews(),
         num0 = (v) => (+v > 0 ? +v : undefined),
         str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
@@ -3377,17 +3424,21 @@
             titleEn: str(r.titleEn, 300),
             author: str(r.author, 300),
             series: str(r.series, 200),
+            genre: str(r.genre, 60),
             tmdb: num0(r.tmdb),
             ol: str(r.ol, 40),
             isbn: str(r.isbn, 20),
             status: r.status,
             rating: Math.min(5, num0(r.rating) || 0),
-            t: rvClean(r.text).slice(0, RVMAX),
+            t: rvClean(r.text).slice(0, 1000),
             s: r.spoiler === true,
             at: str(r.at, 10),
           }));
       if (JSON.stringify(n) === JSON.stringify(S.rvs)) return;
       S.rvs = n;
+      try {
+        n ? localStorage.setItem('stapel-kann-rv', u) : localStorage.removeItem('stapel-kann-rv');
+      } catch {}
       if (/^([td]-|freunde$)/.test(route())) soft();
     } catch {}
   }
@@ -3810,6 +3861,7 @@
       if (y.type !== 'book') delete y.started;
       if (y.type === 'film') delete y.pos;
       S.moved[id] = n;
+      if (S.auto['p' + id]) S.auto['p' + n] = 1;
       S.auto[n] = S.auto[id];
       for (const k of ['sum', 'sim'])
         if (S.busy[k + id]) {
@@ -3967,6 +4019,19 @@
     },
     rvopen(v) {
       S.rvo[v] = 1;
+      render();
+      document.getElementById('rv-' + v)?.focus({ preventScroll: true });
+    },
+    async grcopy() {
+      try {
+        await navigator.clipboard.writeText(GRX);
+        toast('Adresse kopiert');
+      } catch {
+        toast('goodreads.com/review/import');
+      }
+    },
+    rvmore(v) {
+      S.rvo['m' + v] = 1;
       render();
       document.getElementById('rv-' + v)?.focus({ preventScroll: true });
     },
@@ -4163,6 +4228,23 @@
         render();
         toast('Das hat nicht geklappt. Versuche es noch einmal.');
       }
+    },
+    /* gemeldete Kurzrezension beim Verfasser löschen */
+    async fbrm(v, b) {
+      if (S.fbr !== v) {
+        S.fbr = v;
+        render();
+        return;
+      }
+      b.disabled = true;
+      try {
+        toast((await Store.removeReview(v)) ? 'Text entfernt' : 'Der Text wurde inzwischen geändert oder gelöscht.');
+        S.fbr = null;
+        await loadFb();
+      } catch (e) {
+        toast(netErr(e));
+      }
+      render();
     },
     startok() {
       try {
@@ -5918,7 +6000,7 @@
       if (e.target.tagName === 'IMG') {
         if (e.target.classList.contains('big')) return e.target.remove();
         const c = e.target.closest('.cv');
-        c?.classList.remove('pic');
+        bare(c);
         const sc = e.target.closest('.scn');
         if (sc) sc.outerHTML = HTML(scene({ ...curItem().x, back: '' }));
         else {
@@ -5936,7 +6018,7 @@
       if (e.target.tagName === 'IMG') {
         if (e.target.naturalWidth < 10) {
           if (e.target.classList.contains('big')) return e.target.remove();
-          e.target.closest('.cv')?.classList.remove('pic');
+          bare(e.target.closest('.cv'));
           e.target.remove();
         } else {
           seen.add(e.target.getAttribute('src'));
@@ -6050,6 +6132,10 @@
     }
   }
   async function afterLogin() {
+    /* Texte der Freunde kommen gleich nach. Das eigene Feld steht schon da, sonst rutscht die Seite beim Laden. */
+    try {
+      if (!S.rvs && Store.user && localStorage.getItem('stapel-kann-rv') === Store.user.id) S.rvs = [];
+    } catch {}
     render();
     Store.profile()
       .then((n) => {
@@ -6127,6 +6213,7 @@
       localStorage.setItem('regal-demo', JSON.stringify(c));
     } catch {}
   }
+  Store.full = () => toast('Der Speicher auf diesem Gerät ist voll.');
   async function boot() {
     try {
       const l = localStorage.getItem('regal-look');
@@ -6161,6 +6248,34 @@
       render();
     }
   }
+  /* Doppeltippen irgendwo in eine Eingabezeile markiert alles darin. Mehrzeilige Felder bleiben beim einzelnen Wort,
+     sonst wäre eine lange Notiz mit dem nächsten Buchstaben weg. */
+  const lineOf = (t) => (t?.matches?.('input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=url],input[type=tel]') && t.value ? t : null);
+  const markAll = (e) => {
+    if (document.activeElement !== e) e.focus({ preventScroll: true });
+    e.select();
+  };
+  let tap2 = null;
+  document.addEventListener(
+    'touchend',
+    (ev) => {
+      const e = lineOf(ev.target),
+        p = ev.changedTouches[0],
+        now = performance.now();
+      if (!e || ev.touches.length) return (tap2 = null);
+      if (tap2 && tap2.e === e && now - tap2.at < 400 && Math.hypot(p.clientX - tap2.x, p.clientY - tap2.y) < 40) {
+        tap2 = null;
+        /* nach der eigenen Auswahl des Handys, die sonst nur das Wort markiert */
+        setTimeout(() => markAll(e), 30);
+        setTimeout(() => document.activeElement === e && e.selectionEnd - e.selectionStart < e.value.length && markAll(e), 180);
+      } else tap2 = { e, at: now, x: p.clientX, y: p.clientY };
+    },
+    { passive: true },
+  );
+  document.addEventListener('dblclick', (ev) => {
+    const e = lineOf(ev.target);
+    if (e) markAll(e);
+  });
   /* kein Zoomen: Safari beachtet dafür nur diese Gesten */
   for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
   document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
@@ -6497,9 +6612,16 @@
     const v = fresh;
     flush();
     try {
-      await Promise.all(
-        ['./', 'style.css', 'config.js', 'api.js', 'store.js', 'app.js', ...(LG ? ['en.js'] : [])].map((f) => fetch(f, { cache: 'reload' })),
-      );
+      /* der Service Worker holt alle Dateien auf einmal. Ohne ihn kommen sie einzeln am Zwischenspeicher vorbei. */
+      const all = navigator.serviceWorker?.controller && (await fetch('stapel-frisch', { cache: 'reload' }).catch(() => null));
+      /* 503: eine Datei fehlte, dann bleibt die alte Version vollständig stehen */
+      if (all?.status === 503) return;
+      if (!all?.ok) {
+        const l = await Promise.all(
+          ['./', 'style.css', 'config.js', 'api.js', 'store.js', 'app.js', ...(LG ? ['en.js'] : [])].map((f) => fetch(f, { cache: 'reload' })),
+        );
+        if (l.some((r) => !r.ok)) return;
+      }
       if (!calmNow()) return;
       sessionStorage.setItem('regal-neu', v);
       sessionStorage.setItem('regal-wo', JSON.stringify([route(), scrollY]));
@@ -6515,6 +6637,11 @@
       const back = Date.now();
       if ((await look4new()) && touched < back && calmNow()) renew();
     });
+    /* Der Start kommt aus dem Speicher. Kurz danach nachsehen, und wenn noch niemand etwas angetippt hat, gleich wechseln. */
+    const begun = Date.now();
+    setTimeout(async () => {
+      if (!document.hidden && (await look4new()) && touched <= begun && calmNow()) renew();
+    }, 2500);
     let n = 0;
     setInterval(async () => {
       if (document.hidden) return;

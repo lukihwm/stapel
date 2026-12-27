@@ -8,6 +8,13 @@ window.Store = (() => {
   const key = k => `regal:${user?.id || 'lokal'}:${k}`;
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(key(k))) ?? d; } catch { return d; } };
   const put = (k, v) => { try { localStorage.setItem(key(k), JSON.stringify(v)); return true; } catch { return false; } };
+  /* Titel aufs Gerät schreiben kostet bei großen Regalen spürbar Zeit. Deshalb gesammelt und erst kurz nach dem Tippen,
+     spätestens beim Verlassen der Seite. Titel, Warteschlange und Grundstand immer zusammen, damit sie zueinander passen. */
+  let dirty = 0;
+  const write = () => { if (!dirty) return; clearTimeout(dirty); dirty = 0; const ok = put('items', items); put('queue', queue); put('base', base); if (ok) put('since', since); else api.full?.(); };
+  const later = () => { if (!dirty) dirty = setTimeout(() => (window.requestIdleCallback || (f => f()))(write, { timeout: 400 }), 350); };
+  addEventListener('pagehide', write);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
   const isMeta = id => id.startsWith('meta-');
   const emit = () => listen({ items: Object.fromEntries(Object.entries(items).filter(([id]) => !isMeta(id))), pending: Object.keys(queue).length, offline: failed > 0 });
 
@@ -21,11 +28,10 @@ window.Store = (() => {
     return out;
   }
   function save(id, x) {
-    if (cloud && !queue[id]) { base[id] = items[id] || null; put('base', base); }
+    if (cloud && !queue[id]) base[id] = items[id] || null;
     if (x) items[id] = x; else delete items[id];
-    const ok = put('items', items);
-    if (cloud) { queue[id] = (queue[id] || 0) + 1; put('queue', queue); clearTimeout(timer); timer = setTimeout(sync, 500); }
-    return ok;
+    if (cloud) { queue[id] = (queue[id] || 0) + 1; clearTimeout(timer); timer = setTimeout(sync, 500); }
+    later();
   }
   async function push(e) {
     for (;;) {
@@ -34,11 +40,11 @@ window.Store = (() => {
       const { error } = await sb.from('items').upsert(ids.map(id => ({ user_id: user.id, id, data: items[id] || {}, deleted: !items[id] })));
       if (error) throw error; if (e !== epoch) return;
       for (const id of ids) if (queue[id] === seen[id]) { delete queue[id]; delete base[id]; } else base[id] = sent[id];
-      put('queue', queue); put('base', base);
+      later();
     }
   }
   async function pull(e) {
-    let changed = false, from = since && new Date(new Date(since) - 5000).toISOString(), page = 0;
+    const from0 = since; let changed = false, from = since && new Date(new Date(since) - 5000).toISOString(), page = 0;
     for (;;) {
       let q = sb.from('items').select('id,data,deleted,updated_at').order('updated_at').order('id').range(page * 500, page * 500 + 499);
       if (from) q = q.gt('updated_at', from);
@@ -56,7 +62,9 @@ window.Store = (() => {
       }
       if (data.length < 500) break; page++;
     }
-    put('since', since); put('queue', queue); put('base', base); if (changed) put('items', items); return changed;
+    /* Der Zeitstempel darf nie vor den Titeln auf dem Gerät stehen, sonst fehlten sie nach einem Abbruch */
+    if (changed || Object.keys(queue).length) later(); else if (since !== from0 && !dirty) put('since', since);
+    return changed;
   }
   async function sync() {
     if (!cloud || !user || busy) return; busy = true; const e = epoch, was = failed; let changed = false;
@@ -72,13 +80,13 @@ window.Store = (() => {
     if (data && user) { const o = Object.fromEntries(data.map(r => [r.key, r.value.trim()])); put('keys', o); Object.assign(window.Api.keys, o); }
   }
   async function start(u) {
-    epoch++; user = u; items = {}; queue = {}; base = {}; since = ''; failed = 0; load();
+    write(); epoch++; user = u; items = {}; queue = {}; base = {}; since = ''; failed = 0; load();
     const k = appKeys().catch(() => {});
     if (cloud && u && !since) { await Promise.race([sync(), new Promise(r => setTimeout(r, 8000))]); await Promise.race([k, new Promise(r => setTimeout(r, 3000))]); } else sync();
     emit();
   }
   /* Abmelden: alles von diesem Gerät entfernen */
-  function wipe() { for (const k of ['items', 'queue', 'base', 'since', 'keys', 'antworten']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
+  function wipe() { clearTimeout(dirty); dirty = 0; for (const k of ['items', 'queue', 'base', 'since', 'keys', 'antworten']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
   const fail = e => { throw Object.assign(new Error(e.message), { code: e.code || e.name, status: e.status }); };
 
   async function ask17(name, args) {
@@ -94,13 +102,27 @@ window.Store = (() => {
   addEventListener('focus', () => sync()); addEventListener('pageshow', () => sync());
   setInterval(() => { if (!document.hidden) sync(); }, 20000);
 
-  return {
+  const watch = fn => sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_OUT' && user) { write(); user = null; epoch++; fn({ signedOut: true }); } if (ev === 'PASSWORD_RECOVERY') fn({ recovery: true }); });
+  /* gespeicherte Anmeldung lesen, ohne sie zu erneuern. Nur wenn schon Titel auf dem Gerät liegen und kein Link aus einer Mail offen ist. */
+  function known() {
+    if (recovery || /[#&](access_token|error|type)=|[?&]code=/.test(location.href)) return null;
+    try {
+      const s = JSON.parse(localStorage.getItem(sb.auth.storageKey)), u = s?.user;
+      return u?.id && s.refresh_token && localStorage.getItem(`regal:${u.id}:since`) ? u : null;
+    } catch { return null; }
+  }
+
+  const api = {
     cloud, get user() { return user; }, save, sync,
     async init(fn) {
       listen = fn;
       if (!cloud) { user = null; await start(null); return true; }
+      /* Schon einmal hier angemeldet: sofort mit der Kopie auf dem Gerät starten. Ob die Anmeldung noch gilt, klärt sich nebenbei,
+         sonst wartet der Start jedes Mal auf das Netz. Gilt sie nicht mehr, meldet onAuthStateChange die Abmeldung. */
+      const quick = known();
+      if (quick) { watch(fn); await start(quick); return true; }
       const { data } = await sb.auth.getSession();
-      sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_OUT' && user) { user = null; epoch++; fn({ signedOut: true }); } if (ev === 'PASSWORD_RECOVERY') fn({ recovery: true }); });
+      watch(fn);
       if (!data.session) return false;
       await start(data.session.user); return true;
     },
@@ -155,6 +177,7 @@ window.Store = (() => {
       return data;
     },
     async sendFeedback(message, info) { const { error } = await sb.rpc('send_feedback', { message, info }); if (error) fail(error); },
+    async removeReview(id) { const { data, error } = await sb.rpc('remove_review', { feedback_id: id }); if (error) fail(error); return data === true; },
     async feedbackDone(id, done) { const { error } = await sb.rpc('feedback_done', { feedback_id: id, is_done: done }); if (error) fail(error); },
     /* Empfehlungen und ganze Listen gibt es erst, wenn das SQL zu Update 12 ausgeführt ist. null heißt: noch nicht vorhanden. */
     async recs() {
@@ -183,6 +206,7 @@ window.Store = (() => {
     async block(other) { const { error } = await sb.rpc('block_person', { other }); if (error) fail(error); },
     async unblock(other) { const { error } = await sb.rpc('unblock_person', { other }); if (error) fail(error); },
     async report(other, reason, message, item) { const { error } = await sb.rpc('report_person', { other, reason, message: message || '', item: item || null }); if (error) fail(error); },
+    async reviewLimit() { const { data, error } = await sb.rpc('review_limit'); return error ? 0 : +data || 0; },
     async unfriend(id) { const { error } = await sb.rpc('remove_friend', { friend: id }); if (error) fail(error); },
     async chart(id) { if (!cloud || !user) return null; const { data } = await sb.from('charts').select('data,updated_at').eq('id', id).maybeSingle(); return data; },
     /* eigenes Cover: ohne Konto als kleines Bild auf dem Gerät, sonst im Online-Speicher */
@@ -192,6 +216,7 @@ window.Store = (() => {
       return sb.storage.from('covers').getPublicUrl(path).data.publicUrl;
     },
   };
+  return api;
 })();
 
 /* Englisch gewählt: Übersetzung laden, bevor app.js startet. Fehlt die Datei, bleibt Stapel deutsch. */
