@@ -1779,6 +1779,10 @@ a.btn {
   align-items: center;
   gap: 12px;
 }
+.hh img,
+.start img {
+  box-shadow: 0 0 0 1px var(--line);
+}
 .hh img {
   width: 44px;
   height: 44px;
@@ -2798,4 +2802,19 @@ nav a.dot::after {
   right: 0;
   bottom: 0;
   width: 20px;
+}
+
+/* Jahr des Jahresziels: sieht aus wie Teil der Überschrift */
+h2 select#gy {
+  width: auto;
+  min-height: 0;
+  margin: -6px 0 -6px 4px;
+  padding: 6px 32px 6px 12px;
+  border-radius: 12px;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(45deg, transparent 50%, var(--mut) 50%) calc(100% - 17px) 55% / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--mut) 50%, transparent 50%) calc(100% - 12px) 55% / 5px 5px no-repeat, var(--field);
 }

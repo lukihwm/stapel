@@ -84,7 +84,7 @@ window.Api = (() => {
       img: olCover(de && e.cover_i || d.cover_i), ger: de || undefined, isbn: e?.isbn?.find(i => i.length === 13), stars: d.ratings_average, log: d.readinglog_count, en: e?.language?.includes('eng') || undefined,
     });
   }
-  const JUNK = /lekt[üu]rehilf|supersummary|literaturanalyse|didaktisch|unterrichtseinheit|turbo-learning|k[öo]nigs erl[äa]uterung|interpretation|\bsummary of\b|study guide|sparknotes|zusammenfassung|unterrichts|arbeitsheft|lehrerheft|workbook|kalender|h[öo]rbuch/i;
+  const JUNK = /lekt[üu]rehilf|lekt[üu]reschl[üu]ssel|supersummary|literaturanalyse|didaktisch|unterrichtseinheit|turbo-learning|k[öo]nigs erl[äa]uterung|interpretation|\bsummary of\b|study guide|sparknotes|zusammenfassung|unterrichts|arbeitsheft|lehrerheft|workbook|kalender|h[öo]rbuch/i;
   async function olSearch(q, { sort = '', limit = 10, subj = false } = {}) {
     const b = await get(`${OL}/search.json?q=${encodeURIComponent(q)}&lang=de&limit=${limit}${sort ? '&sort=' + sort : ''}&fields=${FIELDS}`);
     const seen = new Set();
@@ -142,6 +142,8 @@ window.Api = (() => {
     return first === 'Roman' ? l.map(of).find(x => ['Science-Fiction', 'Fantasy', 'Krimi und Thriller', 'Horror', 'Historischer Roman'].includes(x)) || first : first;
   };
   const plain = t => new DOMParser().parseFromString(String(t || '').replace(/<br\s*\/?>|<\/p>/gi, '\n'), 'text/html').body.textContent.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  /* Schülerhilfen heißen bei Apple nur „Titel von Autor“, erst der Text verrät sie */
+  const study = (x, text) => { const t = fold(x.title), a = fold(String(x.author || '').split(',')[0]); return JUNK.test(x.title) || (!!a && t.endsWith(' von ' + a)) || /lekt[üu]reschl[üu]ssel|lekt[üu]rehilfe|abiturthema|k[öo]nigs erl[äa]uterung/i.test(String(text || '').slice(0, 400)); };
   const shopTitle = t => tidy(String(t || '').replace(/\s*[([](enhanced edition|[^()[\]]*(ausgabe|edition))[)\]]/gi, ''));
   /* Apple beantwortet diese Suche auf dem iPhone nicht. Dort fragt die Zwischenstelle in Supabase (relay), sobald es sie gibt.
      Ohne sie reichen die beiden anderen Quellen. */
@@ -659,7 +661,7 @@ window.Api = (() => {
     const b = APPLE ? await get(`https://itunes.apple.com/search?country=de&media=ebook&limit=200&term=${encodeURIComponent(name)}`, { timeout: 15000 }) : await relayNew(name);
     const last = lastName(name), first = fold(name).split(' ')[0], from = inDays(-210), to = inDays(450), seen = new Set(), out = [];
     const me = n => { const f = fold(n).split(' '); return f.at(-1) === last && (f.length < 2 || f[0][0] === first[0]); };
-    const rows = (b.results || []).filter(d => d.trackName && d.artistName && d.releaseDate > from && d.releaseDate < to && me(d.artistName.split(/\s*,\s*|\s+&\s+/)[0]) && german(d.description) && !BUNDLE.test(d.trackName) && !JUNK.test(d.trackName) && (comics || appleGenre(d.genres) !== 'Comic und Manga')).sort((p, q) => q.releaseDate.localeCompare(p.releaseDate));
+    const rows = (b.results || []).filter(d => d.trackName && d.artistName && d.releaseDate > from && d.releaseDate < to && me(d.artistName.split(/\s*,\s*|\s+&\s+/)[0]) && german(d.description) && !BUNDLE.test(d.trackName) && !study({ title: d.trackName, author: name }, d.description) && (comics || appleGenre(d.genres) !== 'Comic und Manga')).sort((p, q) => q.releaseDate.localeCompare(p.releaseDate));
     for (const d of rows) {
       const title = shopTitle(d.trackName), head = headOf(title), k = fold(head), y = +d.releaseDate.slice(0, 4); if (!k || seen.has(k) || seen.size > 5) continue; seen.add(k);
       /* Neuauflagen erkennt die Nationalbibliothek: Dann gibt es den Titel schon mit einem früheren Jahr */
@@ -908,7 +910,7 @@ window.Api = (() => {
   }
   return {
     cast, byActor, sameWho,
-    keys, kt, merge, tvGenres,
+    keys, kt, merge, study, tvGenres,
     search: (type, q, show, opt = {}) => type === 'book' ? searchBooks(q, show, opt) : searchScreens(type, q, opt),
     find: x => x.type === 'book' ? findBook(x) : findScreen(x),
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),

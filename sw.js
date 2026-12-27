@@ -1,9 +1,9 @@
 /* Offline und schneller Start: Die App-Dateien kommen sofort aus dem Speicher. Kurz nach dem Start holt der Hintergrund
    einen neuen Stand, immer alle Dateien zusammen, damit nie alte und neue gemischt laufen. Cover und Szenenbilder bleiben auf dem Gerät. */
 const SHELL = 'stapel-app-v1', PICS = 'stapel-bilder-v1', MAX = 2000;
-const FILES = ['./', 'index.html', 'style.css', 'config.js', 'api.js', 'store.js', 'app.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const FILES = ['./', 'index.html', 'style.css', 'config.js', 'api.js', 'store.js', 'app.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/logo-192.png'];
 /* fehlt eine davon, läuft die App trotzdem */
-const EXTRA = ['en.js', 'datenschutz.html', 'fonts/hanken-grotesk.woff2'];
+const EXTRA = ['icons/logo-180.png', 'en.js', 'datenschutz.html', 'fonts/hanken-grotesk.woff2'];
 /* mode: reload umgeht den Zwischenspeicher des Browsers, no-cache fragt nur nach, ob sich etwas geändert hat */
 async function refresh(mode, extra = true) {
   const c = await caches.open(SHELL), load = f => fetch(new Request(f, { cache: mode }));

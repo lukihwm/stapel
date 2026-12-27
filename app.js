@@ -243,6 +243,8 @@
     charts: {},
     goals: {},
     ge: false,
+    /* gewähltes Jahr beim Jahresziel, leer heißt: wie oben ausgewählt */
+    gn: '',
     view: null,
     friends: null,
     fr: null,
@@ -258,13 +260,27 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '27.12.2026, 16:52 Uhr';
+  const VERSION = '27.12.2026, 18:05 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 41,
+      d: '2026-12-27',
+      l: [['cover', 'Neues Logo', 'Fürs neue Symbol Stapel neu zum Home-Bildschirm legen.']],
+    },
+    {
+      n: 40,
+      d: '2026-12-27',
+      l: [
+        ['up', 'Jahresziel fürs nächste Jahr', 'In der Statistik neben „Jahresziel“ aufs Jahr tippen.'],
+        ['find', 'Vorschläge ohne Warten', '„Neue Vorschläge“ erscheinen jetzt sofort.', 'klein'],
+        ['cover', 'Keine Lektürehilfen mehr', 'Schülerhilfen fehlen jetzt unter „Neu für dich“.', 'klein'],
+      ],
+    },
     {
       n: 39,
       d: '2026-12-27',
@@ -811,6 +827,10 @@
   const kn = (k, n) => (n === 1 ? KD[k].one : KD[k].many),
     knd = (k) => KD[k].dat;
   /* Balken in Grün (im Plan) oder Gelb (etwas hinterher), der Strich zeigt, wo man heute sein müsste */
+  /* Im laufenden Jahr lässt sich schon das Ziel fürs nächste setzen */
+  const goalYear = () => (S.year === String(GY()) && S.gn === String(GY() + 1) ? S.gn : S.year);
+  const goalHead = (y) =>
+    `<h2>Jahresziel ${S.year === String(GY()) ? `<select id="gy" aria-label="Jahr des Ziels">${[GY(), GY() + 1].map((n) => `<option${String(n) === y ? ' selected' : ''}>${n}</option>`).join('')}</select>` : y}</h2>`;
   const goalBar = (y, k) => {
     const g = goal(y, k),
       n = inYear(y, k),
@@ -819,6 +839,7 @@
   };
   /* Einordnung nach dem Stand im Jahr. Weniger als ein ganzer Titel Rückstand gilt als im Plan. */
   const plan = (y, n, g, at = new Date()) => {
+    if (+y > at.getFullYear()) return ['Startet an Neujahr', ''];
     if (n >= g) return ['Geschafft', 'ok'];
     if (+y !== at.getFullYear()) return [`${g - n} zu wenig`, ''];
     const from = new Date(+y, 0, 1),
@@ -906,7 +927,7 @@
       for (const y of m[e.key]?.l || []) {
         if (!(y.date > from)) continue;
         if (k !== 'series') {
-          if (!has(y)) out.push({ ...y, reason: KEEP(y.author) + ', ' + when(y.date) });
+          if (!has(y) && !Api.study(y)) out.push({ ...y, reason: KEEP(y.author) + ', ' + when(y.date) });
           continue;
         }
         const x = e.x,
@@ -1897,7 +1918,7 @@
     document.body.insertAdjacentHTML(
       'beforeend',
       HTML(
-        `<aside id="home" class="home" data-o="${!!S.homeOpen}"><div class="hh"><img src="icons/icon-180.png" alt=""><span><strong>Stapel als App</strong><span class="sm">Leg dir Stapel auf den Home-Bildschirm.</span></span><button class="ic" data-a="homex" aria-label="Hinweis schließen">${ico('x')}</button></div>${S.homeOpen ? homeSteps() : '<button class="btn w" data-a="homeo">So geht’s</button>'}</aside>`,
+        `<aside id="home" class="home" data-o="${!!S.homeOpen}"><div class="hh"><img src="icons/logo-180.png" alt=""><span><strong>Stapel als App</strong><span class="sm">Leg dir Stapel auf den Home-Bildschirm.</span></span><button class="ic" data-a="homex" aria-label="Hinweis schließen">${ico('x')}</button></div>${S.homeOpen ? homeSteps() : '<button class="btn w" data-a="homeo">So geht’s</button>'}</aside>`,
       ),
     );
   }
@@ -1909,7 +1930,7 @@
     return false;
   };
   const startView = () =>
-    `<div class="login start"><img src="icons/icon-180.png" alt="" width="76" height="76"><h2>Mach Stapel zur App</h2><p class="lgt">Dein Konto ist angelegt. Leg dir Stapel jetzt auf den Home-Bildschirm, dann öffnet es sich wie jede andere App.</p>${homeSteps()}<button class="btn s w" data-a="startok">Später, weiter zu Stapel</button></div>`;
+    `<div class="login start"><img src="icons/logo-180.png" alt="" width="76" height="76"><h2>Mach Stapel zur App</h2><p class="lgt">Dein Konto ist angelegt. Leg dir Stapel jetzt auf den Home-Bildschirm, dann öffnet es sich wie jede andere App.</p>${homeSteps()}<button class="btn s w" data-a="startok">Später, weiter zu Stapel</button></div>`;
   /* Anmeldung */
   const uline = (a, t, m = 6) =>
     `<p style="margin-top:${m}px;text-align:center"><button type="button" data-a="${a}" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">${t}</button></p>`;
@@ -2058,7 +2079,7 @@
     const qn = list().filter((x) => x.status === 'quit' && (all || x.quit?.startsWith(S.year))).length,
       de = P.filter((x) => x.lang === 'de').length,
       en = P.filter((x) => x.lang === 'en').length,
-      gy = S.year,
+      gy = goalYear(),
       has2 = !all && KS.some((k) => goal(gy, k));
     const kv = (l, v) => `<div class="kv"><span class="mut">${l}</span><b class="num">${v}</b></div>`,
       kl = (l, x, v) =>
@@ -2106,13 +2127,13 @@
     all
       ? ''
       : S.ge
-        ? `<section class="sec"><h2>Jahresziel ${gy}</h2><form id="gf" class="fl" style="gap:14px"><div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))">${KS.map((k) => `<div><label class="lab" for="g-${k}">${KD[k].many}</label><input id="g-${k}" type="number" inputmode="numeric" min="0" max="999" value="${goal(gy, k) || ''}"></div>`).join('')}</div><button class="btn w">Ziel sichern</button></form></section>`
+        ? `<section class="sec">${goalHead(gy)}<form id="gf" class="fl" style="gap:14px"><div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))">${KS.map((k) => `<div><label class="lab" for="g-${k}">${KD[k].many}</label><input id="g-${k}" type="number" inputmode="numeric" min="0" max="999" value="${goal(gy, k) || ''}"></div>`).join('')}</div><button class="btn w">Ziel sichern</button></form></section>`
         : has2
-          ? `<section class="sec"><h2>Jahresziel ${gy}</h2>${KS.filter((k) => goal(gy, k))
+          ? `<section class="sec">${goalHead(gy)}${KS.filter((k) => goal(gy, k))
               .map((k) => `<div class="goal num">${goalBar(gy, k)}</div>`)
               .join('')}${+gy === Y && KS.some((k) => inYear(gy, k) < goal(gy, k)) ? '<p class="mut sm" style="margin:-4px 0 18px">Der Strich zeigt, wo du heute sein müsstest.</p>' : ''}<button class="btn s" data-a="ge">Ziel ändern</button></section>`
-          : +gy === Y
-            ? `<section class="sec"><h2>Jahresziel ${gy}</h2><p class="mut" style="margin:-6px 0 14px">Wie viele Bücher, Filme und Serien nimmst du dir vor?</p><button class="btn s" data-a="ge">Ziel setzen</button></section>`
+          : +gy >= Y
+            ? `<section class="sec">${goalHead(gy)}<p class="mut" style="margin:-6px 0 14px">Wie viele Bücher, Filme und Serien nimmst du dir vor?</p><button class="btn s" data-a="ge">Ziel setzen</button></section>`
             : '';
     if (none())
       return `<div class="top" style="margin-bottom:18px"><h1>Statistik</h1></div><div class="beg"><h2>Noch keine Zahlen</h2><p class="mut">Sobald du etwas einträgst, siehst du hier dein Jahr: Seiten, Genres und Bewertungen.</p>${firstBtn}</div>${zg}`;
@@ -2132,7 +2153,7 @@
     )
     .join('')}</div>
   ${hint ? `<p class="mut sm" style="margin-top:12px">${hint}</p>` : ''}
-  ${!all && P.length ? `<button class="wrap" data-a="recap"><span>Dein Jahr ${gy} im Rückblick</span>${ico('next')}</button>` : ''}
+  ${!all && P.length ? `<button class="wrap" data-a="recap"><span>Dein Jahr ${S.year} im Rückblick</span>${ico('next')}</button>` : ''}
   ${zg}
   <div class="cols"><section class="sec"><h2>Auf einen Blick</h2><div class="tiles num">${[
     [bk, 'book'],
@@ -3029,19 +3050,23 @@
     findPaint();
   }
   /* Vorschläge: was zu deinen bestbewerteten Titeln passt, häufig Genanntes zuerst */
+  /* gefundene ähnliche Titel am eigenen Titel merken, damit niemand zweimal darauf wartet */
+  const keepSim = (x, l) => {
+    const n = l.filter((y) => !same(y, x) && has(y)?.status !== 'done').slice(0, 8);
+    if (S.items[x.id] && S.items[x.id].sq !== SQ)
+      patchId(x.id, false, { similar: n.length ? n.map(strip) : undefined, sq: SQ });
+  };
   function recs() {
     const k = S.kind,
       t = taste(k).filter((x) => x.rating >= 3.5),
-      ready = (x) => x.sq === SQ && x.similar?.length > 5,
-      mix = t
-        .slice(3, 16)
-        .sort(() => Math.random() - 0.5)
-        .sort((a, b) => ready(b) - ready(a)),
-      /* fertige Vorschläge kosten nichts, neu gesucht wird höchstens zu drei Titeln */
-      seeds = [];
-    let fresh = k === 'book' ? 2 : 3;
-    for (const x of [...t.slice(0, 3), ...mix]) if (seeds.length < 9 && (ready(x) || fresh-- > 0)) seeds.push(x);
-    if (!seeds.length) {
+      ready = (x) => x.sq === SQ && x.similar?.length > 0,
+      mix = t.slice(3, 16).sort(() => Math.random() - 0.5),
+      /* Fertige Vorschläge liegen am Titel und kosten nichts. Den Rest sucht die App nebenbei, siehe unten.
+         Nur wenn noch zu wenig fertig ist, wird hier gesucht. */
+      done = [...t.slice(0, 3), ...mix].filter(ready).slice(0, 9),
+      open = done.length < 3 ? [...t.slice(0, 3), ...mix].filter((x) => x.sq !== SQ).slice(0, 3) : [],
+      seeds = [...done, ...open];
+    if (!t.length) {
       S.err.rec = `Bewerte zuerst ein paar ${KD[k].many}, dann kann die App etwas vorschlagen.`;
       render();
       return;
@@ -3052,17 +3077,31 @@
       async () => {
         const m = new Map(),
           old = new Set((S.recs[k]?.list || []).map((x) => kt(x.title)));
-        const res = [];
-        for (const g of seeds)
-          res.push([
-            g,
-            ready(g)
-              ? g.similar
-              : await Api.similar(g).catch((e) => {
-                  if (e.code === 'no_key') throw e;
-                  return [];
-                }),
-          ]);
+        const res = done.map((g) => [g, g.similar]);
+        if (open.length) {
+          const one = async (g) => {
+            const l = await Api.similar(g).catch((e) => {
+              if (e.code === 'no_key') throw e;
+              return null;
+            });
+            if (!l) return;
+            res.push([g, l]);
+            keepSim(g, l);
+            if (!l.length) throw new Error('leer');
+          };
+          /* Open Library lehnt gleichzeitige Abfragen ab, deshalb Bücher der Reihe nach. Der erste Fund reicht zum Zeigen,
+             der Rest läuft nebenbei weiter und liegt beim nächsten Mal bereit. */
+          let last = Promise.resolve();
+          const run = open.map((g) => (k === 'book' ? (last = last.catch(() => {}).then(() => one(g))) : one(g)));
+          const all = Promise.allSettled(run);
+          await Promise.race([all, new Promise((ok) => setTimeout(ok, 10000))]);
+          /* noch gar nichts da: auf den ersten Fund warten statt „nichts gefunden“ zu melden */
+          if (!res.some(([, l]) => l.length)) await Promise.race([all, Promise.any(run).catch(() => {})]);
+          if (!res.length) {
+            const bad = (await all).find((e) => e.reason?.code === 'no_key');
+            if (bad) throw bad.reason;
+          }
+        }
         /* Genres, die du besser oder schlechter bewertest als deinen Schnitt */
         const all = taste(k),
           avg = (l) => l.reduce((s, x) => s + x.rating, 0) / l.length,
@@ -5609,7 +5648,7 @@
       render();
     }
     if (f.id === 'gf') {
-      const y = S.year;
+      const y = goalYear();
       S.goals = {
         ...S.goals,
         [y]: {
@@ -5705,6 +5744,12 @@
     }
     if (t.id === 'fs') {
       S.fa.sort = t.value;
+      t.blur();
+      render();
+    }
+    if (t.id === 'gy') {
+      S.gn = t.value;
+      S.ge = false;
       t.blur();
       render();
     }
@@ -6726,9 +6771,7 @@
     if (!x) return;
     S.auto['s' + x.id] = 1;
     try {
-      const l = (await Api.similar(x)).filter((y) => !same(y, x) && has(y)?.status !== 'done').slice(0, 8);
-      if (S.items[x.id] && S.items[x.id].sq !== SQ)
-        patchId(x.id, false, { similar: l.length ? l.map(strip) : undefined, sq: SQ });
+      keepSim(x, await Api.similar(x));
     } catch {
       likeAt = Date.now() + 3e5;
     }
@@ -6773,6 +6816,17 @@
     if (!document.hidden && Date.now() - recAt > 18e4) loadRecs();
     if (!document.hidden && route() === 'freunde' && Date.now() - feedAt > 12e4) loadFeed();
   }, 15000);
+  /* Jahreswechsel bei offener App: Statistik, Balken und Jahresziel springen aufs neue Jahr */
+  let yearNow = GY();
+  const newYear = () => {
+    if (document.hidden || yearNow === GY() || S.edit || S.ge) return;
+    if (S.year === String(yearNow)) S.year = String(GY());
+    yearNow = GY();
+    S.gn = '';
+    soft();
+  };
+  setInterval(newYear, 3e4);
+  document.addEventListener('visibilitychange', newYear);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && route() === 'freunde' && Date.now() - feedAt > 2e4) loadFeed();
     if (!document.hidden && Date.now() - recAt > 2e4) {
