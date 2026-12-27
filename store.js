@@ -201,6 +201,8 @@ window.Store = (() => {
     async friendPrivacy(show) { const { data, error } = await sb.rpc('friend_privacy', show === undefined ? {} : { show }); if (error) fail(error); return data; },
     /* Kurzrezensionen gibt es erst mit dem SQL zu Update 27. null heißt: noch nicht vorhanden. */
     async reviews() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('friend_reviews'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
+    /* Neues von Freunden gibt es erst mit dem SQL zu Update 39. null heißt: noch nicht vorhanden. */
+    async feed() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('friend_feed'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
     /* Melden und Blockieren gibt es erst mit dem SQL zu Update 28. null heißt: noch nicht vorhanden. */
     async blocks() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('my_blocks'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
     async block(other) { const { error } = await sb.rpc('block_person', { other }); if (error) fail(error); },

@@ -643,53 +643,7 @@ window.Api = (() => {
       return drop({ type: 'book', title, titleEn: '', author: who, year: +(d.releaseDate || '').slice(0, 4) || undefined, genre: g, img: d.artworkUrl100?.replace(/\/\d+x\d+bb/, '/400x400bb'), score: Math.min(cos * 9, 1.8) + (g === x.genre ? .8 : -.4) - (NONFIC.includes(g) !== NONFIC.includes(x.genre) ? .8 : 0) - (/^(Kinder|Jugend)buch$/.test(g) && !/^(Kinder|Jugend)buch$/.test(x.genre) ? .8 : 0) + (d.averageUserRating - 4) * 1.2 + Math.log10(d.userRatingCount) / 3 });
     }).filter(e => e?.score > .9).sort((p, q) => q.score - p.score).slice(0, 24);
   }
-  /* Bestenliste für Bücher. Open Library kennt kaum neue deutsche Bücher, deshalb liegt für einzelne Jahre eine fertige
-     Liste bei (bestenliste.json): deutsche Bücher mit den Bewertungen aus Apple Books. Zeile: Titel, Autor, Jahr, Zahl der
-     Bewertungen, Sterne, Genre, Cover. */
   const NONFIC = ['Biografie', 'Sachbuch', 'Geschichte und Politik', 'Wissenschaft und Technik', 'Wirtschaft', 'Psychologie und Ratgeber'];
-  let shelf;
-  const bestFile = () => shelf ||= get('bestenliste.json', { timeout: 20000 }).catch(() => null);
-  /* Wenige Bewertungen zählen weniger: Jedes Buch startet mit 20 gedachten Bewertungen im Durchschnitt aller Bücher */
-  function ranked(rows, art, genre) {
-    const n = rows.reduce((m, b) => m + b[3], 0) || 1, mean = rows.reduce((m, b) => m + b[3] * b[4], 0) / n, score = b => (b[3] * b[4] + 20 * mean) / (b[3] + 20);
-    return rows.filter(b => genre ? b[5] === genre : art === 'sach' ? NONFIC.includes(b[5]) : art === 'fikt' ? !NONFIC.includes(b[5]) : true).sort((p, q) => score(q) - score(p) || q[3] - p[3])
-      .map(b => drop({ type: 'book', title: b[0], titleEn: '', author: b[1], year: b[2], stars: b[4], count: b[3], genre: b[5], img: b[6] ? `https://is1-ssl.mzstatic.com/image/thumb/${b[6]}/400x400bb.jpg` : undefined }));
-  }
-  /* Bücher eines Jahres im deutschen Apple-Katalog. Die Jahreszahl im Suchwort trifft das Erscheinungsdatum. */
-  async function harvest(year) {
-    if (!shopOn()) return [];
-    const words = ['thriller', 'krimi', 'fantasy', 'liebesroman', 'historischer roman', 'biografie', 'roman', 'belletristik', 'sachbuch', 'ratgeber', 'politik'], rows = [], seen = new Set(); let bad = 0;
-    const one = async t => {
-      const b = await shopGet(t + ' ' + year, 200, 15000).catch(() => { bad++; return {}; });
-      for (const d of b.results || []) {
-        if (!(d.releaseDate || '').startsWith(year) || !(d.userRatingCount > 4) || !d.trackName || !d.artistName || !german(d.description) || JUNK.test(d.trackName) || /leseprobe|sammelband|bundle|gesamtausgabe|trilogie/i.test(d.trackName)) continue;
-        const title = shopTitle(d.trackName), who = d.artistName.split(/\s*,\s*|\s+&\s+/)[0], k = fold(headOf(title)) + '|' + lastName(who); if (seen.has(k)) continue; seen.add(k);
-        rows.push([title, who, +year, d.userRatingCount, d.averageUserRating, appleGenre(d.genres), (d.artworkUrl100 || '').replace(/^https:\/\/[^/]+\/image\/thumb\//, '').replace(/\/\d+x\d+bb\.\w+$/, '')]);
-      }
-    };
-    /* über die Zwischenstelle nur sieben Suchwörter, damit die Grenze von Apple für die normale Suche reicht */
-    if (!APPLE) words.splice(0, words.length, 'roman', 'thriller', 'fantasy', 'sachbuch', 'krimi', 'liebesroman', 'biografie');
-    while (words.length && bad < 3) await Promise.all(words.splice(0, 3).map(one));
-    return bad > 2 ? [] : rows.sort((p, q) => q[3] - p[3]).slice(0, 250);
-  }
-  async function bestBooks({ year, art, genre }, own) {
-    if (+year || year === '2010er') {
-      const f = await bestFile(), all = (f?.b || []).filter(b => year === '2010er' ? b[2] > 2009 && b[2] < 2020 : b[2] === +year), rows = all.length > 19 ? all : own?.b || [];
-      const l = rows.length > 19 ? ranked(rows, art, genre) : [];
-      if (l.length) return Object.assign(l, { stand: all.length > 19 ? f.stand : own.at });
-    }
-    const now = TODAY().getFullYear(), dec = /^(\d{4})er$/.exec(year)?.[1], y = +year;
-    const when = dec ? `first_publish_year:[${dec} TO ${+dec + 9}]` : y ? `first_publish_year:${y}` : '';
-    const sub = SUBJECT.find(s => s[0] === genre)?.[2];
-    const what = sub ? `subject:"${sub}"` : genre === 'Roman' || art === 'fikt' ? 'subject:fiction' : genre === 'Sachbuch' || art === 'sach' ? '-subject:fiction' : '';
-    const steps = y >= now - 1 ? [[4, 40], [1, 2]] : y ? [[25, 100], [6, 40], [2, 10]] : [[genre ? 60 : 200, 300], [20, 100]], r = [], seen = new Set();
-    /* erst die strenge Auswahl, reicht sie nicht für hundert Titel, mit weniger Bewertungen auffüllen */
-    for (const [n, log] of steps) {
-      for (const x of await olSearch(`${when} ${what} language:ger ratings_count:[${n} TO *] readinglog_count:[${log} TO *]`.trim(), { sort: 'rating', limit: 100 })) if (!seen.has(x.ol) && seen.add(x.ol)) r.push(x);
-      if (r.length >= 60) break;
-    }
-    return r.slice(0, 100);
-  }
   const thumb = u => u?.replace(/\/\d+x\d+bb/, '/400x400bb');
   /* Meistgekauft bei Apple Books in Deutschland, die Liste kommt über die Zwischenstelle */
   function soldBooks(rows) {
@@ -960,8 +914,7 @@ window.Api = (() => {
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
-    best: (type, f, own) => type === 'book' ? bestBooks(f, own) : bestScreen(type, f),
-    harvest, bestFile, streams, englishText,
+    best: bestScreen, streams, englishText,
     trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, newBooks, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),
