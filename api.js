@@ -388,9 +388,17 @@ window.Api = (() => {
     if (first && !all.length && bad) throw new Error('Quelle nicht erreichbar');
     return all;
   }
+  /* Titel ohne Untertitel. Die Nationalbibliothek liefert ihn hier immer ohne, gesucht wird aber mit allen Wörtern des ganzen Titels,
+     deshalb trifft der Vergleich trotzdem den richtigen Band. */
+  const bare = t => fold(String(t || '').split(/\s*:\s+|\s+[-\u2013\u2014]\s+|\.\s+(?=[A-ZÄÖÜ])/)[0]);
   async function dnbOne(x) {
     const l = raws(String(x.author || '').split(',')[0]).pop(), t = raws(x.title); if (!l || !t.length) return;
-    return (await dnb([...t.map(v => 'tit=' + v), 'per=' + l].join(' and '), 20)).find(y => fold(y.title) === fold(x.title));
+    return (await dnb([...t.map(v => 'tit=' + v), 'per=' + l].join(' and '), 20)).find((y, i, a) => fold(y.title) === fold(x.title) || (!a.some(z => fold(z.title) === fold(x.title)) && bare(y.title) === bare(x.title)));
+  }
+  /* nur die Seitenzahl: Nationalbibliothek, dann Open Library, dann Google. undefined heißt: niemand kennt sie. */
+  async function pagesOf(x) {
+    let bad = 0; const ok = n => n > 20 && n < 5000 ? n : 0, no = () => { bad++; };
+    return ok((await dnbOne(x).catch(no))?.pages) || ok((await findBook(x).catch(no))?.pages) || ok((await google(x).catch(() => null))?.pages) || (bad ? Promise.reject(new Error('Quelle nicht erreichbar')) : undefined);
   }
   async function findBook(x) {
     if (x.isbn) { const r = await olSearch('isbn:' + x.isbn, { limit: 1 }).catch(() => []); if (r[0]) return r[0]; }
@@ -458,6 +466,12 @@ window.Api = (() => {
     return v && { text: v.description.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''), url: v.infoLink?.replace(/^http:/, 'https:'), pages: v.pageCount };
   }
   const english = t => (String(t).match(/\b(the|and|is|of|with|his|her|to|in|that)\b/gi) || []).length > Math.max(2, String(t).split(' ').length / 14);
+  /* deutscher Text? Es zählt die Sprache mit den meisten kleinen Wörtern. Früher reichte ein einziges „den“, das es auch im Schwedischen
+     und Türkischen gibt, so kamen fremde Ausgaben unter „Neu für dich“. */
+  const TONGUE = ['der|die|das|und|ist|ein|eine|einen|einer|einem|nicht|mit|von|dem|des|sich|auf|für|im|zu|wird|als|auch|sie|er|aus|nach', 'the|and|is|of|a|with|his|her|to|in|that|for', 'och|att|som|är|på|ett|en|för|av|hon|han|inte|det|till|sig', 'og|er|som|på|et|en|av|af|hun|han|ikke|det|til|seg|sig', 've|bir|bu|için|ile|çok|daha|olan|gibi|kadar|onun|ne', 'ja|on|että|hän|oli|ei|joka|kun|mutta|hänen|se', 'de|het|een|en|van|is|zijn|niet|haar|dat|met|op', 'le|la|les|et|une|un|des|est|dans|que|qui|pour|il|elle', 'el|la|los|las|y|una|un|que|de|en|con|su|por|es', 'il|la|di|e|che|un|una|per|con|non|del|si|è', 'i|w|na|z|że|się|nie|do|jest|to|jego|jej'].map(w => new Set(w.split('|')));
+  const deutsch = t => { const w = String(t || '').toLowerCase().split(/[^\p{L}]+/u).slice(0, 220), n = TONGUE.map(l => w.filter(v => l.has(v)).length); return n[0] > 1 && n.slice(1).every(v => v < n[0]); };
+  /* Buchstaben, die es in deutschen Buchtiteln nicht gibt */
+  const foreign = t => /[åøæşğıİłśżźńřőűõãșțđ]/i.test(String(t || '').normalize('NFC'));
   const german = t => (String(t).match(/\b(der|die|das|und|ist|ein|eine|nicht|mit|von|den|sich)\b/gi) || []).length > (String(t).match(/\b(the|and|is|of|a|with|his|her|to)\b/gi) || []).length;
 
   /* Inhaltstext gezielt suchen, wenn einer fehlt oder nur ein kurzer Lexikonsatz da ist.
@@ -656,12 +670,17 @@ window.Api = (() => {
   /* ---- Neu für dich ---- was höchstens sieben Monate alt ist oder angekündigt wurde */
   const inDays = n => { const d = TODAY(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const BUNDLE = /bundle|sammelband|leseprobe|gesamtausgabe|schuber|trilogie|\b\d ?in ?1\b|kommentierte|schmuckausgabe|einfacher sprache|b[äa]nde? \d+ ?(-|–|bis|und|&) ?\d+/i;
+  /* mehrere Bücher in einem Band: drei Titel hintereinander oder zwei andere Bücher derselben Person im Titel */
+  const PART = /^(ein |der |die |das )?(\S+-?)?(band|teil|buch|roman|thriller|krimi|kriminalroman|novelle|fall|folge|staffel)\b/i;
+  const bundle = (t, others = []) => { const p = String(t || '').replace(/^[^:]{3,40}:\s*/, '').split(/\s+[-–—+|\/]\s+/).filter(v => v.length > 3 && !PART.test(v)), k = ' ' + fold(t) + ' '; return BUNDLE.test(t) || p.length > 2 || new Set(others.map(o => fold(headOf(o))).filter(o => o.length > 4 && o !== fold(headOf(t)) && k.includes(' ' + o + ' '))).size > 1; };
+  const MANY = /sammelband|\b\d ?-? ?in ?-? ?(1|einem)\b|(zwei|drei|vier|fünf|beiden|alle|\d) (\S+ )?(romane|bücher|bände|krimis|thriller|fälle|teile) (der reihe )?in einem/i;
   async function newBooks(name, comics) {
     if (!APPLE && !relayNew) throw Object.assign(new Error('Zwischenstelle fehlt'), { code: 'no_sql' });
     const b = APPLE ? await get(`https://itunes.apple.com/search?country=de&media=ebook&limit=200&term=${encodeURIComponent(name)}`, { timeout: 15000 }) : await relayNew(name);
     const last = lastName(name), first = fold(name).split(' ')[0], from = inDays(-210), to = inDays(450), seen = new Set(), out = [];
     const me = n => { const f = fold(n).split(' '); return f.at(-1) === last && (f.length < 2 || f[0][0] === first[0]); };
-    const rows = (b.results || []).filter(d => d.trackName && d.artistName && d.releaseDate > from && d.releaseDate < to && me(d.artistName.split(/\s*,\s*|\s+&\s+/)[0]) && german(d.description) && !BUNDLE.test(d.trackName) && !study({ title: d.trackName, author: name }, d.description) && (comics || appleGenre(d.genres) !== 'Comic und Manga')).sort((p, q) => q.releaseDate.localeCompare(p.releaseDate));
+    const all = (b.results || []).filter(d => d.trackName && d.artistName && me(d.artistName.split(/\s*,\s*|\s+&\s+/)[0])).map(d => shopTitle(d.trackName));
+    const rows = (b.results || []).filter(d => d.trackName && d.artistName && d.releaseDate > from && d.releaseDate < to && me(d.artistName.split(/\s*,\s*|\s+&\s+/)[0]) && deutsch(plain(d.description)) && !foreign(d.trackName) && !bundle(d.trackName, all) && !MANY.test(plain(d.description).slice(0, 600)) && !study({ title: d.trackName, author: name }, d.description) && (comics || appleGenre(d.genres) !== 'Comic und Manga')).sort((p, q) => q.releaseDate.localeCompare(p.releaseDate));
     for (const d of rows) {
       const title = shopTitle(d.trackName), head = headOf(title), k = fold(head), y = +d.releaseDate.slice(0, 4); if (!k || seen.has(k) || seen.size > 5) continue; seen.add(k);
       /* Neuauflagen erkennt die Nationalbibliothek: Dann gibt es den Titel schon mit einem früheren Jahr */
@@ -670,6 +689,35 @@ window.Api = (() => {
       if (out.length > 2) break;
     }
     return out;
+  }
+  /* Neuerscheinungen eines Genres. Apples Katalog ist voll von Selbstverlegtem, deshalb zählt nur, wessen andere Bücher schon viele
+     bewertet haben. Das kostet je Person eine Abfrage, also langsam im Hintergrund. hit bekommt jeden Zwischenstand. */
+  async function newGenre(genre, { skip = new Set(), like = '', hit, pause = APPLE ? 6000 : 4500, votes = 40, max = 12 } = {}) {
+    const w = WORD[genre]; if (!w || (!APPLE && !relayNew)) return [];
+    const nap = n => new Promise(r => setTimeout(r, pause * n)), y = TODAY().getFullYear(), from = inDays(-150), to = inDays(300), rows = [];
+    for (const v of [y, y + 1]) { const b = APPLE ? await get(`https://itunes.apple.com/search?country=de&media=ebook&limit=200&term=${encodeURIComponent(w + ' ' + v)}`, { timeout: 15000 }) : await relayNew(w + ' ' + v); rows.push(...(b.results || []).map((d, i) => ({ ...d, i }))); await nap(1); }
+    const bag = t => new Set(fold(plain(t)).split(' ').filter(v => v.length > 4 && !STOP.has(v)).map(v => v.slice(0, 7))), own = bag(like), who = d => d.artistName.split(/\s*,\s*|\s+&\s+/)[0].trim(), name = new Set(), title = new Set();
+    const l = rows.filter(d => d.trackName && d.artistName && d.artworkUrl100 && d.releaseDate > from && d.releaseDate < to && appleGenre(d.genres) === genre && who(d).split(' ').length > 1 && !skip.has(fold(who(d))) && deutsch(plain(d.description)) && !foreign(d.trackName) && !JUNK.test(d.trackName) && !bundle(d.trackName) && !MANY.test(plain(d.description)) && !study({ title: d.trackName, author: who(d) }, d.description))
+      .map(d => { const b = bag(d.description); let n = 0; for (const t of b) if (own.has(t)) n++; return { d, who: who(d), t: shopTitle(d.trackName), s: n / Math.sqrt(b.size || 1) * 2 - d.i / 60 + (/bestseller/i.test(d.description) ? 1 : 0) }; })
+      .sort((p, q) => q.s - p.s).filter(e => { const a = fold(e.who), k = fold(headOf(e.t)); return k && !name.has(a) && !title.has(k) && name.add(a) && title.add(k); }).slice(0, 30);
+    const out = [];
+    for (const e of l) {
+      if (out.length >= max) break;
+      let b; try { b = await shopOnce(e.who); } catch { await nap(4); continue; }
+      const mine = (b.results || []).filter(d => d.trackName && d.artistName && fold(who(d)) === fold(e.who)), k = fold(headOf(e.t));
+      /* denselben Titel gab es schon: Neuauflage */
+      const again = mine.some(d => fold(headOf(shopTitle(d.trackName))) === k && d.releaseDate < from);
+      if (!again && mine.reduce((n, d) => n + (d.userRatingCount || 0), 0) >= votes) { out.push(drop({ type: 'book', title: e.t, titleEn: '', author: e.who, genre, year: +e.d.releaseDate.slice(0, 4), img: thumb(e.d.artworkUrl100), date: e.d.releaseDate.slice(0, 10) })); hit?.(out.slice()); }
+      await nap(1);
+    }
+    return out;
+  }
+  /* neue Filme und neu gestartete Serien eines Genres, die beliebtesten zuerst */
+  async function newScreens(type, genre) {
+    const k = kind(type), g = genreIds[k][genre]; if (!g) return [];
+    const day = k === 'tv' ? 'first_air_date' : 'primary_release_date', from = inDays(-120), to = inDays(150);
+    const b = await tmdb('discover/' + k, { with_genres: g, sort_by: 'popularity.desc', include_adult: 'false', region: 'DE', [day + '.gte']: from, [day + '.lte']: to, ...(k === 'tv' ? { without_genres: '10767,10763,10764,10766' } : { without_genres: '99' }) });
+    return (b.results || []).filter(d => d.poster_path && LATIN.test(d.title || d.name || '') && !foreign(d.title || d.name)).slice(0, 14).map(d => ({ ...card(d, type), genre, date: d.release_date || d.first_air_date })).filter(d => d.date);
   }
   async function trendingBooks() {
     const b = await get(`${OL}/trending/weekly.json?limit=100`, { timeout: 25000 }), seen = new Set();
@@ -909,15 +957,15 @@ window.Api = (() => {
     return out;
   }
   return {
-    cast, byActor, sameWho,
-    keys, kt, merge, study, tvGenres,
+    cast, byActor, sameWho, pages: pagesOf,
+    keys, kt, merge, study, foreign, bundle, deutsch, fold, tvGenres,
     search: (type, q, show, opt = {}) => type === 'book' ? searchBooks(q, show, opt) : searchScreens(type, q, opt),
     find: x => x.type === 'book' ? findBook(x) : findScreen(x),
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
     best: bestScreen, streams, englishText,
-    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, newBooks, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
+    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, newBooks, newGenre, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),
   };

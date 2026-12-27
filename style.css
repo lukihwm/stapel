@@ -1118,13 +1118,672 @@ blockquote footer button {
   color: var(--ink);
   background: var(--field);
 }
-.shelf {
+/* Bücherregal aus Holz. Jedes Brett ist 214 hoch, dazu das Holz darunter */
+.wood {
+  --h: 214px;
+  position: relative;
+  margin-top: 10px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wood.gr {
+  --h: 250px;
+}
+.hr {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  margin-top: 26px;
-  border-bottom: 7px solid light-dark(#111, #4a4a4a);
-  box-shadow: 0 9px 9px -7px light-dark(#0005, #000);
+  height: var(--h);
+}
+.hr.leer {
+  height: 0;
+  margin: 0;
+}
+.hr.leer::after {
+  display: none;
+}
+.hA .hr {
+  margin-bottom: 15px;
+}
+.hA .hr::after {
+  content: '';
+  position: absolute;
+  left: -14px;
+  right: -14px;
+  top: 100%;
+  height: 15px;
+  border-radius: 3px;
+  background:
+    linear-gradient(#fff5, #fff0 25%, #0000 60%, #0003),
+    url(holz/eiche.jpg) 0 40%/520px #c79a63;
+  box-shadow: 0 14px 16px -8px light-dark(#0005, #000a);
+}
+.hB,
+.hC {
+  margin-inline: -14px;
+  padding: 12px 12px 0;
+  border-radius: 8px;
+  box-shadow:
+    0 10px 24px light-dark(#0004, #0006),
+    inset 0 0 0 1px #0002,
+    inset 0 2px 0 #fff3;
+}
+.hB {
+  background: url(holz/nussbaum.jpg) 0 0/600px #5a3a28;
+}
+.hC {
+  background: url(holz/birke.jpg) 0 0/600px #ead2ab;
+}
+.hB .hr,
+.hC .hr {
+  margin-bottom: 13px;
+  padding-inline: 6px;
+}
+.hB .hr {
+  background:
+    radial-gradient(90% 70% at 50% 0, #ffcf8a55, #0000 75%),
+    linear-gradient(#000b, #0000 26%),
+    linear-gradient(90deg, #000b, #0000 7%, #0000 93%, #000b),
+    url(holz/nussbaum-dunkel.jpg) 0 20%/640px #3a251a;
+}
+.hC .hr {
+  background:
+    linear-gradient(#5a3c1c66, #0000 26%),
+    linear-gradient(90deg, #5a3c1c66, #0000 7%, #0000 93%, #5a3c1c66),
+    url(holz/birke-hell.jpg) 0 20%/640px #f3ead9;
+}
+.hB .hr:last-child,
+.hC .hr:last-child {
+  margin-bottom: 0;
+  border-bottom: 13px solid transparent;
+  background-clip: padding-box;
+  height: calc(var(--h) + 13px);
+}
+/* breite Bildschirme: Maserung größer, sonst sieht man, wo sie sich wiederholt */
+.gr.hB,
+.gr.hC {
+  background-size: 1100px;
+}
+.gr.hB .hr {
+  background-size: auto, auto, auto, 1100px;
+}
+.gr.hC .hr {
+  background-size: auto, auto, 1100px;
+}
+/* Jahresschild am Brett, an der Stelle des neuesten Buchs aus dem Jahr */
+.jp {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 2px);
+  font-size: 9.5px;
+  line-height: 11px;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #4a3418;
+  background: linear-gradient(#f3d68c, #d5aa4c);
+  border-radius: 2px;
+  padding: 0 5px;
+  box-shadow: 0 1px 1px #0005;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.jc {
+  margin-top: 6px;
+}
+.dk {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 0;
+  -webkit-touch-callout: none;
+}
+.dk svg {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+}
+.dk[data-a='dk'] {
+  cursor: grab;
+}
+/* größere Fläche für den Finger */
+.dk::before {
+  content: '';
+  position: absolute;
+  inset: -6px -4px 0;
+}
+.dk.sel::after {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: -11px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px #0008;
+}
+.dko .dk[data-a='dk'] {
+  touch-action: none;
+}
+.dk.up {
+  position: fixed;
+  z-index: 25;
+  left: 0;
+  top: 0;
+  margin: 0 !important;
+  cursor: grabbing;
+  touch-action: none;
+  will-change: transform;
+}
+.dk.up svg {
+  animation: hov 1.5s ease-in-out infinite alternate;
+}
+.dk.up.ab svg {
+  animation: none;
+}
+@keyframes hov {
+  from {
+    transform: scale(1.12) translateY(-5px) rotate(-1.5deg);
+  }
+  to {
+    transform: scale(1.12) translateY(-11px) rotate(1.5deg);
+  }
+}
+.lk {
+  flex: none;
+  height: 1px;
+}
+.mv .jp {
+  opacity: 0;
+}
+.mv .sp {
+  transition: rotate 0.3s;
+}
+.mv .sp.nl {
+  rotate: -2.2deg;
+}
+.mv .sp.nr {
+  rotate: 2.2deg;
+  transform-origin: 100% 100%;
+}
+.tip {
+  position: absolute;
+  z-index: 6;
+  width: max-content;
+  max-width: 230px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 14px;
+  padding: 10px 14px 11px;
+  line-height: 1.25;
+  animation: tip 0.26s cubic-bezier(0.3, 1.45, 0.45, 1);
+}
+.tip b,
+.tip small {
+  display: block;
+}
+.tip b {
+  font-size: 15px;
+}
+.tip small {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.tip .st {
+  display: block;
+  margin-top: 7px;
+  background: linear-gradient(to right, var(--bg) var(--r), var(--mut) var(--r));
+}
+.tip button {
+  min-height: 40px;
+  margin-bottom: -6px;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.tip::after {
+  content: '';
+  position: absolute;
+  left: var(--a);
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: inherit;
+  rotate: 45deg;
+  border-radius: 2px;
+}
+.tip.un::after {
+  bottom: auto;
+  top: -5px;
+}
+@keyframes tip {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+/* Sammlung der Dekostücke, liegt über dem Menü */
+#dktray {
+  position: fixed;
+  z-index: 8;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border-top: 1px solid var(--line);
+  padding: 8px 0 calc(10px + env(safe-area-inset-bottom));
+  animation: trin 0.32s cubic-bezier(0.2, 0.85, 0.25, 1);
+  user-select: none;
+  -webkit-user-select: none;
+}
+@keyframes trin {
+  from {
+    translate: 0 60%;
+    opacity: 0;
+  }
+}
+.dko #app {
+  padding-bottom: calc(355px + env(safe-area-inset-bottom));
+}
+.dko #toast {
+  bottom: calc(300px + env(safe-area-inset-bottom));
+}
+.dth,
+.dtf {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.dth span {
+  margin-right: auto;
+}
+.dth button {
+  min-height: 44px;
+  font-weight: 650;
+  padding-left: 12px;
+}
+.dti {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 20px 6px;
+  touch-action: pan-x;
+}
+.dti button {
+  position: relative;
+  flex: none;
+  width: 88px;
+  height: 106px;
+  padding: 8px 3px 8px;
+  border-radius: 16px;
+  background: var(--field);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.1;
+  touch-action: pan-x;
+}
+.dti em,
+.dkn em {
+  display: block;
+}
+.dti em.ef {
+  padding-bottom: 34px;
+}
+.dti svg,
+.dkn svg {
+  display: block;
+  overflow: visible;
+}
+.dti button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.dti .on em {
+  opacity: 0.35;
+}
+.dti .on::after {
+  content: '✓';
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--p2);
+  color: #000;
+  font-size: 12px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+.dti .zu {
+  color: var(--mut);
+}
+.dti .zu em {
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+.dtf {
+  min-height: 58px;
+}
+/* Gläser: eins zur Wahl */
+.dti {
+  align-items: stretch;
+}
+.fg {
+  flex: none;
+  border-radius: 16px;
+  background: light-dark(#e6f3fa, #10252f);
+  padding: 7px 4px 0;
+}
+.fg > b {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+.fg small {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: light-dark(#48697a, #9cc0d1);
+}
+.fg > div {
+  display: flex;
+}
+.fg button {
+  width: 69px;
+  height: 85px;
+  padding: 0 0 5px;
+  gap: 3px;
+  background: none;
+  font-size: 10.5px;
+}
+.fg button[aria-pressed='true'] {
+  box-shadow: none;
+}
+.fg .on::after {
+  content: none;
+}
+.fg .on em {
+  opacity: 1;
+}
+.fg.da button:not(.on, .zu) em {
+  opacity: 0.6;
+}
+.fo {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid light-dark(#7fa3b5, #6d93a5);
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+}
+.fg .on .fo {
+  border-color: var(--ink);
+}
+.fg .on .fo::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.fg .zu .fo {
+  border-style: dashed;
+  opacity: 0.6;
+}
+/* Holz wechseln, ohne das Regal zu verlassen */
+.dtw {
+  max-width: 980px;
+  margin: 4px auto 0;
+  padding: 4px 13px 0 20px;
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.dtw b {
+  margin-right: auto;
+  font-weight: 650;
+}
+.dtw span {
+  margin-right: 6px;
+}
+.dtw button {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+}
+.dtw i {
+  margin: 0;
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0003;
+}
+.dtw button[aria-pressed='true'] i {
+  box-shadow:
+    0 0 0 2.5px var(--bg),
+    0 0 0 4.5px var(--ink);
+}
+.chz {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chz .chips {
+  flex: 1;
+  min-width: 0;
+}
+.chz:has(.pl) .chips {
+  margin-right: 0;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 20px), #0000);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), #0000);
+}
+.chip.pl {
+  width: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.dtf div {
+  flex: 1;
+  line-height: 1.25;
+}
+.dtf b,
+.dtf small {
+  display: block;
+}
+.dtf b {
+  font-size: 15px;
+}
+.dtf small {
+  font-size: 13px;
+  color: var(--mut);
+}
+.dtf button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 650;
+  font-size: 14px;
+}
+.dtd {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  font-weight: 650;
+  font-size: 17px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s;
+}
+.go .dtd {
+  opacity: 0.93;
+}
+.hit .dtd {
+  opacity: 1;
+  background: var(--p4);
+  color: #000;
+}
+/* Neues Stück erreicht */
+.dkn {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  margin: 22px 0 24px;
+}
+.dkn > div {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+}
+.dkn em {
+  animation: dkn 0.6s 0.1s cubic-bezier(0.3, 1.45, 0.45, 1) both;
+}
+.dkn em.ef {
+  padding-bottom: 76px;
+}
+.dkn b {
+  font-size: 20px;
+  margin-top: 16px;
+}
+.dkn small {
+  font-size: 15px;
+  color: var(--mut);
+}
+.dkn.vi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 10px;
+}
+.dkn.vi b {
+  font-size: 16px;
+  margin-top: 10px;
+}
+.dkn.vi small {
+  font-size: 13px;
+  line-height: 1.3;
+}
+.dkn.vi em.ef {
+  padding-bottom: 44px;
+}
+@keyframes dkn {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+/* Titelseite: Sprache und Empfehlen in einer Zeile */
+.lgx {
+  align-items: end;
+}
+.lgx > div {
+  position: relative;
+}
+.lgx > div::after {
+  content: '▾';
+  position: absolute;
+  right: 16px;
+  bottom: 13px;
+  color: var(--mut);
+  pointer-events: none;
+}
+.lgx > .btn {
+  width: 100%;
+  min-height: 50px;
+}
+.tog small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--mut);
+}
+.tog small svg {
+  width: 14px;
+  height: 14px;
+}
+.tog + .tog {
+  margin-top: 0;
+  border-top: 0;
+}
+.meta .lk2 {
+  min-height: 32px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.prv {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+}
+.prv svg {
+  width: 14px;
+  height: 14px;
+}
+/* Freundesseite: Überschrift und Umschalter in einer Zeile */
+.look.fsl h2 {
+  margin-right: auto;
+}
+/* Holz auswählen */
+.hz {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.hz button {
+  display: grid;
+  gap: 8px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 550;
+}
+.hz i {
+  display: block;
+  height: 72px;
+  margin: 0;
+  padding: 0;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px #0002;
+}
+:is(.hz, .dtw) .hA {
+  background: url(holz/eiche.jpg) 0 40%/420px #c79a63;
+}
+.hz button[aria-pressed='true'] i {
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--ink);
 }
 .sp,
 .bk {
@@ -1554,17 +2213,6 @@ nav a[aria-current] svg {
   font-size: 21px;
   letter-spacing: -0.01em;
   line-height: 1.2;
-}
-.minis {
-  display: flex;
-}
-.minis .cv {
-  width: 44px;
-  margin-left: -14px;
-  box-shadow: 0 0 0 2px var(--bg);
-}
-.minis .cv:first-child {
-  margin-left: 0;
 }
 .out nav {
   display: none;
@@ -2763,6 +3411,46 @@ nav a.dot::after {
   color: #000;
 }
 /* Neues von Freunden */
+/* Freunde nebeneinander */
+.fro {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  margin: 0 -20px 14px;
+  padding: 4px 20px 8px;
+  scrollbar-width: none;
+}
+.fro::-webkit-scrollbar {
+  display: none;
+}
+.fro > button {
+  flex: none;
+  width: 64px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.fro .av,
+.fro .pl {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 7px;
+}
+.fro .av {
+  font-size: 25px;
+}
+.fro .pl {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--field);
+}
+.fro .n {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .fdh {
   margin: 26px 0 2px;
   font-size: 15px;
@@ -2820,6 +3508,73 @@ nav a.dot::after {
   overflow: hidden;
   margin: 5px 0 3px;
   line-height: 1.4;
+}
+/* Herzen: Der Knopf liegt neben der Zeitzeile, damit er kein Knopf im Knopf ist */
+.fd {
+  position: relative;
+}
+.fd.hs .fdb > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+.fdb > span:first-child > .fdw {
+  margin-top: 2px;
+}
+.fd.hs .fdb > span:first-child > .fdw {
+  margin-top: auto;
+  min-height: 30px;
+  padding: 6px 64px 0 0;
+}
+.fd > .hrt {
+  position: absolute;
+  right: 60px;
+  bottom: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--mut);
+  font-size: 15px;
+  font-weight: 600;
+}
+.hrt .i {
+  width: 24px;
+  height: 24px;
+}
+.hrt[aria-pressed='true'] {
+  color: var(--ink);
+}
+.hrt[aria-pressed='true'] .i {
+  color: var(--p4);
+  fill: var(--p4);
+}
+.hrt.pop .i {
+  animation: hpop 0.32s var(--e);
+}
+@keyframes hpop {
+  40% {
+    transform: scale(1.35);
+  }
+}
+.fdb > span:first-child > .fdl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--mut);
+}
+.fdl .av {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+.fdl .avs .av + .av {
+  margin-left: -6px;
 }
 /* rechter Rand am iPhone, sperrt das Vorwärtswischen */
 #fw {

@@ -4,7 +4,7 @@ window.Store = (() => {
   /* Link aus der Mail zum Zurücksetzen: merken, bevor Supabase die Adresse aufräumt */
   let recovery = /[#&]type=recovery\b/.test(location.hash), checked = '';
   const sb = cloud ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey) : null;
-  let user = null, items = {}, queue = {}, base = {}, since = '', listen = () => {}, busy = false, timer = 0, failed = 0, epoch = 0;
+  let fresh = !cloud, user = null, items = {}, queue = {}, base = {}, since = '', listen = () => {}, busy = false, timer = 0, failed = 0, epoch = 0;
   const key = k => `regal:${user?.id || 'lokal'}:${k}`;
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(key(k))) ?? d; } catch { return d; } };
   const put = (k, v) => { try { localStorage.setItem(key(k), JSON.stringify(v)); return true; } catch { return false; } };
@@ -68,7 +68,7 @@ window.Store = (() => {
   }
   async function sync() {
     if (!cloud || !user || busy) return; busy = true; const e = epoch, was = failed; let changed = false;
-    try { changed = await pull(e); await push(e); failed = 0; } catch (err) { failed++; console.warn('Sync', err?.message || err); clearTimeout(timer); timer = setTimeout(sync, Math.min(60000, 3000 * 2 ** failed)); }
+    try { changed = await pull(e); if (e === epoch) fresh = true; await push(e); failed = 0; } catch (err) { failed++; console.warn('Sync', err?.message || err); clearTimeout(timer); timer = setTimeout(sync, Math.min(60000, 3000 * 2 ** failed)); }
     busy = false; if (e !== epoch) return sync();
     if (changed || !!was !== !!failed) emit();
     if (!failed && Object.keys(queue).length) { clearTimeout(timer); timer = setTimeout(sync, 300); }
@@ -80,7 +80,7 @@ window.Store = (() => {
     if (data && user) { const o = Object.fromEntries(data.map(r => [r.key, r.value.trim()])); put('keys', o); Object.assign(window.Api.keys, o); }
   }
   async function start(u) {
-    write(); epoch++; user = u; items = {}; queue = {}; base = {}; since = ''; failed = 0; load();
+    write(); epoch++; fresh = !cloud; user = u; items = {}; queue = {}; base = {}; since = ''; failed = 0; load();
     const k = appKeys().catch(() => {});
     if (cloud && u && !since) { await Promise.race([sync(), new Promise(r => setTimeout(r, 8000))]); await Promise.race([k, new Promise(r => setTimeout(r, 3000))]); } else sync();
     emit();
@@ -114,6 +114,8 @@ window.Store = (() => {
 
   const api = {
     cloud, get user() { return user; }, save, sync,
+    /* true, sobald in dieser Sitzung einmal der Stand vom Server da war */
+    get fresh() { return fresh; },
     async init(fn) {
       listen = fn;
       if (!cloud) { user = null; await start(null); return true; }
@@ -191,6 +193,9 @@ window.Store = (() => {
     async recommend(to, key, item, message) { const { data, error } = await sb.rpc('send_recommendation', { to_ids: to, item_key: key, item, message }); if (error) fail(error); return data; },
     /* ohne Netz gemerkt und beim nächsten Laden nachgeholt */
     async answerRec(ids, accepted) { const a = { ids, accepted }; put('antworten', [...read('antworten', []), a]); const { error } = await sb.rpc('answer_recommendations', a); if (!error) put('antworten', read('antworten', []).filter(b => b.ids[0] !== ids[0])); },
+    /* Regal eines Freundes (Holz und Dekostücke) und das Sparschwein gibt es erst mit dem SQL zu Update 45 */
+    async friendShelf(friend) { if (!cloud || !user) return null; const { data, error } = await sb.rpc('friend_shelf', { friend }); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data; },
+    async supporter() { if (!cloud || !user) return false; const { data, error } = await sb.rpc('is_supporter'); return !error && data === true; },
     async friendTitles(friend, kind) { const { data, error } = await sb.rpc('friend_titles', { friend, kind }); if (error) fail(error); return data || []; },
     /* Freunde von Freunden gibt es erst mit dem SQL zu Update 25. null heißt: noch nicht vorhanden. */
     async friendReqs() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('open_friend_requests'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
@@ -201,8 +206,9 @@ window.Store = (() => {
     async friendPrivacy(show) { const { data, error } = await sb.rpc('friend_privacy', show === undefined ? {} : { show }); if (error) fail(error); return data; },
     /* Kurzrezensionen gibt es erst mit dem SQL zu Update 27. null heißt: noch nicht vorhanden. */
     async reviews() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('friend_reviews'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
-    /* Neues von Freunden gibt es erst mit dem SQL zu Update 39. null heißt: noch nicht vorhanden. */
-    async feed() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('friend_feed'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
+    /* Neues von Freunden gibt es erst mit dem SQL zu Update 39, eigene Einträge und Herzen mit dem zu Update 44. null heißt: noch nicht vorhanden. */
+    async feed() { if (!cloud || !user) return null; let { data, error } = await sb.rpc('news_feed'); if (error && (error.code === 'PGRST202' || error.code === '42883')) ({ data, error } = await sb.rpc('friend_feed')); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
+    async like(owner, item, on) { const { data, error } = await sb.rpc('like_news', { owner, item, is_on: on }); if (error) fail(error); return data === true; },
     /* Melden und Blockieren gibt es erst mit dem SQL zu Update 28. null heißt: noch nicht vorhanden. */
     async blocks() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('my_blocks'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
     async block(other) { const { error } = await sb.rpc('block_person', { other }); if (error) fail(error); },
@@ -221,5 +227,7 @@ window.Store = (() => {
   return api;
 })();
 
-/* Englisch gewählt: Übersetzung laden, bevor app.js startet. Fehlt die Datei, bleibt Stapel deutsch. */
+/* Zeichnungen fürs Bücherregal, bevor app.js startet. Fehlt die Datei, bleibt das Regal ohne Deko. */
+document.write('<script src="deko.js"><\/script>');
+/* Englisch gewählt: Übersetzung laden. Fehlt die Datei, bleibt Stapel deutsch. */
 try { if (localStorage.getItem('stapel-sprache') === 'en') document.write('<script src="en.js"><\/script>'); } catch {}
