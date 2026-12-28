@@ -2126,43 +2126,14 @@ blockquote footer button {
   margin-right: auto;
 }
 /* Holz auswählen */
-.hz {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 14px;
-}
-.hz button {
-  display: grid;
-  gap: 8px;
-  text-align: center;
-  font-size: 15px;
-  font-weight: 550;
-}
-.hz i {
-  display: block;
-  height: 72px;
-  margin: 0;
-  padding: 0;
-  border-radius: 14px;
-  box-shadow: inset 0 0 0 1px #0002;
-}
-.seg + .hz {
-  margin-top: 18px;
-}
-:is(.hz, .dtw) .w0 {
+.dtw .w0 {
   background: url(holz/eiche.jpg) 0 40%/420px #c79a63;
 }
-:is(.hz, .dtw) .w1 {
+.dtw .w1 {
   background: url(holz/nussbaum.jpg) 0 0/420px #5a3a28;
 }
-:is(.hz, .dtw) .w2 {
+.dtw .w2 {
   background: url(holz/birke.jpg) 0 0/420px #ead2ab;
-}
-.hz button[aria-pressed='true'] i {
-  box-shadow:
-    0 0 0 3px var(--bg),
-    0 0 0 5px var(--ink);
 }
 .sp,
 .bk {
@@ -3999,4 +3970,157 @@ h2 select#gy {
   .dth span {
     font-size: 12px;
   }
+}
+/* Antworten auf Neuigkeiten: Herz und Sprechblase in einer eigenen Zeile, darunter die neueste */
+.fd.re .rei {
+  grid-column: 2;
+  display: flex;
+  gap: 6px;
+  margin: -12px 0 -6px -7px;
+}
+.rei .hrt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 7px;
+  color: var(--mut);
+  font-size: 15px;
+  font-weight: 600;
+}
+.vor {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+  min-height: 40px;
+  margin: -8px 0 -4px;
+  text-align: start;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.vor .av {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+.vor > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vor b,
+.rp b {
+  font-weight: 650;
+}
+.awk {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  margin-top: 16px;
+}
+.awk strong {
+  display: block;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.awk .mut {
+  font-size: 15px;
+}
+.awq {
+  margin: 14px 0 0;
+  line-height: 1.4;
+}
+#awl {
+  margin-top: 16px;
+  padding-top: 2px;
+  border-top: 1px solid var(--line);
+}
+.rp {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 32px;
+  gap: 11px;
+  margin-top: 16px;
+  line-height: 1.4;
+}
+.rp .av {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+.rpt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rpa button {
+  min-height: 44px;
+  margin-right: 18px;
+  font-size: 15px;
+  color: var(--mut);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Eingabe mit rundem Knopf, bleibt im Fenster unten stehen */
+.ein {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+#awf {
+  position: sticky;
+  bottom: calc(-20px - env(safe-area-inset-bottom));
+  margin: 18px -20px calc(-20px - env(safe-area-inset-bottom));
+  padding: 10px 20px calc(16px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.ein textarea {
+  flex: 1;
+  min-height: 46px;
+  height: 46px;
+  padding: 11px 17px;
+  border-radius: 23px;
+  line-height: 1.45;
+  resize: none;
+}
+.rund {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--field);
+}
+.rund.sw {
+  background: var(--ink);
+  color: var(--bg);
+}
+.rund:disabled {
+  opacity: 0.4;
+}
+/* Freunde, die den Titel kennen */
+.who {
+  margin: -4px 0 10px;
+}
+.who h2 {
+  margin: 0 0 9px;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--mut);
+}
+.who .fro {
+  align-items: flex-start;
+}
+.who .fro .av {
+  width: 54px;
+  height: 54px;
+  font-size: 22px;
+}
+.who .num {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
 }

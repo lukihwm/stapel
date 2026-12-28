@@ -577,7 +577,7 @@ window.Api = (() => {
   function merge(x, f) {
     const p = {};
     for (const k of ['ol', 'tmdb', 'img', 'back', 'genre', 'pages', 'minutes', 'year', 'author', 'isbn', 'seasons', 'episodes', 'eps']) if (!x[k] && f[k]) p[k] = f[k];
-    if (!x.titleEn) { if (f.titleEn && kt(x.title) === kt(f.titleEn)) { p.title = f.title; p.titleEn = f.titleEn; } else { const e = f.titleEn || (x.orig && f.en && kt(f.title) === kt(x.orig) ? f.title : ''); p.titleEn = kt(e) !== kt(x.title) && e || ''; } }
+    if (!x.titleEn) { if (f.titleEn && kt(x.title) === kt(f.titleEn)) { p.title = f.title; p.titleEn = f.titleEn; } else { const e = f.titleEn || (x.orig && f.en && kt(f.title) === kt(x.orig) ? f.title : ''); const t = kt(e) !== kt(x.title) && e || ''; if (t) p.titleEn = t; } } // leer lassen zählt nicht als Fund
     return p;
   }
 
@@ -630,7 +630,9 @@ window.Api = (() => {
     const scored = l.map(e => {
       const d = doc(e), year = e.year < 9999 ? e.year : d?.year, g = d?.genre || '';
       if (!e.art && !d?.ger && !(e.de && e.en && kt(e.de) !== kt(e.en))) return null; // auf Deutsch nicht zu finden
-      const s = e.r * 3 + Math.log2(1 + e.n) / 5 + Math.min(Math.log10(1 + (d?.log || 0)) / 4, 1) + (g && g === x.genre ? .5 : 0) - (g && NONFIC.includes(g) !== dry ? 1.2 : 0) - (g && kid(g) && !kid(x.genre) ? 1 : 0) - (SHARP.has(g) && SHARP.has(x.genre) && g !== x.genre ? .9 : 0) - (/manga/i.test(e.de + e.en) && !/Comic/.test(x.genre) ? 1.5 : 0) - (x.year && year ? Math.min(Math.abs(year - x.year) / 45, 1) * 1.5 : .4) - (d?.img ? 0 : .7) + 1.4 * near(d);
+      /* Sachbuch und Erzähltes nie mischen. Bei Open Library heißt „Sachbuch“ oft nur: keine Schlagworte. */
+      if (x.genre && (dry ? !NONFIC.includes(g) : NONFIC.includes(g) && g !== 'Sachbuch')) return null;
+      const s = e.r * 3 + Math.log2(1 + e.n) / 5 + Math.min(Math.log10(1 + (d?.log || 0)) / 4, 1) + (g && g === x.genre ? .5 : 0) - (g && NONFIC.includes(g) !== dry ? 1.2 : 0) - (g && kid(g) && !kid(x.genre) ? 1 : 0) - (SHARP.has(g) && SHARP.has(x.genre) && g !== x.genre ? .9 : 0) - (PLAIN.has(x.genre) && ODD.has(g) ? .6 : 0) - (/manga/i.test(e.de + e.en) && !/Comic/.test(x.genre) ? 1.5 : 0) - (x.year && year ? Math.min(Math.abs(year - x.year) / 45, 1) * 1.5 : .4) - (d?.img ? 0 : .7) + 1.4 * near(d);
       const title = e.de || d?.title || e.en;
       return drop({ type: 'book', ol: d?.ol || e.ol, title, titleEn: e.en && kt(e.en) !== kt(title) && LATIN.test(e.en) ? e.en : '', author: e.who.slice(0, 2).join(', '), year, pages: d?.pages, genre: g, img: d?.img, isbn: d?.isbn, score: s });
     }).filter(Boolean).sort((p, q) => q.score - p.score);
@@ -655,7 +657,7 @@ window.Api = (() => {
   /* Schritt 0: das Erscheinungsjahr und die Jahre daneben. Jeder weitere Schritt nimmt zwei Jahre mehr dazu. */
   const STEPS = 5;
   async function shopLike(x, step = 0) {
-    if (!shopOn()) return [];
+    if (!shopOn() || !x.genre) return []; // ohne Genre wären das beliebige Romane
     const now = TODAY().getFullYear(), y = Math.min(x.year || now, now), text = x.summary || (await appleOne(x).catch(() => null))?.summary || '';
     const words = t => new Set(fold(plain(t)).split(' ').filter(v => v.length > 3 && !STOP.has(v)).map(v => v.slice(0, 7)));
     const years = [y]; for (let i = 1; years.length < 3 + 2 * STEPS; i++) { if (y + i <= now) years.push(y + i); years.push(y - i); }
@@ -665,10 +667,14 @@ window.Api = (() => {
     const idf = t => Math.log((l.length + 1) / (df[t] || 1)), len = w => Math.sqrt([...w].reduce((s, t) => s + (df[t] ? idf(t) ** 2 : 0), 0)) || 1, own = words(text);
     return l.map((d, i) => {
       const g = appleGenre(d.genres), cos = [...bags[i]].reduce((s, t) => s + (own.has(t) ? idf(t) ** 2 : 0), 0) / len(own) / len(bags[i]), title = shopTitle(d.trackName), who = d.artistName.split(/\s*,\s*|\s+&\s+/)[0];
-      if (lastName(who) === lastName(x.author) || (g !== x.genre && cos < .06)) return null;
-      return drop({ type: 'book', title, titleEn: '', author: who, year: +(d.releaseDate || '').slice(0, 4) || undefined, genre: g, img: d.artworkUrl100?.replace(/\/\d+x\d+bb/, '/400x400bb'), score: Math.min(cos * 9, 1.8) + (g === x.genre ? .8 : -.4) - (NONFIC.includes(g) !== NONFIC.includes(x.genre) ? .8 : 0) - (/^(Kinder|Jugend)buch$/.test(g) && !/^(Kinder|Jugend)buch$/.test(x.genre) ? .8 : 0) + (d.averageUserRating - 4) * 1.2 + Math.log10(d.userRatingCount) / 3 });
+      if (lastName(who) === lastName(x.author) || (g !== x.genre && cos < .08) || NONFIC.includes(g) !== NONFIC.includes(x.genre) || (PLAIN.has(x.genre) && ODD.has(g) && cos < .16)) return null;
+      return drop({ type: 'book', title, titleEn: '', author: who, year: +(d.releaseDate || '').slice(0, 4) || undefined, genre: g, img: d.artworkUrl100?.replace(/\/\d+x\d+bb/, '/400x400bb'), score: Math.min(cos * 9, 1.8) + (g === x.genre ? .8 : -.4) - (/^(Kinder|Jugend)buch$/.test(g) && !/^(Kinder|Jugend)buch$/.test(x.genre) ? .8 : 0) + (d.averageUserRating - 4) * 1.2 + Math.log10(d.userRatingCount) / 3 });
     }).filter(e => e?.score > .9).sort((p, q) => q.score - p.score).slice(0, 24);
   }
+  /* zu einem Roman aus dem Leben passt Fantasy nur, wenn der Inhalt wirklich ähnlich ist */
+  const PLAIN = new Set(['Roman', 'Klassiker', 'Historischer Roman', 'Krimi und Thriller']), ODD = new Set(['Fantasy', 'Science-Fiction', 'Horror', 'Kinderbuch', 'Comic und Manga']);
+  /* beide Genres bekannt, aber eins Sachbuch und das andere Erzähltes */
+  const apart = (a, b) => a.type === 'book' && !!a.genre && !!b.genre && NONFIC.includes(a.genre) !== NONFIC.includes(b.genre);
   const NONFIC = ['Biografie', 'Sachbuch', 'Geschichte und Politik', 'Wissenschaft und Technik', 'Wirtschaft', 'Psychologie und Ratgeber'];
   const thumb = u => u?.replace(/\/\d+x\d+bb/, '/400x400bb');
   /* Meistgekauft bei Apple Books in Deutschland, die Liste kommt über die Zwischenstelle */
@@ -978,7 +984,7 @@ window.Api = (() => {
     search: (type, q, show, opt = {}) => type === 'book' ? searchBooks(q, show, opt) : searchScreens(type, q, opt),
     find: x => x.type === 'book' ? findBook(x) : findScreen(x),
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),
-    similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
+    apart, similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
     best: bestScreen, streams, englishText,
     trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, genreFor, newsFor: g => !!WORD[g], newBooks, newGenre, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
