@@ -354,6 +354,16 @@ window.Api = (() => {
     const last = lastName(x.author), b = fold(x.title), l = await apple(`${x.title} ${last}`);
     return l.filter(y => { const a = fold(y.title); return (a === b || a.startsWith(b + ' ') || b.startsWith(a + ' ')) && y.names.some(n => lastName(n) === last); }).sort((p, q) => (q.lang === 'de') - (p.lang === 'de') || house(q.img) - house(p.img) || q.votes - p.votes)[0];
   }
+  /* fehlendes Genre: Apple, sonst die Schlagworte von Open Library. Antwortet Apple nicht, später noch einmal. */
+  async function genreFor(x) {
+    let bad = null; const one = t => appleOne({ ...x, title: t }).catch(e => { bad = e; return null; });
+    if (shopOn()) for (const t of uniq([x.title, headOf(x.title)])) { const f = await one(t); if (f?.genre) return classic(f.genre, x.year) ? 'Klassiker' : f.genre; if (bad) break; }
+    const o = (x.ol ? (await olSearch(`key:"${x.ol}"`, { limit: 1 }).catch(e => { bad ||= e; return []; }))[0] : null) || await findBook(x).catch(e => { bad ||= e; return null; });
+    if (o?.genre && o.genre !== 'Sachbuch') return o.genre; // das heißt dort nur: keine Schlagworte gefunden, auch bei Romanen
+    /* Apple nicht gefragt (am iPhone ohne Zwischenstelle) heißt nicht, dass es kein Genre gibt */
+    if (bad || !shopOn()) throw bad || Object.assign(new Error('Apple nicht erreichbar'), { status: 503 });
+    return '';
+  }
   /* Google zeigt Cover zu einer ISBN auch ohne Schlüssel. Fehlt eins, kommt ein Platzhalter mit immer gleichen Maßen. */
   const EMPTY = ['', '128x184', '128x170', '575x750', '300x391'];
   const measure = u => new Promise(ok => { const i = new Image(), t = setTimeout(() => ok(''), 6000); i.onload = () => { clearTimeout(t); ok(i.naturalHeight > i.naturalWidth && i.naturalWidth > 100 ? i.naturalWidth + 'x' + i.naturalHeight : ''); }; i.onerror = () => { clearTimeout(t); ok(''); }; i.src = u; });
@@ -540,7 +550,7 @@ window.Api = (() => {
   async function bookDetails(x) {
     let y = x, p = {};
     const shop = x.sumSrc?.name === 'Apple Books' && x.summary, take = f => { if (f) { p = { ...p, ...merge(y, f) }; y = { ...y, ...p }; } };
-    const [nb, ap] = await Promise.all([x.full && x.pages ? null : dnbOne(x).catch(() => null), shop && x.img && !x.enCover ? null : appleOne(x).catch(() => null)]);
+    const [nb, ap] = await Promise.all([x.full && x.pages ? null : dnbOne(x).catch(() => null), shop && x.img && !x.enCover && x.genre ? null : appleOne(x).catch(() => null)]);
     if (ap?.lang === 'de' && ap.img && (!x.img || x.enCover)) { p.img = ap.img; p.enCover = false; y = { ...y, img: ap.img }; }
     if (nb?.author && !x.full && lastName(nb.author) === lastName(x.author)) p.author = nb.author;
     if (nb?.orig) y = { ...y, orig: nb.orig };
@@ -692,9 +702,10 @@ window.Api = (() => {
   }
   /* Neuerscheinungen eines Genres. Apples Katalog ist voll von Selbstverlegtem, deshalb zählt nur, wessen andere Bücher schon viele
      bewertet haben. Das kostet je Person eine Abfrage, also langsam im Hintergrund. hit bekommt jeden Zwischenstand. */
-  async function newGenre(genre, { skip = new Set(), like = '', hit, pause = APPLE ? 6000 : 4500, votes = 40, max = 12 } = {}) {
+  async function newGenre(genre, { skip = new Set(), like = '', hit, memo = {}, keep, busy = () => false, pause = APPLE ? 8000 : 9000, votes = 40, max = 12 } = {}) {
     const w = WORD[genre]; if (!w || (!APPLE && !relayNew)) return [];
-    const nap = n => new Promise(r => setTimeout(r, pause * n)), y = TODAY().getFullYear(), from = inDays(-150), to = inDays(300), rows = [];
+    /* Die Zwischenstelle lässt für alle zusammen 18 Abfragen je Minute zu. Wer gerade sucht, hat Vorrang. */
+    const nap = async n => { await new Promise(r => setTimeout(r, pause * n)); while (busy()) await new Promise(r => setTimeout(r, 3000)); }, y = TODAY().getFullYear(), from = inDays(-150), to = inDays(300), rows = [];
     for (const v of [y, y + 1]) { const b = APPLE ? await get(`https://itunes.apple.com/search?country=de&media=ebook&limit=200&term=${encodeURIComponent(w + ' ' + v)}`, { timeout: 15000 }) : await relayNew(w + ' ' + v); rows.push(...(b.results || []).map((d, i) => ({ ...d, i }))); await nap(1); }
     const bag = t => new Set(fold(plain(t)).split(' ').filter(v => v.length > 4 && !STOP.has(v)).map(v => v.slice(0, 7))), own = bag(like), who = d => d.artistName.split(/\s*,\s*|\s+&\s+/)[0].trim(), name = new Set(), title = new Set();
     const l = rows.filter(d => d.trackName && d.artistName && d.artworkUrl100 && d.releaseDate > from && d.releaseDate < to && appleGenre(d.genres) === genre && who(d).split(' ').length > 1 && !skip.has(fold(who(d))) && deutsch(plain(d.description)) && !foreign(d.trackName) && !JUNK.test(d.trackName) && !bundle(d.trackName) && !MANY.test(plain(d.description)) && !study({ title: d.trackName, author: who(d) }, d.description))
@@ -703,11 +714,16 @@ window.Api = (() => {
     const out = [];
     for (const e of l) {
       if (out.length >= max) break;
+      const id = fold(e.who) + '|' + fold(headOf(e.t)), add = () => { out.push(drop({ type: 'book', title: e.t, titleEn: '', author: e.who, genre, year: +e.d.releaseDate.slice(0, 4), img: thumb(e.d.artworkUrl100), date: e.d.releaseDate.slice(0, 10) })); hit?.(out.slice()); };
+      /* beim letzten Öffnen schon geprüft: keine neue Abfrage */
+      if (id in memo) { if (memo[id]) add(); continue; }
       let b; try { b = await shopOnce(e.who); } catch { await nap(4); continue; }
       const mine = (b.results || []).filter(d => d.trackName && d.artistName && fold(who(d)) === fold(e.who)), k = fold(headOf(e.t));
       /* denselben Titel gab es schon: Neuauflage */
       const again = mine.some(d => fold(headOf(shopTitle(d.trackName))) === k && d.releaseDate < from);
-      if (!again && mine.reduce((n, d) => n + (d.userRatingCount || 0), 0) >= votes) { out.push(drop({ type: 'book', title: e.t, titleEn: '', author: e.who, genre, year: +e.d.releaseDate.slice(0, 4), img: thumb(e.d.artworkUrl100), date: e.d.releaseDate.slice(0, 10) })); hit?.(out.slice()); }
+      const good = !again && mine.reduce((n, d) => n + (d.userRatingCount || 0), 0) >= votes;
+      memo[id] = good ? 1 : 0; keep?.(memo);
+      if (good) add();
       await nap(1);
     }
     return out;
@@ -965,7 +981,7 @@ window.Api = (() => {
     similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
     best: bestScreen, streams, englishText,
-    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, newBooks, newGenre, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
+    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, genreFor, newsFor: g => !!WORD[g], newBooks, newGenre, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/(mzstatic\.com\/.*)\/\d+x\d+bb/, '$1/1000x1000bb'),
   };

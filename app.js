@@ -269,13 +269,35 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '27.12.2026, 23:50 Uhr';
+  const VERSION = '28.12.2026, 10:56 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 50,
+      d: '2026-12-28',
+      l: [
+        ['spine', 'Bretter oder Schrank', 'Form und Holz deines Regals wählst du jetzt getrennt.'],
+        ['plant', 'Sammlung nach Anlass sortiert', 'Mit neuem Kerzenleuchter. Die Katze gibt es für 15 Stücke.', 'klein'],
+        ['find', 'Leben im Regal', 'Fische schwimmen, und die Katze schläft nicht immer.', 'klein'],
+      ],
+    },
+    {
+      n: 49,
+      d: '2026-12-28',
+      l: [['edit', 'Seite einfach eintippen', 'Tipp im Regal auf deinen Stand oder im Buch auf die Zahl.']],
+    },
+    {
+      n: 48,
+      d: '2026-12-28',
+      l: [
+        ['find', 'Fehlende Genres', 'Stapel trägt sie bei Büchern jetzt selbst nach.', 'klein'],
+        ['spine', 'Sammlung mit Blick aufs Regal', 'Beim Öffnen rückt das erste Brett ins Bild.', 'klein'],
+      ],
+    },
     {
       n: 47,
       d: '2026-12-27',
@@ -772,6 +794,14 @@
     return !t || x.format === 'audio' ? `${nf(Math.round(pct(x)))} % geschafft` : `Seite ${nf(p)} von ${nf(t)}`;
   };
   const pct = (x) => Math.min(100, ((x.pos || 0) / (total(x) || 100)) * 100);
+  /* Stand zum Eintippen: bei Büchern die Seite, beim Hören und ohne Seitenzahl Prozent. Gespeichert wird immer pos. */
+  const inPct = (x) => !total(x) || x.format === 'audio',
+    posIn = (x) => (inPct(x) ? Math.round(pct(x)) : x.pos || 0),
+    posOut = (x, v) => {
+      const max = inPct(x) ? 100 : total(x),
+        n = Math.min(max, +String(v).replace(/\D/g, '') || 0);
+      return inPct(x) ? Math.round((n / 100) * (total(x) || 100)) : n;
+    };
   const info = (x) =>
     [
       x.year,
@@ -831,17 +861,34 @@
      Im Abgleich liegt alles in meta-deko: w Holz, got freigeschaltet (bleibt für immer), p aufgestellt.
      Ein Platz merkt sich b, das Buch rechts daneben. Fehlt es, zählt e, die Zahl der Bücher rechts davon. */
   const DKO = window.STAPEL_DEKO,
-    HOLZ = [
-      ['A', 'Eiche'],
-      ['B', 'Nussbaum'],
-      ['C', 'Birke'],
+    /* Form und Holz stecken zusammen in einem Buchstaben. A bis C gab es zuerst, die behalten ihre Bedeutung. */
+    HOLZ = ['Eiche', 'Nussbaum', 'Birke'],
+    FORM = [
+      ['Bretter', 'ADE'],
+      ['Schrank', 'FBC'],
     ],
     DMAX = 10,
     /* wachsen mit, im Regal steht immer nur ein Glas */
     FISCH = ['seepferd', 'goldfisch', 'delfin', 'hai', 'wal'];
   const dkm = () => Store.meta('deko') || {},
-    holzOf = (w) => (/^[ABC]$/.test(w) ? w : 'A'),
-    holz = () => holzOf(dkm().w);
+    holzOf = (w) => (/^[A-F]$/.test(w) ? w : 'A'),
+    holz = () => holzOf(dkm().w),
+    formOf = (w) => (FORM[0][1].includes(w) ? 0 : 1),
+    /* Umschalter für die Form, daneben oder darunter die drei Hölzer. Jeder Knopf trägt schon den neuen Buchstaben. */
+    formSeg = () => {
+      const n = FORM[formOf(holz())][1].indexOf(holz());
+      return segs(
+        'holz',
+        FORM.map(([t, c]) => [c[n], t]),
+        holz(),
+        'Form des Regals',
+        'k',
+      );
+    },
+    holzBtn = (text) =>
+      [...FORM[formOf(holz())][1]]
+        .map((v, i) => `<button data-a="holz" data-v="${v}" aria-pressed="${holz() === v}" aria-label="${HOLZ[i]}"><i class="w${i}"></i>${text ? `<span>${HOLZ[i]}</span>` : ''}</button>`)
+        .join('');
   /* die Buchstützen sind ein Stück aus zwei Teilen */
   const dkOf = (k) => (k === 'stL' || k === 'stR' ? 'stuetze' : k),
     dkFam = (k) => (FISCH.includes(k) ? 'fisch' : dkOf(k));
@@ -891,6 +938,7 @@
     if (t === 'f') return [v.p.filter((n) => n > von).length, z];
     if (t === 'd') return [v.p.filter((n) => n >= von).length, z];
     if (t === 'x') return [S.sup ? 1 : 0, 1];
+    if (t === 'g') return [dkKeys().filter((q) => !/[gx]/.test(dkDef(q).z[0]) && dkGot(q)).length, z];
     if (t === 'p') {
       /* zählt das Ziel für Bücher. Wer sich nur Filme oder Serien vornimmt, braucht alle davon. */
       const ks = goal(z, 'book') ? ['book'] : KS.filter((q) => goal(z, q)),
@@ -911,8 +959,7 @@
     const l = DKO.list.map((d) => d[0]),
       y = [];
     for (let i = 2026; i <= GY(); i++) if (i === GY() || dkGot('pokal' + (i % 100))) y.push('pokal' + (i % 100));
-    l.splice(l.indexOf('kerze'), 0, ...y);
-    return S.sup ? [...l, 'schwein'] : l;
+    return [...l, ...y, ...(S.sup ? ['schwein'] : [])];
   };
   /* nur bekannte Stücke, jedes einmal und höchstens ein Glas */
   const dkClean = (p, ok) => {
@@ -941,7 +988,7 @@
   /* o: w Holz, slots Dekostücke je Platz, all Zahl aller Bücher, jahr Jahresschilder, fr Regal eines Freundes */
   function spines(l, o = {}) {
     const w = holzOf(o.w),
-      ein = w === 'A' ? 0 : 4,
+      ein = formOf(w) ? 4 : 0,
       B = Math.max(260, app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft)),
       W = B - 2 * ein,
       big = B > 560 ? 1.18 : 1,
@@ -1112,7 +1159,7 @@
       S.find != null
         ? `<form id="ff" role="search"><input id="find" type="search" enterkeyhint="search" autocomplete="off" placeholder="${{ book: 'Titel, Autor oder ISBN', film: 'Filmtitel', series: 'Serientitel' }[S.kind]}" aria-label="Suchen" value="${esc(S.find)}"></form><div id="fres">${findRes()}</div>`
         : `
-  ${now.map((x) => `<button class="now" data-a="go" data-v="t-${x.id}">${cover(x)}<span><span class="mut sm">${x.type === 'series' ? 'Schaue ich gerade' : 'Lese ich gerade'}</span><strong>${tt(x)}</strong><span class="mut">${esc(x.author)}</span><span class="bar"><i style="width:${pct(x)}%;background:${KD[x.type].c}"></i></span><span class="sm num">${posText(x)}</span></span></button>`).join('')}${goalLine(S.kind)}
+  ${now.map((x) => `<div class="now"><button class="nowo" data-a="go" data-v="t-${x.id}" aria-label="${tt(x)}"></button>${cover(x)}<span><span class="mut sm">${x.type === 'series' ? 'Schaue ich gerade' : 'Lese ich gerade'}</span><strong>${tt(x)}</strong><span class="mut">${esc(x.author)}</span><span class="bar"><i style="width:${pct(x)}%;background:${KD[x.type].c}"></i></span>${x.type === 'book' ? `<button class="nowp sm num" data-a="stand" data-v="${x.id}">${posText(x)}</button>` : `<span class="sm num">${posText(x)}</span>`}</span></div>`).join('')}${goalLine(S.kind)}
   ${beg ? '' : `<div class="chz"><div class="chips">${ST[S.kind]
     .filter((s) => s[0] !== 'now' && (s[0] !== 'quit' || n('quit') || S.shelf === 'quit'))
     .map(
@@ -1258,7 +1305,8 @@
     const by = {};
     for (const x of list()) if (x.type === k && x.status === 'done' && x.rating > 0 && x.genre) by[x.genre] = (by[x.genre] || 0) + x.rating - 2.75;
     return Object.keys(by)
-      .filter((g) => by[g] > 1)
+      /* für Klassiker, Comics und Lyrik gibt es keine Neuerscheinungen, sie sollen keinen Platz wegnehmen */
+      .filter((g) => by[g] > 1 && (k !== 'book' || Api.newsFor(g)))
       .sort((a, b) => by[b] - by[a])
       .slice(0, 3)
       .map((g) => ({ key: `g:${k}:${g}`, genre: g }));
@@ -1268,7 +1316,10 @@
     const m = newsAll();
     /* v: Fassung der Prüfung. Bücher aus früheren Fassungen werden neu geholt. */
     const l = liked(k);
-    l.splice(3, 0, ...favs(k));
+    /* das erste Genre früh, die übrigen nach den Autoren: Ein Genre dauert bei Büchern einige Minuten */
+    const [g0, ...g1] = favs(k);
+    if (g0) l.splice(3, 0, g0);
+    l.push(...g1);
     return l.filter((e) => (k === 'book' && m[e.key]?.v !== 2) || !(Date.now() - (m[e.key]?.at || 0) < 6 * 864e5));
   };
   function news(k) {
@@ -1475,7 +1526,8 @@
   const txt = (t) =>
     `<div class="txt">${String(t || '')
       .split(/\n+/)
-      .filter(Boolean)
+      /* manche Kataloge hängen nur die Adresse ihrer Quelle an */
+      .filter((p) => p.trim() && !/^\s*(source|quelle):?\s*https?:\S+\s*$/i.test(p))
       .map((p) => `<p>${esc(p)}</p>`)
       .join('')}</div>`;
   const segs = (a, opts, cur, l, c = '') =>
@@ -1611,7 +1663,7 @@
   ${own && !film && x.status === 'want' ? `<label class="tog gott"><span>Besitze ich schon</span><input type="checkbox" id="got" role="switch"${x.got ? ' checked' : ''}></label>` : ''}
   ${own && !now && x.status !== 'want' ? `<div class="rate"><span class="st" id="rate" role="slider" tabindex="0" aria-label="Bewertung" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${x.rating || 0}" aria-valuetext="${nf(x.rating, 2)} von 5 Sternen" style="--r:${(x.rating || 0) * 20}%"></span><output class="num">${x.rating ? nf(x.rating, 2) : ''}</output></div>${x.rating ? `<div class="fine"><button data-a="rless" aria-label="Viertelstern weniger"${x.rating <= 0.25 ? ' disabled' : ''}>−</button><span class="mut sm">Viertelstern</span><button data-a="rplus" aria-label="Viertelstern mehr"${x.rating >= 5 ? ' disabled' : ''}>+</button><button class="mut sm txt" data-a="unrate">Entfernen</button></div>` : ''}` : ''}
   ${own ? rvEdit(x, id) : ''}
-  ${own && now ? `<div style="margin:22px 0"><label class="lab num" for="pos" id="posl">${posText(x)}</label><input id="pos" type="range" min="0" max="${total(x) || 100}" value="${x.pos || 0}" style="--p:${pct(x)}%">${ser ? '' : `<button class="btn w" data-a="finish" style="margin-top:10px">Ausgelesen</button>`}</div>` : ''}
+  ${own && now ? `<div style="margin:22px 0"><label class="lab num" for="pos" id="posl">${posText(x)}</label><div class="prow"><input id="pos" type="range" min="0" max="${total(x) || 100}" value="${x.pos || 0}" style="--p:${pct(x)}%">${ser ? '' : `<input id="posn" class="num" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" value="${posIn(x)}" aria-label="${inPct(x) ? 'Prozent eintippen' : 'Seite eintippen'}">${inPct(x) ? '<span class="mut">%</span>' : ''}`}</div>${ser ? '' : `<button class="btn w" data-a="finish" style="margin-top:10px">Ausgelesen</button>`}</div>` : ''}
   ${
     own && x.status !== 'want'
       ? `<div class="two" style="margin-top:18px">${film ? (ended ? yfield(x.status === 'quit' ? 'quit' : 'finished', x.status === 'quit' ? 'Abgebrochen' : 'Gesehen', x) : '') : dfield('started', 'Begonnen am', x, `max="${x.finished || today()}"`) + (x.status === 'done' ? dfield('finished', 'Beendet am', x, `max="${today()}"`) : x.status === 'quit' ? dfield('quit', 'Abgebrochen am', x, `max="${today()}"`) : '<div></div>')}
@@ -2605,7 +2657,7 @@
         `<div class="g"><span>${esc(TX(g.g))}</span><span class="num"><b>${g.n}</b>${g.r ? ` <span class="mut sm">Ø ${nf(g.r, 1)}</span>` : ''}</span><span class="t"><i style="width:${(g.n / gm) * 100}%;background:${pas(gl, g.g)}"></i></span></div>`,
     )
     .join('')}</div>
-  <div><h2>Deine Bewertungen</h2><p class="mut" style="margin:4px 0 18px">${avg(gp) ? `Im Schnitt ${nf(avg(gp), 1)} Sterne` : 'Noch nichts bewertet.'}</p><div class="hist num${st > 2 ? ' q' : ''}">${rs.map((n, i) => `<span aria-label="${nf((i + 1) / st, 2)} Sterne: ${n}">${n || ''}<i style="height:${(n / rm) * 55}%${n ? `;background:${KD[S.gk].c}` : ''}"></i><small>${(i + 1) % st ? (st === 2 ? '½' : '\u00a0') : (i + 1) / st}</small></span>`).join('')}</div>
+  <div><h2>Deine Bewertungen</h2><p class="mut" style="margin:4px 0 18px">${avg(gp) ? `Im Schnitt ${nf(avg(gp), 1)} Sterne` : 'Noch nichts bewertet.'}</p><div class="hist num${st > 2 ? ' q' : ''}">${rs.map((n, i) => `<span role="img" aria-label="${nf((i + 1) / st, 2)} Sterne: ${n}">${n || ''}<i style="height:${(n / rm) * 55}%${n ? `;background:${KD[S.gk].c}` : ''}"></i><small>${(i + 1) % st ? (st === 2 ? '½' : '\u00a0') : (i + 1) / st}</small></span>`).join('')}</div>
   ${as.length ? `<h2 style="margin:34px 0 6px">${{ book: 'Meistgelesen', film: 'Regie', series: 'Von wem' }[S.gk]}</h2>${as.map((a) => kv(esc(a.g), `${a.n} ${a.n === 1 ? KD[S.gk].one : KD[S.gk].many}`)).join('')}` : ''}</div></div></section>`;
   };
 
@@ -2846,7 +2898,7 @@
   V['m-farbe'] = () =>
     mpage(
       'Erscheinungsbild',
-      `${segs('farbe', themes, theme(), 'Erscheinungsbild')}<p class="mut sm" style="margin:16px 0 0">„Automatisch“ richtet sich nach deinem Handy. Die Auswahl gilt nur für dieses Gerät.</p><section class="sec"><h2>Bücherregal</h2><div class="hz" role="group" aria-label="Holz fürs Bücherregal">${HOLZ.map(([v, t]) => `<button data-a="holz" data-v="${v}" aria-pressed="${holz() === v}"><i class="h${v}"></i><span>${t}</span></button>`).join('')}</div><p class="mut sm" style="margin:14px 0 0">${Store.cloud ? 'Gilt auf allen deinen Geräten. Freunde sehen dein Regal im selben Holz.' : 'So sieht dein Regal aus.'}</p></section>`,
+      `${segs('farbe', themes, theme(), 'Erscheinungsbild')}<p class="mut sm" style="margin:16px 0 0">„Automatisch“ richtet sich nach deinem Handy. Die Auswahl gilt nur für dieses Gerät.</p><section class="sec"><h2>Bücherregal</h2>${formSeg()}<div class="hz" role="group" aria-label="Holz fürs Bücherregal">${holzBtn(true)}</div><p class="mut sm" style="margin:14px 0 0">${Store.cloud ? 'Gilt auf allen deinen Geräten. Freunde sehen dein Regal genauso.' : 'So sieht dein Regal aus.'}</p></section>`,
     );
   V['m-sprache'] = () =>
     mpage(
@@ -3284,7 +3336,7 @@
         return;
       }
       D = null;
-      $('#dktray')?.classList.remove('go', 'hit');
+      $('#dktray')?.classList.remove('go', 'hit', 'tief');
     }
     const r = route(),
       ae = document.activeElement;
@@ -4478,6 +4530,11 @@
       S.dkt = !S.dkt;
       S.dks = null;
       render();
+      /* liegt das Regal unter der Sammlung, sähe man nicht, wohin man zieht: das erste Brett nach oben holen */
+      const e = S.dkt && app.querySelector('.wood .hr'),
+        q = e && e.getBoundingClientRect(),
+        end = innerHeight - ($('#dktray')?.offsetHeight || 0); // fährt noch herein, deshalb nicht die gemessene Lage
+      if (q && q.bottom > end - 24) scrollTo({ top: scrollY + Math.max(q.top - 84, q.bottom - end + 24), behavior: calm() ? 'auto' : 'smooth' });
     },
     dkx() {
       S.dkt = false;
@@ -4745,6 +4802,23 @@
     unrate() {
       patch({ rating: 0 });
       render();
+    },
+    /* Stand direkt im Regal eintragen */
+    stand(v) {
+      const x = lib()[v];
+      if (!x) return;
+      const p = inPct(x);
+      sheet(
+        `<h2>Wie weit bist du?</h2><p class="mut" style="margin:4px 0 18px">${tt(x)}</p><form id="stf" data-id="${esc(v)}"><label class="stl num">${p ? '' : '<span>Seite</span>'}<input id="stn" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" value="${posIn(x)}">${p ? '<span>% geschafft</span>' : `<span>von ${nf(total(x))}</span>`}</label><p class="sm" id="sterr" role="alert"></p><div class="stb"><button class="btn">Speichern</button><button class="btn s" type="button" data-a="standfin" data-v="${esc(v)}">Ausgelesen</button></div></form>`,
+      );
+      $('#stn').focus({ preventScroll: true });
+    },
+    standfin(v) {
+      if (!lib()[v]) return;
+      patchId(v, false, { status: 'done', finished: today(), pos: undefined, quit: undefined });
+      /* weiter zum Buch, dort gibt es gleich die Sterne */
+      go('t-' + v);
+      toast('Geschafft. Wie war es?');
     },
     finish() {
       patch({ status: 'done', finished: today(), pos: undefined, quit: undefined });
@@ -5701,11 +5775,26 @@
       wegAt++;
       wegSet([...(weg[wegAt - 1]?.u || []), 'x'], true);
     }
+    const hd = $('#sheet .sbox h2');
+    if (hd) $('#sheet .sbox').setAttribute('aria-label', hd.textContent);
     $('#sheet .sbox').focus({ preventScroll: true });
     $('#sheet').addEventListener('click', (e) => {
       if (e.target.id === 'sheet') unsheet();
     });
+    sheetFit();
   }
+  /* Tastatur offen: Das Fenster sitzt auf ihr auf, statt dahinter zu verschwinden */
+  function sheetFit() {
+    const e = $('#sheet'),
+      v = window.visualViewport;
+    if (!e || !v) return;
+    const zu = innerHeight - v.height > 120;
+    e.style.top = zu ? v.offsetTop + 'px' : '';
+    e.style.bottom = zu ? 'auto' : '';
+    e.style.height = zu ? v.height + 'px' : '';
+    e.style.setProperty('--vh', zu ? v.height + 'px' : '');
+  }
+  for (const t of ['resize', 'scroll']) window.visualViewport?.addEventListener(t, sheetFit);
   function unsheet() {
     if (!$('#sheet')) return;
     $('#sheet').remove();
@@ -5719,12 +5808,26 @@
   let dkAt = 0,
     D = null,
     dkPre = null;
+  /* Felder der Sammlung: Bedingungen aus deko.js, Überschrift, Farbe */
+  const DKF = [
+    ['n', 'Gelesene Bücher', 'df-n'],
+    ['f', 'Dicke Bücher', 'fg'],
+    ['m', 'Monate in Folge', 'df-m'],
+    ['ds', 'Seitenrekorde', 'df-s'],
+    ['r', 'Kurzrezensionen', 'df-r'],
+    ['p', 'Jahresziel', 'df-p'],
+    ['gx', 'Besonderes', ''],
+  ];
   const doneBooks = () => list().filter((x) => x.type === 'book' && x.status === 'done');
   const dkMini = (k, a = 60, b = 64) => {
     const [w, h] = dkArt(k);
     return k === 'efeu' ? `<em class="ef">${dkSvg(k, 0.62 * (a / 60), 't')}</em>` : `<em>${dkSvg(k, Math.min(a / h, b / w), 't')}</em>`;
   };
+  /* Fische und Katze bewegen sich nur, solange man sie sieht */
+  const dkAug = window.IntersectionObserver && new IntersectionObserver((l) => l.forEach((e) => e.target.classList.toggle('ruht', !e.isIntersecting)), { rootMargin: '40px' });
   function tray(show) {
+    dkAug?.disconnect();
+    app.querySelectorAll('.wood .dk:has(.fs, .kk)').forEach((e) => dkAug?.observe(e));
     if (D) return;
     const on = !!S.dkt && dkHere();
     let e = $('#dktray');
@@ -5738,24 +5841,23 @@
     const p = dkP(),
       set = new Set(p.map((q) => dkOf(q.k))),
       all = dkKeys(),
-      l = [...all.filter(dkGot), ...all.filter((k) => !dkGot(k))],
-      s = S.dks && l.includes(S.dks) ? dkDef(S.dks) : null,
+      s = S.dks && all.includes(S.dks) ? dkDef(S.dks) : null,
       [a, b] = s ? dkHave(s.k) : [0, 0];
     const glas = p.find((q) => FISCH.includes(q.k)),
       tile = (k, w = 60, z = 64) => {
         const d = dkDef(k);
         return `<button data-a="dkpick" data-v="${k}" class="${set.has(k) ? 'on' : dkGot(k) ? '' : 'zu'}" aria-pressed="${s?.k === k}" aria-label="${d.n}, ${d.t}${set.has(k) ? ', aufgestellt' : dkGot(k) ? '' : ', noch nicht erreicht'}">${dkMini(k, w, z)}<span>${d.n}</span>${FISCH.includes(k) ? '<i class="fo"></i>' : ''}</button>`;
       },
-      /* von den Gläsern steht immer nur eins im Regal: gemeinsamer Rahmen, der Kreis zeigt welches */
-      rahmen = () =>
-        `<div class="fg${glas ? ' da' : ''}" role="group" aria-label="Ein Glas zur Wahl"><b>Ein Glas zur Wahl<small class="num">${FISCH.filter(dkGot).length} von ${FISCH.length} erreicht</small></b><div>${FISCH.map((k, i) => tile(k, 36 + 3 * i, 48 + 4 * i)).join('')}</div></div>`,
-      h = `<div class="dth"><b>Deine Sammlung</b><span class="mut sm num">${dkN(p)} von ${DMAX} aufgestellt</span><button data-a="dkx">Fertig</button></div><div class="dti" id="dti">${l
-        .map((k) => (FISCH.includes(k) ? (k === l.find((q) => FISCH.includes(q)) ? rahmen() : '') : tile(k)))
-        .join('')}</div><div class="dtf">${
+      /* je Anlass ein farbiges Feld. Von den Gläsern steht immer nur eins im Regal, der Kreis zeigt welches. */
+      feld = ([z, t, c]) => {
+        const q = all.filter((k) => z.includes(dkDef(k).z[0]));
+        return `<div class="df ${c}${c === 'fg' && glas ? ' da' : ''}" role="group" aria-label="${t}"><b><span>${t}${c === 'fg' ? '<small> · ein Glas zur Wahl</small>' : ''}</span><small class="num">${q.filter(dkGot).length} von ${q.length}</small></b><div>${q.map((k) => (c === 'fg' ? tile(k, 36 + 3 * FISCH.indexOf(k), 48 + 4 * FISCH.indexOf(k)) : tile(k, 56, 62))).join('')}</div></div>`;
+      },
+      h = `<div class="dth"><b>Deine Sammlung</b><span class="mut sm num">${dkN(p)} von ${DMAX} aufgestellt</span><button data-a="dkx">Fertig</button></div><div class="dti" id="dti">${DKF.map(feld).join('')}</div><div class="dtf">${
       s
         ? `<div><b>${s.n}</b><small>${s.t}</small>${dkGot(s.k) ? '' : b ? `<small class="num">${nf(a)} von ${nf(b)}</small>` : '<small>Setz dir dafür in der Statistik ein Jahresziel.</small>'}</div>${dkGot(s.k) ? `<button data-a="dkput">${set.has(s.k) ? 'Wegstellen' : FISCH.includes(s.k) && p.some((q) => FISCH.includes(q.k)) ? 'Austauschen' : 'Aufstellen'}</button>` : ''}`
         : '<div><small>Tipp ein Stück an oder zieh es nach oben ins Regal.</small></div>'
-    }</div><div class="dtw" role="group" aria-label="Holz fürs Bücherregal"><b>Holz</b><span class="mut">${HOLZ.find((q) => q[0] === holz())[1]}</span>${HOLZ.map(([v, t]) => `<button data-a="holz" data-v="${v}" aria-pressed="${holz() === v}" aria-label="${t}"><i class="h${v}"></i></button>`).join('')}</div><div class="dtd">Hier loslassen, um es wegzustellen</div>`;
+    }</div><div class="dtw" role="group" aria-label="Form und Holz des Regals">${formSeg()}<b></b>${holzBtn()}</div><div class="dtd">Hier loslassen, um es wegzustellen</div>`;
     if (!e) {
       document.body.insertAdjacentHTML('beforeend', '<div id="dktray" role="region"></div>');
       e = $('#dktray');
@@ -5914,7 +6016,8 @@
     wood.classList.add('mv');
     const dt = $('#dktray .dtd');
     if (dt) dt.textContent = TX(neu ? 'Zieh es nach oben ins Regal' : 'Hier loslassen, um es wegzustellen');
-    $('#dktray')?.classList.add('go');
+    /* beim Umstellen rückt die Sammlung nach unten, damit man das Regal sieht. Es bleibt nur die Ablage. */
+    $('#dktray')?.classList.add('go', ...(neu ? [] : ['tief']));
     navigator.vibrate?.(8);
     w.set(lk, w.get(el) + 12);
     lk.style.width = w.get(lk) + 'px';
@@ -6027,7 +6130,7 @@
       k = d.el.dataset.v,
       t = $('#dktray');
     dkAt = performance.now();
-    t?.classList.remove('go', 'hit');
+    t?.classList.remove('go', 'hit', 'tief');
     if (!d.in && d.neu) {
       /* nicht bis ins Regal gezogen: nichts ändert sich, das Stück ist nur angetippt */
       D = null;
@@ -6140,7 +6243,7 @@
       }
       if (!D || D.set || e.pointerId !== D.id) return;
       if (t === 'pointerup') return dkDrop();
-      $('#dktray')?.classList.remove('go', 'hit');
+      $('#dktray')?.classList.remove('go', 'hit', 'tief');
       D = null;
       render();
     });
@@ -6670,6 +6773,7 @@
     /* angefangene Kurzrezensionen bleiben nicht auf dem Gerät */
     try {
       for (const k of Object.keys(localStorage)) if (k.startsWith('stapel-rv:')) localStorage.removeItem(k);
+      localStorage.removeItem('stapel-genre');
     } catch {}
     S.fl = {};
     S.ready = false;
@@ -6843,6 +6947,15 @@
       const x = { ...curItem().x, pos: +t.value };
       t.style.setProperty('--p', pct(x) + '%');
       $('#posl').textContent = TX(posText(x));
+      if ($('#posn')) $('#posn').value = posIn(x);
+    }
+    if (t.id === 'posn') {
+      const x0 = curItem().x,
+        x = { ...x0, pos: posOut(x0, t.value) },
+        g = $('#pos');
+      g.value = x.pos;
+      g.style.setProperty('--p', pct(x) + '%');
+      $('#posl').textContent = TX(posText(x));
     }
     if (t.id === 'rvt') {
       const n = t.value.length,
@@ -6869,6 +6982,18 @@
     }
     if (t.id === 'pos') {
       patch({ pos: +t.value });
+    }
+    if (t.id === 'posn') {
+      const x = curItem().x,
+        v = t.value.replace(/\D/g, '');
+      if (v) patch({ pos: posOut(x, v) });
+      if (!inPct(x) && +v > total(x)) toast(`Dieses Buch hat hier ${nf(total(x))} Seiten.`);
+      const y = curItem().x,
+        g = $('#pos');
+      t.value = posIn(y);
+      g.value = y.pos || 0;
+      g.style.setProperty('--p', pct(y) + '%');
+      $('#posl').textContent = TX(posText(y));
     }
     if (t.dataset.y) {
       const f = t.dataset.y,
@@ -7033,6 +7158,27 @@
       el.onpointermove = el.onpointerup = null;
       render();
     };
+  });
+  /* Zahl antippen markiert sie, damit man gleich lostippen kann */
+  document.addEventListener('focusin', (e) => {
+    if (/^(posn|stn)$/.test(e.target.id)) setTimeout(() => document.activeElement === e.target && e.target.select());
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.id === 'posn') e.target.blur();
+  });
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'stf') return;
+    e.preventDefault();
+    const id = e.target.dataset.id,
+      x = lib()[id],
+      v = $('#stn').value.replace(/\D/g, '');
+    if (x && v && !inPct(x) && +v > total(x)) {
+      $('#sterr').textContent = TX(`Dieses Buch hat hier ${nf(total(x))} Seiten.`);
+      return $('#stn').select();
+    }
+    if (x && v) patchId(id, false, { pos: posOut(x, v) });
+    unsheet();
+    render();
   });
   app.addEventListener('keydown', (e) => {
     if (e.target.id !== 'rate') return;
@@ -7774,6 +7920,7 @@
           ...(f?.lang === 'de' && f.summary && S.items[x.id] && thin(S.items[x.id])
             ? { summary: f.summary, sumSrc: f.sumSrc, tc: 2 }
             : {}),
+          ...(f?.genre && !S.items[x.id]?.genre && !S.items[x.id]?.gx ? { genre: f.genre } : {}),
           ac: 1,
         });
       } else {
@@ -7892,6 +8039,28 @@
       delete S.auto['z' + x.id];
     }
   }, 2500);
+  /* Fehlendes Genre nachholen: das geöffnete Buch zuerst, dann Gelesenes, eins alle zwanzig Sekunden. Merker gn: einmal gesucht.
+     Statistik und „Neu für dich“ hängen daran. Wer das Genre selbst leer gelassen hat (gx), bleibt unberührt. */
+  let genAt = Date.now() + 15000;
+  setInterval(async () => {
+    if (none() || !S.ready || document.hidden || !Store.fresh || S.imp || S.busy.gen || S.busy.add || S.edit || moving() || D) return;
+    const o = openId(),
+      l = list().filter((y) => y.type === 'book' && !y.genre && !y.gn && !y.gx && y.author && y.title && !S.auto['ge' + y.id]),
+      x = l.find((y) => y.id === o) || (Date.now() > genAt ? l.find((y) => y.status === 'done') || l[0] : null);
+    if (!x) return;
+    S.auto['ge' + x.id] = 1;
+    genAt = Date.now() + 20000;
+    try {
+      const g = await Api.genreFor(x),
+        c0 = S.items[x.id];
+      if (!c0 || c0.genre || c0.title !== x.title) return;
+      patchId(x.id, false, g ? { genre: g, gn: 1 } : { gn: 1 });
+      if (g) soft();
+    } catch {
+      genAt = Date.now() + 9e4;
+      delete S.auto['ge' + x.id];
+    }
+  }, 3000);
   /* Bis Update 44 stand der Fortschritt bei Hörbüchern in Minuten, jetzt wie bei Büchern in Seiten. Merker ap: schon umgerechnet. */
   setInterval(() => {
     if (!S.ready || !Store.fresh) return;
@@ -7970,6 +8139,22 @@
   let newsAt = Date.now() + 12000;
   const newsOff = {};
   let newsRun = false;
+  /* schon geprüfte Neuerscheinungen je Genre, damit kurze Besuche zusammen weiterkommen */
+  const gwRead = () => {
+      try {
+        const v = JSON.parse(localStorage.getItem('stapel-genre')) || {};
+        return Date.now() - v.at < 6 * 864e5 ? v.g || {} : {};
+      } catch {
+        return {};
+      }
+    },
+    gwWrite = (g, v) => {
+      const a = gwRead();
+      v ? (a[g] = v) : delete a[g];
+      try {
+        localStorage.setItem('stapel-genre', JSON.stringify({ at: Date.now(), g: a }));
+      } catch {}
+    };
   setInterval(async () => {
     if (newsRun || none() || !S.ready || document.hidden || S.imp || S.edit || S.busy.gen || S.busy.add || Date.now() < newsAt || moving())
       return;
@@ -7991,6 +8176,9 @@
                   .slice(0, 12)
                   .map((x) => x.summary)
                   .join(' '),
+                busy: () => S.find != null || !!S.busy.add || document.hidden,
+                memo: gwRead()[e.genre] || {},
+                keep: (v) => gwWrite(e.genre, v),
                 /* Zwischenstand sofort zeigen. at bleibt 0, damit ein abgebrochener Lauf beim nächsten Mal von vorn beginnt. */
                 hit: (l) => {
                   if (!S.ready || none()) return;
@@ -8008,6 +8196,7 @@
         old = Object.keys(m).sort((a, b) => m[a].at - m[b].at);
       while (old.length > 150) delete m[old.shift()];
       Store.setMeta('neu', m);
+      if (e.genre) gwWrite(e.genre);
       if (l.length && route() === 'entdecken') soft();
       newsAt = Date.now() + (k === 'book' ? (Api.viaRelay ? 9000 : 6000) : 3000) * (see && k === S.kind ? 1 : 4);
     } catch (err) {
