@@ -5,6 +5,13 @@
    Fehlt ein Text, bleibt er deutsch und steht zum Nachtragen in STAPEL_EN.miss. */
 self.STAPEL_EN = (() => {
   const LIST = `
+App-Symbol hell oder dunkel => Light or dark app icon
+Unter „Mehr“, „Erscheinungsbild“. => Under “More”, “Appearance”.
+App-Symbol => App icon
+So sieht Stapel auf deinem Home-Bildschirm aus. iOS meldet jeden Wechsel kurz. => This is how Stapel looks on your Home Screen. iOS briefly confirms each change.
+Das Symbol ließ sich gerade nicht wechseln. => The icon could not be changed just now.
+Regale von Freunden sofort da => Friends' shelves right away
+Mit Holz und Deko, ohne Umspringen. => With wood and decorations, no more jumping.
 Ruhiger beim Umschalten => Calmer when switching
 Was gleich bleibt, bleibt stehen. => What stays the same stays in place.
 Menü in Bewegung => Menu in motion

@@ -290,13 +290,20 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '29.12.2026, 19:24 Uhr';
+  const VERSION = '29.12.2026, 21:46 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    /* betrifft nur die iPhone-App, im Browser steht es nirgends */
+    ...(self.STAPEL_WEB ? [{ n: 63, d: '2026-12-29', l: [['star', 'App-Symbol hell oder dunkel', 'Unter „Mehr“, „Erscheinungsbild“.']] }] : []),
+    {
+      n: 62,
+      d: '2026-12-29',
+      l: [['star', 'Regale von Freunden sofort da', 'Mit Holz und Deko, ohne Umspringen.', 'klein']],
+    },
     {
       n: 61,
       d: '2026-12-29',
@@ -3745,7 +3752,20 @@
   V['m-farbe'] = () =>
     mpage(
       'Erscheinungsbild',
-      `${segs('farbe', themes, theme(), 'Erscheinungsbild')}<p class="mut sm" style="margin:16px 0 0">„Automatisch“ richtet sich nach deinem Handy. Die Auswahl gilt nur für dieses Gerät.</p>`,
+      `${segs('farbe', themes, theme(), 'Erscheinungsbild')}<p class="mut sm" style="margin:16px 0 0">„Automatisch“ richtet sich nach deinem Handy. Die Auswahl gilt nur für dieses Gerät.</p>${
+        self.STAPEL_SYMBOL
+          ? `<section class="sec"><h2>App-Symbol</h2><div style="margin-top:14px">${segs(
+              'appsym',
+              [
+                ['', 'Automatisch'],
+                ['hell', 'Hell'],
+                ['dunkel', 'Dunkel'],
+              ],
+              self.STAPEL_SYMBOL.jetzt,
+              'App-Symbol',
+            )}</div><p class="mut sm" style="margin:16px 0 0">So sieht Stapel auf deinem Home-Bildschirm aus. iOS meldet jeden Wechsel kurz.</p></section>`
+          : ''
+      }`,
     );
   V['m-sprache'] = () =>
     mpage(
@@ -4878,12 +4898,54 @@
       S.friends = c.f;
       S.feed = c.n;
       if (c.n.some((e) => e.rn != null)) S.re = true;
+      const g = JSON.parse(localStorage.getItem(frKey() + ':r') || 'null');
+      if (g && Date.now() - g.at < 6048e5)
+        for (const f of c.f) {
+          const q = g.l?.[f.id];
+          if (!Array.isArray(q?.l) || !q.d) continue;
+          S.fl[f.id + 'book'] = { at: 0, t: q.t, list: q.l, teil: q.n };
+          S.fs[f.id] = q.d;
+        }
     } catch {}
+  }
+  /* Regale der Freunde fürs nächste Öffnen: je die ersten 60 Bücher, Holz und Deko, zusammen höchstens 300.000 Zeichen */
+  function frRegale() {
+    clearTimeout(frRegale.t);
+    frRegale.t = setTimeout(() => {
+      if (!S.ready || !Store.user || !S.friends) return;
+      const l = {};
+      let z = 0;
+      for (const f of S.friends) {
+        const c = S.fl[f.id + 'book'],
+          d = S.fs[f.id];
+        if (!c || !d) continue;
+        const e = { t: c.at || c.t, n: c.teil || c.list.length, l: c.list.slice(0, 60).map(({ sum, sumEn, cast, ...x }) => x), d };
+        z += JSON.stringify(e).length;
+        if (z > 3e5) break;
+        l[f.id] = e;
+      }
+      try {
+        localStorage.setItem(frKey() + ':r', JSON.stringify({ at: Date.now(), l }));
+      } catch {}
+    }, 1500);
+  }
+  /* Regale nacheinander vorab holen, was jünger als sechs Stunden ist, reicht. Beim Antippen wird ohnehin nachgesehen. */
+  async function frRegalAhead() {
+    const u = Store.user?.id;
+    for (const f of (S.friends || []).slice(0, 12)) {
+      if (Store.user?.id !== u || document.hidden) return;
+      const c = S.fl[f.id + 'book'];
+      if (!c || Date.now() - (c.at || c.t || 0) > 216e5) await loadShelf(f.id);
+      if (!S.fof[f.id]) await loadFof(f.id);
+      await new Promise((r) => setTimeout(r, 120));
+    }
   }
   /* kurz nach dem Start im Hintergrund, samt der ersten Cover, damit beim Öffnen nichts mehr nachkommt */
   async function frAhead() {
-    if (!S.ready || S.view || route() === 'freunde') return;
+    if (!S.ready || S.view) return;
+    if (route() === 'freunde') return void frRegalAhead();
     await Promise.all([loadFriends(), loadFeed()]);
+    setTimeout(frRegalAhead, 400);
     mitAhead();
     const kind = S.fk;
     for (const e of (S.feed || []).filter((e) => e.x && (!kind || e.x.type === kind)).slice(0, 8)) {
@@ -6117,6 +6179,15 @@
       S.os = v;
       document.querySelectorAll('.hs').forEach((e) => (e.outerHTML = HTML(homeSteps())));
       document.querySelector(`.hs [data-v="${v}"]`)?.focus({ preventScroll: true });
+    },
+    /* gibt es nur in der iPhone-App, siehe quelle/nativ.js im Repository stapel-ios */
+    async appsym(v) {
+      try {
+        await self.STAPEL_SYMBOL.setz(v);
+      } catch {
+        toast('Das Symbol ließ sich gerade nicht wechseln.');
+      }
+      render();
     },
     farbe(v) {
       setTheme(v);
@@ -7564,13 +7635,19 @@
       const [l, d] = await Promise.all([Store.friendTitles(id, 'book'), Store.friendShelf(id).catch(() => null)]);
       S.fl[k] = { at: Date.now(), list: l.filter((x) => x?.title) };
       S.fs[id] = { w: holzOf(d?.w), p: DKO ? dkClean(d?.p, () => true) : [] };
-    } catch {}
+      frRegale();
+    } catch {
+      /* ohne Netz und ohne gemerkten Stand: die zuletzt gelesenen Bücher auf Eiche */
+      S.fs[id] ??= { p: [] };
+    }
     if (S.fr === id) soft();
   }
   const friendBooks = (f) => S.fl[f.id + 'book']?.list || f.done.filter((x) => x.type === 'book');
   function friendShelf(f) {
     const l = friendBooks(f),
       full = !!S.fl[f.id + 'book'],
+      /* vom Gerät kommen nur die ersten Bretter, `teil` ist dann die Zahl aller Bücher */
+      alle = S.fl[f.id + 'book']?.teil || l.length,
       d = S.fs[f.id],
       n = S.fsn || 60,
       cov = S.flook === 'cover';
@@ -7578,7 +7655,7 @@
     const slots = {};
     if (full)
       for (const e of d?.p || [])
-        (slots[clamp(0, Number.isInteger(e.n) ? e.n : l.length - (+e.e || 0), l.length)] ??= []).push(e.k);
+        (slots[clamp(0, Number.isInteger(e.n) ? e.n : alle - (+e.e || 0), alle)] ??= []).push(e.k);
     return `<section class="sec"><div class="look fsl"><h2>${cov ? 'Zuletzt gelesen' : 'Bücherregal'}</h2>${[
       ['spine', 'Als Regal'],
       ['cover', 'Als Cover'],
@@ -7595,7 +7672,9 @@
             .slice(0, 12)
             .map((e) => fcard(e.x, e.i, 'fdone'))
             .join('')}</div><p style="margin-top:20px"><button class="btn s w" data-a="fall" data-v="book">Alle anzeigen</button></p>`
-        : `${spines(l.slice(0, n), { w: d?.w, slots, all: full ? l.length : -1, jahr: true, fr: true })}${l.length > n ? '<p style="margin-top:22px"><button class="btn s w" data-a="fsmore">Mehr anzeigen</button></p>' : ''}`
+        : !d && Store.cloud
+          ? `<div class="fsk" role="status"><span class="nur">Wird geladen</span>${`<p aria-hidden="true">${'<i></i>'.repeat(14)}</p>`.repeat(2)}</div>`
+          : `${spines(l.slice(0, n), { w: d?.w, slots, all: full ? alle : -1, jahr: true, fr: true })}${alle > n ? '<p style="margin-top:22px"><button class="btn s w" data-a="fsmore">Mehr anzeigen</button></p>' : ''}`
     }</section>`;
   }
   /* Rundgang: Sprechblasen an den echten Knöpfen. Neue Konten sehen ihn einmal, danach steht er unter „Mehr“.

@@ -4899,3 +4899,36 @@ h2 select#gy,
     backdrop-filter: none;
   }
 }
+/* Platzhalter fürs Regal eines Freundes, solange Holz und Deko noch unbekannt sind */
+.fsk {
+  margin-top: 14px;
+  animation: skel 1.6s 0.15s ease-in-out infinite both;
+}
+.fsk p {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 214px;
+  margin: 0 0 14px;
+  border-bottom: 10px solid var(--field);
+  overflow: hidden;
+}
+.fsk i {
+  flex: 0 0 22px;
+  height: 172px;
+  border-radius: 3px 3px 0 0;
+  background: var(--field);
+}
+.fsk i:nth-child(3n) {
+  height: 192px;
+  flex-basis: 34px;
+}
+.fsk i:nth-child(4n) {
+  height: 158px;
+  flex-basis: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fsk {
+    animation: none;
+  }
+}
