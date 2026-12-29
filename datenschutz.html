@@ -8,6 +8,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="icons/logo-192.png">
 <link rel="stylesheet" href="style.css">
+<script src="alt.js"></script>
 <script>try{var f=localStorage.getItem('stapel-farbe');if(f==='light'||f==='dark')document.documentElement.dataset.theme=f;if(localStorage.getItem('stapel-sprache')==='en')document.documentElement.lang='en'}catch(e){}</script>
 </head>
 <body class="dsp">
@@ -38,19 +39,21 @@
 <h3>Was gespeichert wird</h3>
 <ul>
 <li><strong>Konto:</strong> dein Name (frei wählbar), deine E-Mail-Adresse und dein Passwort, das Passwort nur verschlüsselt. Ohne diese Angaben geht kein Konto. Bei der Anmeldung kommen Zeitpunkt, IP-Adresse und die Kennung deines Browsers dazu.</li>
-<li><strong>Deine Einträge:</strong> Titel mit Status, Bewertung, Daten, Notizen, Zitaten und Kurzrezensionen, dazu Jahresziele, ausgewählte Streamingdienste und dein Bücherregal mit Holz und Dekostücken.</li>
-<li><strong>Freunde:</strong> mit wem du verbunden bist, Freundschaftsanfragen, offene Einladungslinks, Empfehlungen samt Nachricht und deine Antworten auf Neuigkeiten.</li>
+<li><strong>Deine Einträge:</strong> Titel mit Status, Bewertung, Daten, Notizen, Zitaten und Kurzrezensionen, dazu Jahresziele, eigene Listen, ausgewählte Streamingdienste und dein Bücherregal mit Holz und Dekostücken.</li>
+<li><strong>Freunde:</strong> mit wem du verbunden bist, Freundschaftsanfragen, offene Einladungslinks, Empfehlungen samt Nachricht, deine Antworten auf Neuigkeiten, deine Bemerkungen zu Büchern und deine Nachrichten.</li>
 <li><strong>Feedback:</strong> dein Text, dein Name, die App-Version und die Art deines Geräts.</li>
-<li><strong>Blockieren und Melden:</strong> wen du blockiert hast, und deine Meldungen mit Grund, Name der Person, deinem Hinweis und dem gemeldeten Text.</li>
+<li><strong>Blockieren und Melden:</strong> wen du blockiert hast, und deine Meldungen mit Grund, Name der Person, deinem Hinweis und dem gemeldeten Text. Bevor ein Text für andere sichtbar wird, vergleicht ihn die Datenbank mit einer Liste verletzender Wörter. Das Ergebnis wird nicht gespeichert.</li>
 <li><strong>Eigene Cover:</strong> Bilder, die du selbst hochlädst. Sie haben eine zufällige Adresse. Wer sie kennt, kann das Bild auch ohne Anmeldung öffnen.</li>
 </ul>
 <p>Gespeichert wird das, damit Stapel auf all deinen Geräten funktioniert (Art. 6 Abs. 1 lit. b DSGVO). Die Angaben zur Anmeldung, Sperren und Meldungen dienen der Sicherheit und dem Schutz aller Nutzer (Art. 6 Abs. 1 lit. f DSGVO).</p>
 
 <h3>Was Freunde sehen</h3>
-<p>Deinen Namen, deine Jahresziele und die Titel, die du gerade liest oder schaust oder beendet hast, mit Bewertung und Datum. Dazu dein Bücherregal mit den Dekostücken, die du aufgestellt hast, und wofür es sie gibt, zum Beispiel für 25 gelesene Bücher. Verborgene Bücher stehen dort nicht, zählen aber für die Stücke mit. Notizen, Zitate, Merkzettel und verborgene Titel sehen sie nie, auch nicht, ob du ein Buch als Hörbuch gehört hast.</p>
+<p>Deinen Namen, deine Jahresziele und die Titel, die du gerade liest oder schaust oder beendet hast, mit Bewertung und Datum. Dazu dein Bücherregal mit den Dekostücken, die du aufgestellt hast, und wofür es sie gibt, zum Beispiel für 25 gelesene Bücher. Verborgene Bücher stehen dort nicht, zählen aber für die Stücke mit. Notizen, Zitate, Merkzettel, Listen und verborgene Titel sehen sie nie, auch nicht, ob du ein Buch als Hörbuch gehört hast.</p>
 <p>Unter „Freunde“ sehen sie außerdem, wann du einen Titel beendet, bewertet oder mit einer Kurzrezension versehen hast. Dafür merkt sich die Datenbank diese Zeitpunkte je Titel. Angezeigt werden die letzten 60 Tage, gelöscht werden die Zeitpunkte mit deinem Konto. Verbirgst oder löschst du den Titel, verschwindet er auch dort sofort.</p>
 <p>Gibst du einem Eintrag ein Herz, speichert die Datenbank das mit dem Zeitpunkt. Wem der Eintrag gehört, sieht deinen Namen, gemeinsame und andere Freunde dieser Person sehen nur die Zahl. Nimmst du das Herz zurück oder löschst du dein Konto, ist es gelöscht. Endet die Freundschaft, wird es niemandem mehr angezeigt.</p>
 <p>Antwortest du auf einen Eintrag, speichert die Datenbank deinen Text mit dem Zeitpunkt. Lesen können ihn die Person, der der Eintrag gehört, und alle ihre Freunde, auch wenn du sie nicht kennst. Sie sehen dabei deinen Namen. Löschen kannst du deine Antwort selbst, ebenso die Person, der der Eintrag gehört. Gelöscht wird sie auch, wenn der Titel gelöscht wird, die Freundschaft endet oder du dein Konto löschst.</p>
+<p>Nachrichten an Freunde speichert die Datenbank mit Text, mitgeschicktem Titel, Zeitpunkt und ob sie gelesen wurden. In der App lesen sie nur ihr beide. Sie sind nicht Ende-zu-Ende verschlüsselt: Als Betreiber könnte ich sie in der Datenbank technisch einsehen, ich lese sie aber nicht, außer du oder dein Freund meldet eine Nachricht. Eigene Nachrichten kannst du löschen, sie verschwinden dann bei beiden. Endet die Freundschaft oder löscht einer von euch sein Konto, wird das ganze Gespräch gelöscht.</p>
+<p>Lest ihr dasselbe Buch, sehen deine Freunde auf der Buchseite, wie weit du bist. Schreibst du dort eine Bemerkung, speichert die Datenbank sie mit der Stelle im Buch und dem Zeitpunkt. Lesen können sie nur deine Freunde, die das Buch auch lesen oder gelesen haben, und erst, wenn sie selbst so weit sind. Dass es weiter hinten eine Bemerkung von dir gibt, sehen sie schon vorher. Löschen kannst du sie jederzeit. Gelöscht wird sie auch mit dem Buch und mit deinem Konto. Verbirgst du das Buch oder endet die Freundschaft, wird sie nicht mehr angezeigt.</p>
 <p>Öffnen Freunde einen Titel, den du beendet hast, steht dort dein Name mit deinen Sternen. Für verborgene Titel gilt das nicht.</p>
 <p>Schreibst du zu einem Titel eine Kurzrezension, sehen deine Freunde sie mit deinem Namen und deinen Sternen, auch bei abgebrochenen Titeln. Sonst sehen sie Abgebrochenes nicht. Freunde deiner Freunde und Fremde können sie nicht lesen. Deine Notiz bleibt immer nur für dich. Löschst du die Kurzrezension, verbirgst du den Titel oder endet die Freundschaft, gibt die Datenbank den Text sofort nicht mehr heraus.</p>
 <p>Deine Freunde sehen außerdem, mit wem du sonst verbunden bist, und Freunde deiner Freunde sehen deinen Namen und können dich anfragen. Mehr erfahren sie erst, wenn du annimmst. Beides schaltest du unter „Mehr“, „Dein Konto“ mit „Meine Freunde zeigen“ ab (Art. 6 Abs. 1 lit. f DSGVO, damit sich Bekannte finden). Lehnst du eine Anfrage ab, erfährt die andere Person das nicht. Die Ablehnung bleibt gespeichert, damit sie dich nicht immer wieder fragen kann.</p>
@@ -80,14 +83,14 @@
 <p>Ohne diese Abfragen gäbe es keine Suche und keine Cover (Art. 6 Abs. 1 lit. b DSGVO, für Dienste in den USA zusätzlich Art. 49 Abs. 1 lit. b DSGVO). Links zu anderen Seiten, zum Beispiel zu Streaminganbietern, öffnen sich erst, wenn du sie antippst.</p>
 
 <h3>Was auf deinem Gerät liegt</h3>
-<p>Deine Anmeldung, eine Kopie deiner Titel, angefangene Texte, geladene Cover und Einstellungen wie Sprache und Erscheinungsbild. Das ist nötig, damit Stapel schnell und auch ohne Netz funktioniert, deshalb fragt die App nicht mit einem Cookie-Fenster nach (§ 25 Abs. 2 TDDDG). Beim Abmelden löscht die App deine Anmeldung, die Kopie deiner Titel und angefangene Texte. Einstellungen und Cover bleiben, bis du im Browser die Websitedaten löschst.</p>
+<p>Deine Anmeldung, eine Kopie deiner Titel, der letzte Stand der Seite „Freunde“ mit den Neuigkeiten deiner Freunde, angefangene Texte, geladene Cover und Einstellungen wie Sprache und Erscheinungsbild. Das ist nötig, damit Stapel schnell und auch ohne Netz funktioniert, deshalb fragt die App nicht mit einem Cookie-Fenster nach (§ 25 Abs. 2 TDDDG). Beim Abmelden löscht die App deine Anmeldung, die Kopie deiner Titel, den Stand der Seite „Freunde“ und angefangene Texte. Einstellungen und Cover bleiben, bis du im Browser die Websitedaten löschst.</p>
 
 <h3>Wie lange es gespeichert bleibt</h3>
-<p>Solange du dein Konto hast. Löschst du es, werden deine Einträge, Freundschaften, Empfehlungen, Antworten, dein Feedback und deine eigenen Cover sofort gelöscht. Eine Meldung verschwindet, sobald eine der beiden Personen ihr Konto löscht. Bei Supabase und GitHub können technische Protokolle noch eine Zeit lang bestehen, darauf habe ich keinen Einfluss. Mails an mich lösche ich, wenn dein Anliegen erledigt ist.</p>
+<p>Solange du dein Konto hast. Löschst du es, werden deine Einträge, Freundschaften, Empfehlungen, Antworten, Bemerkungen, Nachrichten, dein Feedback und deine eigenen Cover sofort gelöscht. Eine Meldung verschwindet, sobald eine der beiden Personen ihr Konto löscht. Bei Supabase und GitHub können technische Protokolle noch eine Zeit lang bestehen, darauf habe ich keinen Einfluss. Mails an mich lösche ich, wenn dein Anliegen erledigt ist.</p>
 
 <h3>Deine Rechte</h3>
 <p>Du kannst Auskunft, Berichtigung, Löschung, Einschränkung und eine Kopie deiner Daten verlangen, der Verarbeitung widersprechen und dich bei einer Datenschutzbehörde beschweren. Eine Mail genügt. Vieles geht direkt in der App unter „Mehr“: „Daten sichern“ gibt dir alles als Datei, „Dein Konto“ löscht es.</p>
-<p class="mut sm">Stand: 28. Dezember 2026</p>
+<p class="mut sm">Stand: 29. Dezember 2026</p>
 </div>
 
 <div class="en" lang="en">
@@ -103,19 +106,21 @@
 <h3>What is stored</h3>
 <ul>
 <li><strong>Account:</strong> your name (any name you like), your email address and your password, the password only in encrypted form. An account is not possible without these. When you sign in, the time, your IP address and your browser’s identifier are added.</li>
-<li><strong>Your entries:</strong> titles with status, rating, dates, notes, quotes and short reviews, plus yearly goals, the streaming services you picked, and your bookshelf with its wood and decorations.</li>
-<li><strong>Friends:</strong> who you are connected with, friend requests, open invitation links, recommendations with their message, and your replies to news.</li>
+<li><strong>Your entries:</strong> titles with status, rating, dates, notes, quotes and short reviews, plus yearly goals, your own lists, the streaming services you picked, and your bookshelf with its wood and decorations.</li>
+<li><strong>Friends:</strong> who you are connected with, friend requests, open invitation links, recommendations with their message, your replies to news, your comments on books and your messages.</li>
 <li><strong>Feedback:</strong> your text, your name, the app version and the type of your device.</li>
-<li><strong>Blocking and reporting:</strong> who you have blocked, and your reports with the reason, the person’s name, your remark and the reported text.</li>
+<li><strong>Blocking and reporting:</strong> who you have blocked, and your reports with the reason, the person’s name, your remark and the reported text. Before a text becomes visible to others, the database compares it with a list of abusive words. The result is not stored.</li>
 <li><strong>Your own covers:</strong> pictures you upload yourself. They have a random address. Anyone who knows it can open the picture without signing in.</li>
 </ul>
 <p>This is stored so that Stapel works on all your devices (Art. 6(1)(b) GDPR). Sign-in details, blocks and reports are kept for security and to protect all users (Art. 6(1)(f) GDPR).</p>
 
 <h3>What friends can see</h3>
-<p>Your name, your yearly goals and the titles you are currently reading or watching or have finished, with rating and date. Also your bookshelf with the decorations you put on display and what they stand for, for example 25 books read. Hidden books are not shown there, but they count towards the decorations. They never see notes, quotes, your wishlist or hidden titles, nor whether you listened to a book as an audiobook.</p>
+<p>Your name, your yearly goals and the titles you are currently reading or watching or have finished, with rating and date. Also your bookshelf with the decorations you put on display and what they stand for, for example 25 books read. Hidden books are not shown there, but they count towards the decorations. They never see notes, quotes, your wishlist, your lists or hidden titles, nor whether you listened to a book as an audiobook.</p>
 <p>Under “Friends” they can also see when you finished, rated or reviewed a title. For this, the database remembers these times for each title. The last 60 days are shown, and the times are deleted together with your account. If you hide or delete the title, it disappears there immediately too.</p>
 <p>If you like an entry, the database stores that together with the time. The person the entry belongs to sees your name, their other friends only see the number. If you take the like back or delete your account, it is deleted. If the friendship ends, it is no longer shown to anyone.</p>
 <p>If you reply to an entry, the database stores your text together with the time. The person the entry belongs to and all of their friends can read it, even if you do not know them. They see your name. You can delete your reply yourself, and so can the person the entry belongs to. It is also deleted when the title is deleted, the friendship ends or you delete your account.</p>
+<p>If you read the same book, your friends can see on the book page how far you have got. If you write a comment there, the database stores it with its position in the book and the time. Only friends who are reading or have read the book can read it, and only once they have got that far themselves. They can see beforehand that there is a comment by you further on. You can delete it at any time. It is also deleted with the book and with your account. If you hide the book or the friendship ends, it is no longer shown.</p>
+<p>The database stores messages to friends with their text, any title you send along, the time and whether they were read. In the app only the two of you can read them. They are not end-to-end encrypted: as the operator I could technically see them in the database, but I do not read them unless you or your friend reports a message. You can delete your own messages; they then disappear for both of you. If the friendship ends or one of you deletes their account, the whole conversation is deleted.</p>
 <p>When friends open a title you have finished, they see your name with your stars there. This does not apply to hidden titles.</p>
 <p>If you write a short review of a title, your friends see it with your name and your stars, for abandoned titles too. Otherwise they do not see abandoned titles. Friends of your friends and strangers cannot read it. Your note always stays private. If you delete the short review, hide the title or the friendship ends, the database immediately stops giving out the text.</p>
 <p>Your friends can also see who else you are connected with, and friends of your friends can see your name and send you a request. They learn nothing more until you accept. You can turn both off under “More”, “Your account” with “Show my friends” (Art. 6(1)(f) GDPR, so that people who know each other can connect). If you decline a request, the other person is not told. The refusal stays stored so that they cannot keep asking.</p>
@@ -145,14 +150,14 @@
 <p>Without these requests there would be no search and no covers (Art. 6(1)(b) GDPR, for services in the USA also Art. 49(1)(b) GDPR). Links to other sites, such as streaming providers, only open when you tap them.</p>
 
 <h3>What is kept on your device</h3>
-<p>Your sign-in, a copy of your titles, unfinished texts, loaded covers and settings such as language and appearance. This is needed for Stapel to be fast and to work offline, which is why there is no cookie window (section 25(2) TDDDG, the German law on this). When you sign out, the app deletes your sign-in, the copy of your titles and unfinished texts. Settings and covers stay until you clear the website data in your browser.</p>
+<p>Your sign-in, a copy of your titles, the latest state of the Friends page with your friends’ news, unfinished texts, loaded covers and settings such as language and appearance. This is needed for Stapel to be fast and to work offline, which is why there is no cookie window (section 25(2) TDDDG, the German law on this). When you sign out, the app deletes your sign-in, the copy of your titles, the state of the Friends page and unfinished texts. Settings and covers stay until you clear the website data in your browser.</p>
 
 <h3>How long it is stored</h3>
-<p>As long as you have your account. If you delete it, your entries, friendships, recommendations, replies, feedback and your own covers are deleted immediately. A report disappears as soon as either person deletes their account. Technical logs at Supabase and GitHub may remain for some time, which I cannot influence. I delete emails to me once your request is settled.</p>
+<p>As long as you have your account. If you delete it, your entries, friendships, recommendations, replies, comments, messages, feedback and your own covers are deleted immediately. A report disappears as soon as either person deletes their account. Technical logs at Supabase and GitHub may remain for some time, which I cannot influence. I delete emails to me once your request is settled.</p>
 
 <h3>Your rights</h3>
 <p>You can ask for access, correction, deletion, restriction and a copy of your data, object to the processing, and complain to a data protection authority. An email is enough. Much of this works in the app under “More”: “Back up data” gives you everything as a file, “Your account” deletes it.</p>
-<p class="mut sm">As of 28 December 2026</p>
+<p class="mut sm">As of 29 December 2026</p>
 </div>
 </section>
 <details class="ds" id="allgemein" open>

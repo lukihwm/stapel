@@ -26,7 +26,7 @@ window.STAPEL_DEKO = {
     ["fueller", "Füller", "Die erste Kurzrezension geschrieben", ["r", 1]],
     ["feder", "Tintenfass", "10 Kurzrezensionen geschrieben", ["r", 10]],
     ["schreib", "Schreibmaschine", "25 Kurzrezensionen geschrieben", ["r", 25]],
-    ["katze", "Katze", "15 Stücke gesammelt", ["g", 15]],
+    ["katze", "Katze", "15 Andenken gesammelt", ["g", 15]],
   ],
   art: {
     tasse: [44, 40, "<path d=\"M4 10h28v18a11 11 0 0 1-11 11h-6A11 11 0 0 1 4 28z\" fill=\"#8ad3a2\"/><path d=\"M32 15h3a7 7 0 0 1 0 14h-4\" stroke=\"#6fbf8b\" stroke-width=\"4\" fill=\"none\"/><ellipse cx=\"18\" cy=\"10\" rx=\"14\" ry=\"3\" fill=\"#6b432a\"/><path d=\"M13 5c-2-2 2-3 0-5M21 5c-2-2 2-3 0-5\" stroke=\"#fff\" stroke-opacity=\".6\" stroke-width=\"1.6\" fill=\"none\"/>"],

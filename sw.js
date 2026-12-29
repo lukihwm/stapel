@@ -3,7 +3,7 @@
 const SHELL = 'stapel-app-v1', PICS = 'stapel-bilder-v1', MAX = 2000;
 const FILES = ['./', 'index.html', 'style.css', 'config.js', 'api.js', 'store.js', 'app.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/logo-192.png'];
 /* fehlt eine davon, läuft die App trotzdem */
-const EXTRA = ['icons/logo-180.png', 'en.js', 'datenschutz.html', 'fonts/hanken-grotesk.woff2', 'deko.js', ...['eiche', 'nussbaum', 'nussbaum-dunkel', 'birke', 'birke-hell', 'eiche-hell'].map(n => `holz/${n}.jpg`)];
+const EXTRA = ['icons/logo-180.png', 'en.js', 'datenschutz.html', 'regeln.html', 'fonts/hanken-grotesk.woff2', 'deko.js', 'alt.js', ...['eiche', 'nussbaum', 'nussbaum-dunkel', 'birke', 'birke-hell', 'eiche-hell'].map(n => `holz/${n}.jpg`)];
 /* mode: reload umgeht den Zwischenspeicher des Browsers, no-cache fragt nur nach, ob sich etwas geändert hat */
 async function refresh(mode, extra = true) {
   const c = await caches.open(SHELL), load = f => fetch(new Request(f, { cache: mode }));

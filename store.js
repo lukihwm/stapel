@@ -4,7 +4,7 @@ window.Store = (() => {
   /* Link aus der Mail zum Zurücksetzen: merken, bevor Supabase die Adresse aufräumt */
   let recovery = /[#&]type=recovery\b/.test(location.hash), checked = '';
   const sb = cloud ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey) : null;
-  let fresh = !cloud, user = null, items = {}, queue = {}, base = {}, since = '', listen = () => {}, busy = false, timer = 0, failed = 0, epoch = 0;
+  let fresh = !cloud, user = null, items = {}, queue = {}, base = {}, since = '', listen = () => {}, busy = false, timer = 0, failed = 0, epoch = 0, heal = false;
   const key = k => `regal:${user?.id || 'lokal'}:${k}`;
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(key(k))) ?? d; } catch { return d; } };
   const put = (k, v) => { try { localStorage.setItem(key(k), JSON.stringify(v)); return true; } catch { return false; } };
@@ -18,7 +18,7 @@ window.Store = (() => {
   const isMeta = id => id.startsWith('meta-');
   const emit = () => listen({ items: Object.fromEntries(Object.entries(items).filter(([id]) => !isMeta(id))), pending: Object.keys(queue).length, offline: failed > 0 });
 
-  function load() { items = read('items', {}); queue = read('queue', {}); base = read('base', {}); since = read('since', ''); }
+  function load() { items = read('items', {}); queue = read('queue', {}); base = read('base', {}); since = read('since', ''); heal = !!since && !read('voll', 0); }
   /* Zwei Geräte ändern denselben Titel: jede Angabe einzeln vergleichen, damit keins das andere überschreibt.
      base ist der letzte Stand vom Server, bevor hier etwas geändert wurde. */
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -28,26 +28,34 @@ window.Store = (() => {
     return out;
   }
   function save(id, x) {
+    stuck.delete(id);
     if (cloud && !queue[id]) base[id] = items[id] || null;
     if (x) items[id] = x; else delete items[id];
     if (cloud) { queue[id] = (queue[id] || 0) + 1; clearTimeout(timer); timer = setTimeout(sync, 500); }
     later();
   }
+  const stuck = new Set(), rest = () => Object.keys(queue).filter(id => !stuck.has(id));
   async function push(e) {
+    let step = 100;
     for (;;) {
-      const ids = Object.keys(queue).slice(0, 100); if (!ids.length) return;
+      const ids = rest().slice(0, step); if (!ids.length) return;
       const seen = Object.fromEntries(ids.map(id => [id, queue[id]])), sent = Object.fromEntries(ids.map(id => [id, items[id] || null]));
       const { error } = await sb.from('items').upsert(ids.map(id => ({ user_id: user.id, id, data: items[id] || {}, deleted: !items[id] })));
+      /* Die Datenbank lehnt den Inhalt ab, nicht die Verbindung: einzeln senden und nur den einen Titel auf dem Gerät behalten */
+      if (error && /^(22|23|54)/.test(error.code || '') && e === epoch) { if (ids.length > 1) step = 1; else stuck.add(ids[0]); continue; }
       if (error) throw error; if (e !== epoch) return;
       for (const id of ids) if (queue[id] === seen[id]) { delete queue[id]; delete base[id]; } else base[id] = sent[id];
       later();
     }
   }
   async function pull(e) {
-    const from0 = since; let changed = false, from = since && new Date(new Date(since) - 5000).toISOString(), page = 0;
+    const from0 = since; let changed = false, from = !heal && since && new Date(new Date(since) - 5000).toISOString(), last = null;
+    /* Seitenweise hinter dem zuletzt gelesenen Titel weiter. Mit festen Seitennummern fehlte einer, wenn ein anderes Gerät mittendrin
+       etwas ändert: Der Titel rückt ans Ende, alle danach rutschen eins vor, und genau an der Seitengrenze fällt einer durch. */
     for (;;) {
-      let q = sb.from('items').select('id,data,deleted,updated_at').order('updated_at').order('id').range(page * 500, page * 500 + 499);
-      if (from) q = q.gt('updated_at', from);
+      let q = sb.from('items').select('id,data,deleted,updated_at').order('updated_at').order('id').limit(500);
+      if (last) q = q.or(`updated_at.gt."${last.updated_at}",and(updated_at.eq."${last.updated_at}",id.gt."${last.id}")`);
+      else if (from) q = q.gt('updated_at', from);
       const { data, error } = await q; if (error) throw error; if (e !== epoch) return;
       for (const r of data) {
         if (r.updated_at > since) since = r.updated_at;
@@ -60,8 +68,10 @@ window.Store = (() => {
         }
         if (r.deleted) { if (items[r.id]) { delete items[r.id]; changed = true; } } else if (JSON.stringify(items[r.id]) !== JSON.stringify(r.data)) { items[r.id] = r.data; changed = true; }
       }
-      if (data.length < 500) break; page++;
+      if (data.length < 500) break; last = data[499];
     }
+    /* heal: einmal je Gerät alles holen, falls beim ersten Laden vor Update 53 ein Titel durchgefallen ist */
+    if (!from) { heal = false; put('voll', 1); }
     /* Der Zeitstempel darf nie vor den Titeln auf dem Gerät stehen, sonst fehlten sie nach einem Abbruch */
     if (changed || Object.keys(queue).length) later(); else if (since !== from0 && !dirty) put('since', since);
     return changed;
@@ -71,7 +81,7 @@ window.Store = (() => {
     try { changed = await pull(e); if (e === epoch) fresh = true; await push(e); failed = 0; } catch (err) { failed++; console.warn('Sync', err?.message || err); clearTimeout(timer); timer = setTimeout(sync, Math.min(60000, 3000 * 2 ** failed)); }
     busy = false; if (e !== epoch) return sync();
     if (changed || !!was !== !!failed) emit();
-    if (!failed && Object.keys(queue).length) { clearTimeout(timer); timer = setTimeout(sync, 300); }
+    if (!failed && rest().length) { clearTimeout(timer); timer = setTimeout(sync, 300); }
   }
   async function appKeys() {
     Object.assign(window.Api.keys, read('keys', {}), Object.fromEntries(['tmdb', 'google'].filter(k => cfg[k]).map(k => [k, cfg[k]])));
@@ -86,7 +96,7 @@ window.Store = (() => {
     emit();
   }
   /* Abmelden: alles von diesem Gerät entfernen */
-  function wipe() { clearTimeout(dirty); dirty = 0; for (const k of ['items', 'queue', 'base', 'since', 'keys', 'antworten']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
+  function wipe() { clearTimeout(dirty); dirty = 0; for (const k of ['items', 'queue', 'base', 'since', 'voll', 'keys', 'antworten']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
   const fail = e => { throw Object.assign(new Error(e.message), { code: e.code || e.name, status: e.status }); };
 
   async function ask17(name, args) {
@@ -116,6 +126,9 @@ window.Store = (() => {
     cloud, get user() { return user; }, save, sync,
     /* true, sobald in dieser Sitzung einmal der Stand vom Server da war */
     get fresh() { return fresh; },
+    /* noch nicht gesendete Änderungen */
+    get pending() { return cloud ? Object.keys(queue).length : 0; },
+    async settle() { if (navigator.onLine === false) return; await sync(); for (let i = 0; (busy || (!failed && rest().length)) && i < 60; i++) await new Promise(r => setTimeout(r, 100)); },
     async init(fn) {
       listen = fn;
       if (!cloud) { user = null; await start(null); return true; }
@@ -137,14 +150,15 @@ window.Store = (() => {
     },
     /* Passwort vergessen: Code per Mail, danach neues Passwort. checked merkt sich den eingelösten Code, falls nur das Passwort abgelehnt wird. */
     get recovery() { return recovery; }, recovered() { recovery = false; },
-    async resetMail(email) { checked = ''; const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) fail(error); },
+    async resetMail(email) { checked = ''; const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: self.STAPEL_WEB || location.origin + location.pathname }); if (error) fail(error); },
     async resetPw(email, code, password) {
       if (checked !== email + code) { const { error } = await sb.auth.verifyOtp({ email, token: code, type: 'recovery' }); if (error) fail(error); checked = email + code; }
       await this.newPw(password); checked = ''; const { data } = await sb.auth.getUser(); await start(data.user);
     },
     /* dasselbe Passwort wie vorher ist kein Fehler */
     async newPw(password) { const { error } = await sb.auth.updateUser({ password }); if (error && error.code !== 'same_password') fail(error); },
-    async signOut() { await sync(); for (let i = 0; busy && i < 40; i++) await new Promise(r => setTimeout(r, 100)); wipe(); await sb.auth.signOut({ scope: 'local' }); },
+    /* now: vorher wurde schon alles gesendet oder bewusst darauf verzichtet */
+    async signOut(now) { if (!now) { await sync(); for (let i = 0; busy && i < 40; i++) await new Promise(r => setTimeout(r, 100)); } wipe(); await sb.auth.signOut({ scope: 'local' }); },
     /* eigene Cover liegen getrennt von der Datenbank, deshalb zuerst einzeln löschen */
     async deleteAccount() {
       const box = sb.storage.from('covers');
@@ -210,11 +224,21 @@ window.Store = (() => {
     async feed() { if (!cloud || !user) return null; let { data, error } = await sb.rpc('news_feed'); if (error && (error.code === 'PGRST202' || error.code === '42883')) ({ data, error } = await sb.rpc('friend_feed')); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
     async like(owner, item, on) { const { data, error } = await sb.rpc('like_news', { owner, item, is_on: on }); if (error) fail(error); return data === true; },
     /* Melden und Blockieren gibt es erst mit dem SQL zu Update 28. null heißt: noch nicht vorhanden. */
-    /* Antworten und die Freunde zu einem Titel gibt es erst mit dem SQL zu Update 51. null heißt: nicht (mehr) sichtbar */
+    /* Antworten und die Freunde zu einem Titel gibt es erst mit dem SQL zu Update 51, Nachrichten mit dem zu Update 52. null heißt: nicht (mehr) sichtbar */
     async replies(owner, item) { const { data, error } = await sb.rpc('item_replies', { owner, item }); if (error) fail(error); return data; },
     async reply(owner, item, body) { const { data, error } = await sb.rpc('send_reply', { owner, item, body }); if (error) fail(error); return data; },
     async unreply(reply) { const { error } = await sb.rpc('delete_reply', { reply }); if (error) fail(error); },
+    async chats() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('my_chats'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
+    async chat(friend, before, known) { const { data, error } = await sb.rpc('open_chat', { friend, before: before || null, known: known || null }); if (error) fail(error); return data; },
+    async say(friend, body, item) { const { data, error } = await sb.rpc('send_message', { friend, body: body || '', item: item || null }); if (error) fail(error); return data; },
+    async unsay(message) { const { error } = await sb.rpc('delete_message', { message }); if (error) fail(error); },
     async titleFriends(kind, titles, tmdb, ol, isbn) { const { data, error } = await sb.rpc('title_friends', { kind, titles, tmdb: tmdb ? String(tmdb) : null, ol: ol || null, isbn: isbn || null }); if (error) fail(error); return data || []; },
+    /* Zusammen lesen gibt es erst mit dem SQL zu Update 57. null heißt: noch nicht vorhanden. */
+    async readAlong(books) { const { data, error } = await sb.rpc('read_along', { books }); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
+    async sendRemark(book, pos, body) { const { data, error } = await sb.rpc('send_remark', { book, pos, body }); if (error) fail(error); return data || []; },
+    async delRemark(remark) { const { error } = await sb.rpc('delete_remark', { remark }); if (error) fail(error); },
+    /* Prüft die Wortwahl, bevor etwas für andere sichtbar wird. Ohne Netz oder ohne SQL zu Update 53 gilt ein Text als in Ordnung, die Datenbank prüft selbst noch einmal. */
+    async textOk(t) { if (!cloud || !user || navigator.onLine === false) return true; try { const { data, error } = await Promise.race([sb.rpc('text_ok', { t }), new Promise(r => setTimeout(() => r({}), 2500))]); return error ? true : data !== false; } catch { return true; } },
     async reportText(ref, kind, reason, message) { const { error } = await sb.rpc('report_text', { ref, kind, reason, message: message || '' }); if (error) fail(error); },
     async blocks() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('my_blocks'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
     async block(other) { const { error } = await sb.rpc('block_person', { other }); if (error) fail(error); },
