@@ -290,13 +290,18 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '29.12.2026, 18:53 Uhr';
+  const VERSION = '29.12.2026, 19:24 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 61,
+      d: '2026-12-29',
+      l: [['star', 'Ruhiger beim Umschalten', 'Was gleich bleibt, bleibt stehen.', 'klein']],
+    },
     {
       n: 59,
       d: '2026-12-29',
@@ -4001,7 +4006,7 @@
   let nt;
   function count() {
     const e = $('.fig');
-    if (!e || calm() || document.hidden) return;
+    if (!e || calm() || document.hidden || e.closest('.fest')) return;
     const v = +e.dataset.n,
       k = +e.dataset.k,
       t0 = performance.now();
@@ -4114,14 +4119,33 @@
     { passive: true },
   );
   /* Ansicht austauschen, vorhandene Bilder dabei weiterverwenden, damit nichts flackert */
-  function swap(h, box = app) {
-    const old = {};
-    box.querySelectorAll('img').forEach((i) => (old[i.getAttribute('src')] ??= []).push(i));
+  /* `halt`: Umschalten innerhalb einer Seite. Was gleich bleibt, etwa „Lese ich gerade“ und das Jahresziel, wird dann nicht
+     angefasst, sonst blendet es sich jedes Mal neu ein. Verglichen wird der Quelltext (`_q`), denn im Dokument ändern sich Klassen. */
+  function swap(h, box = app, halt = false) {
+    const t = document.createElement('template'),
+      paar = new Map();
+    t.innerHTML = HTML(h);
+    for (const e of t.content.children) if (!e.querySelector('.wood,.grid')) e._q = e.outerHTML;
+    if (halt) {
+      const alt = [...box.children];
+      let j = 0;
+      for (const e of t.content.children) {
+        if (!e._q) continue;
+        const k = alt.findIndex((o, i) => i >= j && o._q === e._q);
+        if (k < 0) continue;
+        alt[k].classList.add('fest');
+        paar.set(e, alt[k]);
+        j = k + 1;
+      }
+    }
+    const old = {},
+      steht = new Set(paar.values()),
+      bleibt = (i) => paar.size && [...steht].some((e) => e.contains(i));
+    box.querySelectorAll('img').forEach((i) => bleibt(i) || (old[i.getAttribute('src')] ??= []).push(i));
     const ready = (i) => i.classList.contains('ok') || (i.complete && i.naturalWidth > 9);
     for (const k in old) old[k].sort((a, b) => ready(a) - ready(b));
-    const t = document.createElement('template');
-    t.innerHTML = HTML(h);
     t.content.querySelectorAll('img').forEach((i) => {
+      if (paar.size && [...paar.keys()].some((e) => e.contains(i))) return;
       const o = old[i.getAttribute('src')]?.pop();
       if (!o) return;
       /* auch halb geladene Bilder weiterverwenden, sonst fängt das Laden jedes Mal von vorn an */
@@ -4130,7 +4154,13 @@
       o.classList.toggle('ok', k);
       i.replaceWith(o);
     });
-    box.replaceChildren(t.content);
+    if (!paar.size) return box.replaceChildren(t.content);
+    for (const e of [...box.childNodes]) steht.has(e) || e.remove();
+    let da = box.firstChild;
+    for (const e of [...t.content.childNodes]) {
+      if (paar.has(e)) da = paar.get(e).nextSibling;
+      else box.insertBefore(e, da);
+    }
   }
   /* Cover gleitet vom Regal auf die Titelseite. Zurück geht es sofort, ohne Bewegung. */
   function move() {
@@ -4286,10 +4316,11 @@
     /* nach dem Wischen steht die Seite schon da: ihre Elemente übernehmen, ohne Einblenden und Hochzählen */
     const da = first ? wisch : null;
     app.classList.toggle('in', (first && !da) || !!fx);
-    const mv = (first && !da) || fx;
+    const mv = (first && !da) || fx,
+      halt = !first && !!fx;
     fx = 0;
     if (da?.h === h) app.replaceChildren(...da.box.childNodes);
-    else swap(h);
+    else swap(h, app, halt);
     drawn = h;
     tp = null;
     dkBind();

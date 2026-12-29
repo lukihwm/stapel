@@ -2416,6 +2416,11 @@ blockquote footer button {
   transform-origin: 0 50%;
   animation: gx 0.8s var(--e) both;
 }
+/* bleibt beim Umschalten stehen, siehe `swap` */
+.in .fest,
+.in .fest :not(svg, svg *) {
+  animation: none !important;
+}
 .btn,
 .chip,
 .ic,

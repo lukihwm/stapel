@@ -5,6 +5,8 @@
    Fehlt ein Text, bleibt er deutsch und steht zum Nachtragen in STAPEL_EN.miss. */
 self.STAPEL_EN = (() => {
   const LIST = `
+Ruhiger beim Umschalten => Calmer when switching
+Was gleich bleibt, bleibt stehen. => What stays the same stays in place.
 Menü in Bewegung => Menu in motion
 Die Markierung gleitet beim Wechseln mit. => The highlight glides along as you switch.
 Schwebendes Menü => Floating menu
