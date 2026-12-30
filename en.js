@@ -22,6 +22,8 @@ Sieh, was deine Freunde lesen und schauen, schreib ihnen und lest zusammen. Hier
 Deine Zahlen, dein Stapel in Zentimetern und der Lesekalender mit allen Covern. => Your numbers, your stack in centimetres and the reading calendar with all covers.
 Als Stapel => As a stack
 cm => cm
+Jahre am Regal => Years on the shelf
+Die Schilder überdecken sich nicht mehr. => The year labels no longer overlap.
 Herz für Nachrichten => Hearts for messages
 Tippe zweimal auf eine Nachricht, die dir gefällt. => Double-tap a message you like.
 Die Katze lebt auf dem Stapel => The cat lives on the stack

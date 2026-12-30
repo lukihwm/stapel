@@ -335,13 +335,14 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '30.12.2026, 18:45 Uhr';
+  const VERSION = '31.12.2026, 00:15 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    { n: 76, d: '2026-12-31', l: [['books', 'Jahre am Regal', 'Die Schilder überdecken sich nicht mehr.', 'klein']] },
     {
       n: 75,
       d: '2026-12-30',
@@ -1470,6 +1471,27 @@
       );
     return b.concat(k.bg).join(',');
   }
+  /* Jahresschilder eines Bretts: Jedes möchte unter seinem ersten Buch sitzen. Stehen zwei zu eng, rücken beide gleich weit
+     auseinander. Ab drei dicht hintereinander steht nur ’21 da, sonst säßen sie unter dem falschen Buch. */
+  function schilder(l, min, max) {
+    const legt = (b) => {
+      const D = [0],
+        g = [];
+      b.forEach((x, i) => (D[i + 1] = D[i] + x + 3));
+      l.forEach((e, i) => {
+        g.push({ s: e.at - D[i], n: 1 });
+        while (g.length > 1 && g.at(-2).s / g.at(-2).n > g.at(-1).s / g.at(-1).n) {
+          const z = g.pop();
+          g.at(-1).s += z.s;
+          g.at(-1).n += z.n;
+        }
+      });
+      const p = g.flatMap((z) => Array(z.n).fill({ q: z.s / z.n, n: z.n }));
+      return p.map((z, i) => ({ x: Math.round(clamp(min, z.q, Math.max(min, max - (D[l.length] - 3))) + D[i]), n: z.n }));
+    };
+    const kurz = legt(l.map(() => 33)).map((z) => z.n > 2);
+    return legt(kurz.map((k) => (k ? 21 : 33))).map((z, i) => `<i class="jp${kurz[i] ? ' kurz' : ''}" data-y="${l[i].y}" style="left:${z.x}px">${kurz[i] ? '’' + l[i].y.slice(2) : l[i].y}</i>`);
+  }
   function spines(l, o = {}) {
     rkLoad();
     let vor = -1;
@@ -1479,6 +1501,7 @@
       W = B - 2 * ein,
       big = B > 560 ? 1.18 : 1,
       rows = [[]],
+      jp = [],
       seen = new Set();
     let x0 = 0,
       n = 0;
@@ -1514,11 +1537,16 @@
       put(
         t,
         (at) =>
-          `${y ? `<i class="jp" data-y="${y}" style="left:${at}px">${y}</i>` : ''}<button class="sp" ${o.fr ? `data-a="fsp" data-v="${i}" aria-label="${tt(x)}, ${esc(x.author)}"` : tid(x)} style="--t:${k.ink};--i:${Math.min(n++, 26)};width:${t}px;height:${h}px;padding-top:${k.pt}px;background:${rkCss(k, t, h)}"><b lang="${LG ? 'en' : 'de'}" style="font:${k.w} ${k.fs.toFixed(1)}px/${k.lh} '${k.f}','Hanken Grotesk',sans-serif;letter-spacing:0;white-space:nowrap${/[\u2e80-\u9fff\uac00-\ud7ff\uff00-\uffef]/.test(k.z.join('')) ? '' : ';text-orientation:sideways'}">${k.z.map(esc).join('<br>')}</b></button>`,
+          `${y && (jp[rows.length - 1] ||= []).push({ at, y }) ? '\u0001' : ''}<button class="sp" ${o.fr ? `data-a="fsp" data-v="${i}" aria-label="${tt(x)}, ${esc(x.author)}"` : tid(x)} style="--t:${k.ink};--i:${Math.min(n++, 26)};width:${t}px;height:${h}px;padding-top:${k.pt}px;background:${rkCss(k, t, h)}"><b lang="${LG ? 'en' : 'de'}" style="font:${k.w} ${k.fs.toFixed(1)}px/${k.lh} '${k.f}','Hanken Grotesk',sans-serif;letter-spacing:0;white-space:nowrap${/[\u2e80-\u9fff\uac00-\ud7ff\uff00-\uffef]/.test(k.z.join('')) ? '' : ';text-orientation:sideways'}">${k.z.map(esc).join('<br>')}</b></button>`,
       );
     });
     if (l.length === (o.all ?? l.length)) deko(l.length);
-    return `<div class="wood h${w}${big > 1 ? ' gr' : ''}">${rows.map((r) => `<div class="hr">${r.join('')}</div>`).join('')}</div>`;
+    return `<div class="wood h${w}${big > 1 ? ' gr' : ''}">${rows
+      .map((r, i) => {
+        const s = jp[i] ? schilder(jp[i], ein - 3, ein + W + 10) : [];
+        return `<div class="hr">${r.join('').replace(/\u0001/g, () => s.shift())}</div>`;
+      })
+      .join('')}</div>`;
   }
   /* Stapel (ab Update 74): dieselben Rücken wie im Regal, nur liegend. liegt zeichnet einen Rücken, L ist die Länge, t die Dicke. */
   const zufall = (x, a, b, s = '') => a + ((hash((x.title || '') + s) % 1000) / 1000) * (b - a),

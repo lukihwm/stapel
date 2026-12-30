@@ -6003,3 +6003,8 @@ h2 select#gy,
     opacity: 1;
   }
 }
+
+/* Update 76: kurze Jahresschilder, wenn viele Jahre eng nebeneinander stehen */
+.jp.kurz {
+  padding: 0 3px;
+}
