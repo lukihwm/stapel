@@ -5,6 +5,32 @@
    Fehlt ein Text, bleibt er deutsch und steht zum Nachtragen in STAPEL_EN.miss. */
 self.STAPEL_EN = (() => {
   const LIST = `
+Wärmeres Weiß => Warmer white
+Die helle Ansicht ist nicht mehr so eisig. => The light look is no longer so icy.
+Passendere Buchvorschläge => Better book suggestions
+Aus demselben Genre und hierzulande bekannt. => From the same genre, and well known in Germany.
+„Gerade beliebt“ für Deutschland => “Trending” for Germany
+Statt englischer Dauerbrenner, zu finden unter „Bestenliste“. => Instead of English evergreens, under “Top list”.
+Direkt zum Buch => Straight to the book
+Ein Tipp unter „Lese ich gerade“ öffnet die Buchseite. => Tapping a book you're reading opens its page.
+Bücher, deren Artikel in der deutschen => Books whose articles in the German
+in den letzten # Tagen oft gelesen wurden => were read a lot in the last # days
+Wikipedia => Wikipedia
+Google Books => Google Books
+Cover von Google Books => Covers from Google Books
+Statt von Apple, mit Link auf der Buchseite. => Instead of Apple, with a link on the book page.
+Dieses Buch bei Google Books ansehen => View this book on Google Books
+Dieses Buch bei Open Library ansehen => View this book on Open Library
+# bei => # on
+# bei {0} => # on {0}
+# bei Apple Books => # on Apple Books
+# bei Open Library => # on Open Library
+# bei TMDB => # on TMDB
+Buchdaten von der Deutschen Nationalbibliothek und Apple Books, Cover von => Book data from the German National Library and Apple Books, covers from
+Bücher: Deutsche Nationalbibliothek, => Books: German National Library,
+, Wikipedia (CC BY-SA) und Wikidata. Daten und Bilder von => , Wikipedia (CC BY-SA) and Wikidata. Data and images from
+Logo von TMDB => TMDB logo
+Unter „Mehr“, „Quellen“. => Under “More”, “Sources”.
 App-Symbol hell oder dunkel => Light or dark app icon
 Unter „Mehr“, „Erscheinungsbild“. => Under “More”, “Appearance”.
 App-Symbol => App icon

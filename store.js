@@ -99,6 +99,7 @@ window.Store = (() => {
   function wipe() { clearTimeout(dirty); dirty = 0; for (const k of ['items', 'queue', 'base', 'since', 'voll', 'keys', 'antworten']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
   const fail = e => { throw Object.assign(new Error(e.message), { code: e.code || e.name, status: e.status }); };
 
+  let coverNo = 0; // bis dahin die Zwischenstelle für Cover nicht fragen
   async function ask17(name, args) {
     if (!cloud || !user) throw Object.assign(new Error('nicht angemeldet'), { status: 401 });
     const { data, error } = await sb.rpc(name, args);
@@ -181,6 +182,15 @@ window.Store = (() => {
       if (error) fail(error);
       if (data?.error) throw Object.assign(new Error('Apple ' + data.error), { status: data.error });
       return data;
+    },
+    /* Bilddaten eines Covers von Google, für Farben und Bilder zum Teilen. Gibt es erst nach dem SQL zu Update 65. */
+    canCover: () => cloud && !!user && Date.now() > coverNo,
+    async coverData(isbn, big = false) {
+      if (!cloud || !user || Date.now() < coverNo || !/^\d{13}$/.test(isbn || '')) return null;
+      const { data, error } = await sb.rpc('cover_data', { isbn, big });
+      if (error) { coverNo = Date.now() + (error.code === 'PGRST202' || error.code === '42883' ? 36e5 : 6e4); return null; }
+      if (!data?.b) { if (data?.error) coverNo = Date.now() + 3e4; return null; }
+      return 'data:' + (/^image\/(jpeg|png|gif|webp)$/.test(data.t) ? data.t : 'image/jpeg') + ';base64,' + data.b;
     },
     /* beides gibt es erst nach dem SQL zu Update 17 */
     async appleNew(q) { return ask17('apple_new', { q }); },

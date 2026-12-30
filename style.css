@@ -20,12 +20,12 @@
 }
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #17151f);
-  --ink: light-dark(#000, #f6f3fb);
-  --mut: light-dark(#636363, #aaa5b8);
-  --field: light-dark(#f3f3f3, #24212f);
-  --line: light-dark(#e3e3e3, #322e40);
-  --faint: light-dark(#d6d6d6, #4a4559);
+  --bg: light-dark(#faf8f4, #17151f);
+  --ink: light-dark(#1a1814, #f6f3fb);
+  --mut: light-dark(#625d54, #aaa5b8);
+  --field: light-dark(#efebe4, #24212f);
+  --line: light-dark(#e2dcd1, #322e40);
+  --faint: light-dark(#d3ccbf, #4a4559);
   /* Pastell, --p0 ist Grau für den Rest */
   --p1: light-dark(#7ab8f7, #93c8ff);
   --p2: light-dark(#8adba4, #8adfa4);
@@ -35,7 +35,7 @@
   --p6: light-dark(#ffb48f, #ffc9a8);
   --p7: light-dark(#7fd6d0, #96e0da);
   --p8: light-dark(#d3c2a6, #dccfb8);
-  --p0: light-dark(#d2d2d7, #5d576e);
+  --p0: light-dark(#d5cec3, #5d576e);
   /* heller, für große Flächen mit schwarzer Schrift */
   --s1: #bfdfff;
   --s2: #c3eecd;
@@ -469,9 +469,6 @@ input[type='range']::-moz-range-thumb {
 .stt .mut {
   display: block;
 }
-.stf2 {
-  margin-top: 10px;
-}
 .prow {
   display: flex;
   align-items: center;
@@ -482,8 +479,7 @@ input[type='range']::-moz-range-thumb {
   width: auto;
   min-width: 0;
 }
-.prow #posn,
-.stl #stn {
+.prow #posn {
   width: 78px;
   min-height: 46px;
   padding: 0 6px;
@@ -508,9 +504,6 @@ input[type='range']::-moz-range-thumb {
 }
 .stb .btn {
   width: 100%;
-}
-#sterr:not(:empty) {
-  margin-top: 10px;
 }
 .bar {
   display: block;
@@ -1825,7 +1818,7 @@ blockquote footer button {
 .df {
   flex: none;
   border-radius: 18px;
-  background: light-dark(#f0f0f0, #282434);
+  background: light-dark(#efebe4, #282434);
   padding: 9px 6px 2px;
 }
 .df-n {
@@ -4847,7 +4840,7 @@ h2 select#gy,
     padding: 4px;
     border: 0;
     border-radius: 27px;
-    background: light-dark(#ffffffb8, #2d293bb0);
+    background: light-dark(#fffdfab8, #2d293bb0);
     -webkit-backdrop-filter: blur(22px) saturate(1.7);
     backdrop-filter: blur(22px) saturate(1.7);
     box-shadow:
@@ -4862,7 +4855,7 @@ h2 select#gy,
     font-size: 11.5px;
     line-height: 14px;
     border-radius: 23px;
-    color: light-dark(#4a4a4a, #c3bed0);
+    color: light-dark(#4b463e, #c3bed0);
     transition: color 0.25s;
   }
   #np {
@@ -4931,4 +4924,11 @@ h2 select#gy,
   .fsk {
     animation: none;
   }
+}
+/* Update 65: Name der Quelle als Link */
+.crowd a {
+  color: light-dark(#000, #fff);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

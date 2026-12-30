@@ -290,13 +290,25 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '29.12.2026, 21:46 Uhr';
+  const VERSION = '30.12.2026, 08:30 Uhr (Test mit Chat)';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    { n: 66, d: '2026-12-30', l: [['star', 'Wärmeres Weiß', 'Die helle Ansicht ist nicht mehr so eisig.', 'klein']] },
+    {
+      n: 65,
+      d: '2026-12-30',
+      l: [
+        ['find', 'Passendere Buchvorschläge', 'Aus demselben Genre und hierzulande bekannt.'],
+        ['rank', '„Gerade beliebt“ für Deutschland', 'Statt englischer Dauerbrenner, zu finden unter „Bestenliste“.'],
+        ['cover', 'Cover von Google Books', 'Statt von Apple, mit Link auf der Buchseite.', 'klein'],
+        ['turn', 'Direkt zum Buch', 'Ein Tipp unter „Lese ich gerade“ öffnet die Buchseite.', 'klein'],
+      ],
+    },
+    { n: 64, d: '2026-12-29', l: [['star', 'Logo von TMDB', 'Unter „Mehr“, „Quellen“.', 'klein']] },
     /* betrifft nur die iPhone-App, im Browser steht es nirgends */
     ...(self.STAPEL_WEB ? [{ n: 63, d: '2026-12-29', l: [['star', 'App-Symbol hell oder dunkel', 'Unter „Mehr“, „Erscheinungsbild“.']] }] : []),
     {
@@ -814,9 +826,22 @@
       ? ' crossorigin="anonymous"'
       : '';
   const okUrl = (u) => /^(https:\/\/|data:image\/)/.test(u || ''),
-    picOf = (x) => (okUrl(x.cover) ? x.cover : okUrl(x.img) ? x.img : '');
+    /* rohe Adresse. Eine von Apple ist nur Kennung (siehe Api.pic), picOf liefert dafür das Bild von Google oder Open Library. */
+    rawPic = (x) => (okUrl(x.cover) ? x.cover : okUrl(x.img) ? x.img : ''),
+    picOf = (x) => {
+      const u = rawPic(x),
+        k = !u || Api.isShop(u) ? Api.picKey(x) : '';
+      return k ? Api.picNow(k) || '' : u;
+    };
+  /* Bücher, deren Cover noch gesucht wird: Kennung und Buch. picNo: gerade nicht erreichbar, bis dahin das gezeichnete zeigen. */
+  const picWait = new Map(),
+    picNo = new Map(),
+    picPend = (x) => {
+      const u = Api.picKey(x);
+      return u && !S.edit && Api.picNow(u) === undefined && navigator.onLine !== false && !(picNo.get(u) > Date.now()) ? u : '';
+    };
   const hues = (x) => {
-    if (picOf(x) && x.tone) {
+    if (rawPic(x) && x.tone) {
       const c = tone(x),
         f = fgOf(c);
       return [c, f, f];
@@ -847,8 +872,10 @@
       t = tn(x) || TX('Ohne Titel'),
       h = hash((x.title || 'Ohne Titel') + x.author),
       film = x.type !== 'book',
-      [bg, tx, mo] = hues(x);
-    return `<span class="cv${film ? ' f' : ''}${src ? ' pic' : ''}" style="--c:${bg};--t:${tx};--m:${mo}"${src ? ` data-h="${h}" data-t="${esc(t)}" data-y="${esc(x.author)}"` : ''} aria-hidden="true">${src ? image(src) + (big !== src ? image(big, 'big') : '') : drawnCover(h, film, t, x.author)}</span>`;
+      [bg, tx, mo] = hues(x),
+      wait = src ? '' : picPend(x);
+    if (wait) picWait.set(wait, x);
+    return `<span class="cv${film ? ' f' : ''}${src || wait ? ' pic' : ''}" style="--c:${bg};--t:${tx};--m:${mo}"${wait ? ` data-p="${esc(wait)}"` : ''}${src || wait ? ` data-h="${h}" data-t="${esc(t)}" data-y="${esc(x.author)}"` : ''} aria-hidden="true">${src ? image(src) + (big !== src ? image(big, 'big') : '') : wait ? '' : drawnCover(h, film, t, x.author)}</span>`;
   }
   /* Bild fehlt: das gezeichnete Cover einsetzen */
   function bare(c) {
@@ -856,6 +883,62 @@
     c.classList.remove('pic');
     if (!c.querySelector('b') && c.dataset.t != null) c.insertAdjacentHTML('afterbegin', HTML(drawnCover(+c.dataset.h, c.classList.contains('f'), c.dataset.t, c.dataset.y)));
   }
+  /* Cover zu Büchern aus Apples Katalog suchen, sobald sie auf dem Bildschirm sind, höchstens sechs auf einmal */
+  let picBusy = 0;
+  function picShow(u, v) {
+    document.querySelectorAll('.cv[data-p]').forEach((c) => {
+      if (c.dataset.p !== u) return;
+      c.removeAttribute('data-p');
+      if (!v) return bare(c);
+      const big = c.closest('.hero') ? Api.large(v) : v;
+      c.insertAdjacentHTML('beforeend', HTML(image(v) + (big !== v ? image(big, 'big') : '')));
+    });
+  }
+  function picLook() {
+    if (document.hidden || picBusy > 5) return;
+    for (const c of document.querySelectorAll('.cv[data-p]')) {
+      const u = c.dataset.p,
+        x = picWait.get(u),
+        now = Api.picNow(u);
+      if (now !== undefined || !x) {
+        picShow(u, now);
+        continue;
+      }
+      if (x === 1) continue;
+      const b = c.getBoundingClientRect();
+      if (!b.width || b.bottom < -700 || b.top > innerHeight + 1000 || b.right < -300 || b.left > innerWidth + 700) continue;
+      picWait.set(u, 1); // läuft
+      picBusy++;
+      Api.pic(x)
+        .catch(() => {
+          picNo.set(u, Date.now() + 6e4);
+          return '';
+        })
+        .then((v) => {
+          picBusy--;
+          picWait.set(u, x);
+          picShow(u, v);
+        });
+      if (picBusy > 5) return;
+    }
+  }
+  setInterval(picLook, 250);
+  /* Bild, das sich weiterverarbeiten lässt (Farbe des Buchrückens, Bild zum Teilen). Google erlaubt das einer Webseite nicht:
+     In der App holt es das iPhone (STAPEL_BILD), im Browser die Zwischenstelle in Supabase, sobald es das SQL zu Update 65 gibt. */
+  async function pixels(u, big) {
+    const i = new Image();
+    if (Api.isGoogle(u)) {
+      const s = self.STAPEL_BILD ? await self.STAPEL_BILD(big ? u : u.replace(/&w=\d+/, '').replace('zoom=2', 'zoom=1')) : await Store.coverData(Api.isbnIn(u), big);
+      if (!s) throw new Error('kein Zugriff auf das Bild');
+      i.src = s;
+    } else {
+      i.crossOrigin = 'anonymous';
+      i.src = u;
+    }
+    await i.decode();
+    return i;
+  }
+  const canPix = () => !!self.STAPEL_BILD || Store.canCover?.();
   const stars = (r, c = '') =>
     `<span class="st ${c}" style="--r:${(r || 0) * 20}%" role="img" aria-label="${r ? nf(r, 2) + ' von 5 Sternen' : 'Nicht bewertet'}"></span>`;
   /* Auf dem Merkzettel zählt keine Bewertung. Eine frühere bleibt gespeichert und kommt mit „Gelesen“ zurück. */
@@ -863,10 +946,14 @@
   /* Durchschnitt der anderen: Sterne und dahinter die Zahl mit einer Stelle */
   const nf1 = (n) => fmt(1, 1).format(Number(n)),
     crowdStars = (r) => `${stars(r)} <b class="num">${nf1(r)}</b>`;
-  const crowdOld = (x) => !x.pub?.d || Date.now() - new Date(x.pub.d) > 30 * 864e5;
+  const crowdOld = (x) => !x.pub?.d || (x.type === 'book' && x.pub.n && !x.pub.u) || Date.now() - new Date(x.pub.d) > 30 * 864e5;
+  const crowdBy = (x) => {
+    const u = okUrl(x.pub.u) ? x.pub.u : x.pub.s === 'TMDB' && x.tmdb ? `https://www.themoviedb.org/${x.type === 'series' ? 'tv' : 'movie'}/${+x.tmdb}` : '';
+    return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(x.pub.s)}</a>` : esc(x.pub.s);
+  };
   const crowdLine = (x, id) =>
     x.pub?.n
-      ? `<p class="crowd">${crowdStars(x.pub.r)} <span class="mut sm num">${nf(x.pub.n)} Bewertungen, ${esc(x.pub.s)}</span></p>`
+      ? `<p class="crowd">${crowdStars(x.pub.r)} <span class="mut sm num">${nf(x.pub.n)} bei ${crowdBy(x)}</span></p>`
       : S.auto['p' + id] || (!x.pub && x.title && (x.type !== 'book' || x.author))
         ? /* wird noch gesucht oder wurde eben erst nicht gefunden: Platz frei halten, damit beim Laden nichts springt */
           '<p class="crowd" aria-hidden="true">&nbsp;</p>'
@@ -1265,7 +1352,7 @@
       ? `<section class="nowl"><h2>${S.kind === 'book' ? 'Lese ich gerade' : 'Schaue ich gerade'}</h2><div class="nowr">${now
           .map(
             (x) =>
-              `<button class="now" data-a="${x.type === 'book' ? 'stand' : 'go'}" data-v="${x.type === 'book' ? '' : 't-'}${x.id}" aria-label="${tt(x)}, ${posText(x)}">${cover(x)}<span class="bar"><i style="width:${pct(x)}%;background:${KD[x.type].c}"></i></span></button>`,
+              `<button class="now" data-a="go" data-v="t-${x.id}" aria-label="${tt(x)}, ${posText(x)}">${cover(x)}<span class="bar"><i style="width:${pct(x)}%;background:${KD[x.type].c}"></i></span></button>`,
           )
           .join('')}</div></section>`
       : ''
@@ -1491,7 +1578,7 @@
   const findRes = () => {
     const q = S.find.trim(),
       k = S.kind,
-      src = `<p class="mut sm src" style="margin-top:22px">${k === 'book' ? 'Buchdaten und Cover von der Deutschen Nationalbibliothek, Apple Books und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`,
+      src = `<p class="mut sm src" style="margin-top:22px">${k === 'book' ? 'Buchdaten von der Deutschen Nationalbibliothek und Apple Books, Cover von <a href="https://books.google.de" target="_blank" rel="noopener">Google Books</a> und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`,
       own = '<p style="margin-top:18px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>';
     if (!q)
       return `<p class="mut" style="margin:18px 0 0">Findet Titel in deinem Regal und alles, was du neu eintragen willst.</p>${own}${k === 'book' ? '<p style="margin-top:10px"><button class="btn s w" data-a="gr">Goodreads-Liste mitnehmen</button></p>' : k === 'film' ? '<p style="margin-top:10px"><button class="btn s w" data-a="go" data-v="m-letterboxd">Letterboxd-Liste mitnehmen</button></p>' : ''}${src}`;
@@ -1771,7 +1858,7 @@
         ? Math.round((new Date(x.finished) - new Date(x.started)) / 864e5) + 1
         : 0;
     return `<div class="${film ? 'film' : 'buch'}"><div class="top${film ? ' ov' : ''}"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button><span style="flex:1"></span><button class="ic" data-a="edit" aria-label="Angaben bearbeiten">${ico('edit')}</button></div>${film ? scene(x) : ''}
-  <div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own ? `${coverBox(x, id)}` : ''}</div><div>
+  <div class="det" style="--a:${a}"><div class="hero">${cover(x, true)}${own ? `${coverBox(x, id)}` : coverBy(x) ? `<div class="covb">${coverBy(x)}</div>` : ''}</div><div>
   <h1 lang="${LG ? 'en' : 'de'}" style="hyphens:auto;overflow-wrap:anywhere">${tt(x)}</h1>${tn2(x) ? `<p class="en" lang="${LG ? 'de' : 'en'}">${tt2(x)}</p>` : ''}<p style="font-size:18px;margin-top:8px">${makers(x)}</p><p class="meta num">${info(x)}${own && !film && !pgs(x) && x.status !== 'want' && x.title ? ` ${info(x) ? '· ' : ''}<button class="lk2" data-a="seiten">Seitenzahl eintragen</button>` : ''}</p>${crowdLine(x, id)}${whoRow(x)}
   ${x.reason ? `<p style="margin:-6px 0 22px;font-weight:550">${esc(TX(x.reason))}</p>` : ''}
   ${draft ? recNote(x) : ''}${draft ? '<span class="lab">In dein Regal legen als</span>' : ''}${segs('status', stOf(x), x.status, 'Status', x.type === 'film' ? 'k' : 'q')}
@@ -2103,13 +2190,23 @@
         .join('') || '<p style="margin-bottom:12px">Zurzeit bei keinem bekannten Anbieter in Deutschland.</p>'
     }${some ? `<p class="mut sm" style="margin:-4px 0 6px">Tippe auf einen Dienst, um ihn zu öffnen. Stapel kopiert dabei den Titel, du fügst ihn dort in die Suche ein.</p>` : ''}<p class="mut sm src">Stand ${dd(w.at)}, Deutschland. Quelle: <a href="${esc(okUrl(w.src?.[0]?.url) ? w.src[0].url : 'https://www.justwatch.com/de')}" target="_blank" rel="noopener">JustWatch</a></p></section>`;
   };
+  /* Woher das Cover kommt. Google verlangt je Buch einen sichtbaren Link, Open Library wünscht ihn sich. */
+  const coverBy = (x) => {
+    const u = x.type === 'book' ? picOf(x) : '',
+      l = Api.isGoogle(u)
+        ? ['Google Books', 'https://books.google.de/books?vid=ISBN' + Api.isbnIn(u)]
+        : /^https:\/\/covers\.openlibrary\.org\//.test(u) && /^\/works\/OL\d+W$/.test(x.ol || '')
+          ? ['Open Library', 'https://openlibrary.org' + x.ol]
+          : null;
+    return l ? `<a href="${esc(l[1])}" target="_blank" rel="noopener" aria-label="Dieses Buch bei ${l[0]} ansehen">${l[0]}</a>` : '';
+  };
   /* Cover aussuchen: gefundene zur Auswahl, dazu ein eigenes Bild */
   const coverBox = (x, id) => {
     const own = `<label>${S.busy.cov ? 'Wird hochgeladen' : 'Eigenes Bild'}<input id="cov" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>`;
     if (x.type !== 'book')
       return `<div class="covb">${own.replace('Eigenes Bild', picOf(x) ? 'Anderes Cover' : 'Cover hinzufügen')}${x.cover ? '<button data-a="nocov">Zurücksetzen</button>' : ''}</div>`;
     if (S.cv?.id !== id)
-      return `<div class="covb"><button data-a="covs">${picOf(x) ? 'Anderes Cover' : 'Cover hinzufügen'}</button></div>`;
+      return `<div class="covb"><button data-a="covs">${rawPic(x) || picOf(x) ? 'Anderes Cover' : 'Cover hinzufügen'}</button>${coverBy(x)}</div>`;
     const l = S.cv.l;
     return `<div class="covs">${l ? (l.length ? `<div class="cvr">${l.map((u, i) => `<button data-a="cset" data-v="${i}" aria-label="Cover ${i + 1}" aria-pressed="${picOf(x) === u}"><img src="${esc(u)}" alt=""${cors(u)}></button>`).join('')}</div>` : '<p>Keine weiteren Cover gefunden.</p>') : '<p class="load">Cover werden gesucht</p>'}</div><div class="covb">${own}${x.cover ? '<button data-a="nocov">Zurücksetzen</button>' : ''}<button data-a="covs">Schließen</button></div>`;
   };
@@ -2947,7 +3044,7 @@
   }
   /* Titel aus dem eigenen Regal schicken */
   const cardOf = (x) => {
-    const card = { type: x.type, img: picOf(x).startsWith('https://') ? picOf(x) : undefined };
+    const card = { type: x.type, img: [picOf(x), rawPic(x)].find((u) => u.startsWith('https://')) };
     for (const k of ['title', 'titleEn', 'author', 'year', 'genre', 'pages', 'minutes', 'seasons', 'episodes', 'back', 'tone', 'tmdb', 'ol']) if (x[k]) card[k] = x[k];
     return card;
   };
@@ -3672,7 +3769,7 @@
     if (v) document.documentElement.dataset.theme = v;
     else delete document.documentElement.dataset.theme;
     document.querySelectorAll('meta[name=theme-color]').forEach((m) => {
-      m.content = (v || (/dark/.test(m.media) ? 'dark' : 'light')) === 'dark' ? '#17151f' : '#ffffff';
+      m.content = (v || (/dark/.test(m.media) ? 'dark' : 'light')) === 'dark' ? '#17151f' : '#faf8f4';
     });
   }
   try {
@@ -3942,7 +4039,7 @@
   V['m-quellen'] = () =>
     mpage(
       'Quellen',
-      `<p class="src" style="margin-top:8px">Bücher: Deutsche Nationalbibliothek, Apple Books, <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, Google Books, Wikipedia (CC BY-SA) und Wikidata. ${tmdbNote} Streaminganbieter von JustWatch.</p><p class="mut sm" style="margin-top:14px">Version ${VERSION}</p>`,
+      `<p class="src" style="margin-top:8px">Bücher: Deutsche Nationalbibliothek, <a href="https://www.apple.com/de/apple-books/" target="_blank" rel="noopener">Apple Books</a>, <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, <a href="https://books.google.de" target="_blank" rel="noopener">Google Books</a>, Wikipedia (CC BY-SA) und Wikidata. ${tmdbNote} Streaminganbieter von JustWatch.</p><a href="https://www.themoviedb.org" target="_blank" rel="noopener" style="display:inline-block;margin-top:22px"><img src="tmdb.svg" alt="TMDB" width="84" height="36" onerror="this.parentNode.remove()"></a><p class="mut sm" style="margin-top:18px">Version ${VERSION}</p>`,
     );
 
   /* Nachricht vom Speicher: nicht neu zeichnen, solange getippt oder gedrückt wird */
@@ -4498,7 +4595,9 @@
   function recs() {
     const k = S.kind,
       t = taste(k).filter((x) => x.rating >= 3.5),
-      ready = (x) => sqOk(x) && x.similar?.length > 0,
+      /* ältere Ergebnisse gelten, bis die App sie im Hintergrund erneuert hat */
+      fresh = t.filter((x) => sqOk(x) && x.similar?.length).length > 4,
+      ready = (x) => (sqOk(x) || (!fresh && x.sq > 2)) && x.similar?.length > 0,
       mix = t.slice(3, 16).sort(() => Math.random() - 0.5),
       /* Fertige Vorschläge liegen am Titel und kosten nichts. Den Rest sucht die App nebenbei, siehe unten.
          Nur wenn noch zu wenig fertig ist, wird hier gesucht. */
@@ -4558,8 +4657,24 @@
             e.g.push(g);
             m.set(key, e);
           });
+        /* Abwechslung: ein Buch je Autor, höchstens drei zum selben eigenen Titel. Was darüber liegt, füllt nur auf. */
+        const by = {},
+          of = {},
+          rest = [];
         return [...m.values()]
           .sort((a, b) => b.s - a.s)
+          .filter((e) => {
+            const w = k === 'book' && kt(String(e.y.author || '').split(',')[0]),
+              g = e.g[0].id;
+            if ((w && by[w]) || of[g] > 2) {
+              rest.push(e);
+              return false;
+            }
+            by[w] = 1;
+            of[g] = (of[g] || 0) + 1;
+            return true;
+          })
+          .concat(rest)
           .slice(0, 12)
           .map((e) => ({
             ...strip(e.y),
@@ -4601,11 +4716,22 @@
               ' in Deutschland, laufend aktualisiert',
           };
         }
-        if (d === 'pop')
-          return {
-            list: await Api.trendingBooks(),
-            src: 'Diese Woche beliebt bei ' + a('https://openlibrary.org/trending/weekly', 'Open Library'),
-          };
+        if (d === 'pop') {
+          /* einmal am Tag berechnen, die Aufrufe ändern sich nicht schneller */
+          const src = 'Bücher, deren Artikel in der deutschen ' + a('https://de.wikipedia.org/wiki/Portal:Literatur', 'Wikipedia') + ' in den letzten 30 Tagen oft gelesen wurden';
+          let l = null;
+          try {
+            const m = JSON.parse(localStorage.getItem('stapel-beliebt') || 'null');
+            if (m?.d === today() && m.v === 1 && m.l?.length > 9) l = m.l;
+          } catch {}
+          if (!l) {
+            l = await Api.trendingBooks();
+            try {
+              localStorage.setItem('stapel-beliebt', JSON.stringify({ d: today(), v: 1, l }));
+            } catch {}
+          }
+          return { list: l, src };
+        }
         return {
           list: await Api.best(k, { year: 'all', genre: S.cg }),
           src: 'Bewertungen von ' + a('https://www.themoviedb.org', 'TMDB'),
@@ -4656,8 +4782,9 @@
   const pool = {};
   let simNew = false;
   /* Vorschläge werden seit Update 16 anders ausgewählt. Titel mit älteren Vorschlägen bekommen beim Öffnen neue. */
-  /* Merker sq: so wurden sie berechnet. Bücher seit Update 51 neu (3), mit geklärtem Genre und getrennt nach Sachbuch und Erzähltem. */
-  const sqNow = (x) => (x.type === 'book' ? 3 : 2),
+  /* Merker sq: so wurden sie berechnet. Bücher seit Update 51 neu (3), mit geklärtem Genre und getrennt nach
+     Sachbuch und Erzähltem, seit Update 65 (4) aus demselben Genre und nach Bekanntheit in Deutschland. */
+  const sqNow = (x) => (x.type === 'book' ? 4 : 2),
     sqOk = (x) => x.sq === sqNow(x);
   /* Ohne Genre hielt die Suche jedes Buch für einen Roman. „Sachbuch“ heißt bei Open Library oft nur: keine Schlagworte. Beides klärt vorher Apple. */
   const gVague = (x) => x.type === 'book' && !x.gx && x.gn !== 2 && (!x.genre || x.genre === 'Sachbuch' || x.genre === 'Comic und Manga');
@@ -4827,17 +4954,14 @@
     const x = draft ? S.drafts[id] : lib()[id],
       u = x && picOf(x);
     if (!u || x.toneOf === u) return;
-    const im = new Image();
-    im.crossOrigin = 'anonymous';
-    im.onload = () => {
-      try {
+    pixels(u)
+      .then((im) => {
         patchId(id, draft, { tone: toneFrom(im), toneOf: u });
         soft();
-      } catch {}
-    };
-    im.src = u;
+      })
+      .catch(() => {});
   }
-  const lack = (x) => [!picOf(x) && 'Cover', !x.genre && !x.gx && 'Genre', x.type === 'book' && !x.pages && 'Seitenzahl'].filter(Boolean),
+  const lack = (x) => [!rawPic(x) && 'Cover', !x.genre && !x.gx && 'Genre', x.type === 'book' && !x.pages && 'Seitenzahl'].filter(Boolean),
     /* noch nicht gesucht (miss) oder gesucht und nichts gefunden (leer). Merker nf: gesucht. */
     miss = () => list().filter((x) => !x.nf && (x.lb || lack(x).length)),
     leer = () => list().filter((x) => x.nf && !x.lb && lack(x).length);
@@ -6079,28 +6203,6 @@
     unrate() {
       patch({ rating: 0 });
       render();
-    },
-    /* Stand direkt im Regal eintragen */
-    /* der Seitenwechsel schließt das Fenster */
-    standauf(v) {
-      S.from = route();
-      go('t-' + v);
-    },
-    stand(v) {
-      const x = lib()[v];
-      if (!x) return;
-      const p = inPct(x);
-      sheet(
-        `<h2>Wie weit bist du?</h2><div class="awk stt">${cover(x)}<div><strong>${tt(x)}</strong><span class="mut">${esc(x.author)}</span></div></div><form id="stf" data-id="${esc(v)}"><label class="stl num">${p ? '' : '<span>Seite</span>'}<input id="stn" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" value="${posIn(x)}">${p ? '<span>% geschafft</span>' : `<span>von ${nf(total(x))}</span>`}</label><p class="sm" id="sterr" role="alert"></p><div class="stb"><button class="btn">Speichern</button><button class="btn s" type="button" data-a="standauf" data-v="${esc(v)}">Buch öffnen</button></div><button class="btn s w stf2" type="button" data-a="standfin" data-v="${esc(v)}">Ausgelesen</button></form>`,
-      );
-      $('#stn').focus({ preventScroll: true });
-    },
-    standfin(v) {
-      if (!lib()[v]) return;
-      patchId(v, false, { status: 'done', finished: today(), pos: undefined, quit: undefined });
-      /* weiter zum Buch, dort gibt es gleich die Sterne */
-      go('t-' + v);
-      toast('Geschafft. Wie war es?');
     },
     finish() {
       patch({ status: 'done', finished: today(), pos: undefined, quit: undefined });
@@ -7817,6 +7919,7 @@
   /* Bild zum Jahr, 1080 x 1920: Zahlen, Bücherstapel, bestbewertete Titel. Was fehlt, fällt weg, der Rest rückt zusammen. */
   async function picture(u) {
     if (!u) return null;
+    if (Api.isGoogle(u)) return pixels(u, true).catch(() => null);
     const ctl = new AbortController(),
       t = setTimeout(() => ctl.abort(), 6000);
     try {
@@ -8950,24 +9053,10 @@
   });
   /* Zahl antippen markiert sie, damit man gleich lostippen kann */
   document.addEventListener('focusin', (e) => {
-    if (/^(posn|stn)$/.test(e.target.id)) setTimeout(() => document.activeElement === e.target && e.target.select());
+    if (e.target.id === 'posn') setTimeout(() => document.activeElement === e.target && e.target.select());
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.id === 'posn') e.target.blur();
-  });
-  document.addEventListener('submit', (e) => {
-    if (e.target.id !== 'stf') return;
-    e.preventDefault();
-    const id = e.target.dataset.id,
-      x = lib()[id],
-      v = $('#stn').value.replace(/\D/g, '');
-    if (x && v && !inPct(x) && +v > total(x)) {
-      $('#sterr').textContent = TX(`Dieses Buch hat hier ${nf(total(x))} Seiten.`);
-      return $('#stn').select();
-    }
-    if (x && v) patchId(id, false, { pos: posOut(x, v) });
-    unsheet();
-    render();
   });
   app.addEventListener('keydown', (e) => {
     if (e.target.id !== 'rate') return;
@@ -9383,7 +9472,8 @@
     'load',
     (e) => {
       if (e.target.tagName === 'IMG') {
-        if (e.target.naturalWidth < 10) {
+        const leer = Api.isGoogle(e.target.src) && e.target.classList.contains('big') && e.target.naturalWidth / e.target.naturalHeight > 0.766 && e.target.naturalWidth / e.target.naturalHeight < 0.7675;
+        if (e.target.naturalWidth < 10 || leer) {
           if (e.target.classList.contains('big')) return e.target.remove();
           bare(e.target.closest('.cv'));
           e.target.remove();
@@ -9674,55 +9764,59 @@
     } catch {}
     warming = false;
   }
-  /* Open Library liefert Cover langsam und manchmal Scans aus Bibliotheken. Wo Apple antwortet, bekommt jedes Buch
-     nach und nach das schnelle deutsche Cover. Bücher ohne Cover und solche, deren deutscher Titel erst nachgeschlagen
-     wurde, versucht jedes Gerät. Das gerade geöffnete Buch kommt immer zuerst dran. */
+  /* Cover nach und nach verbessern: Bilder von Apple werden durch Google Books oder Open Library ersetzt, langsame Scans von
+     Open Library durch Google, fehlende gesucht. Das gerade geöffnete Buch kommt zuerst dran. Merker gc: 1 gesucht, 2 vergeblich.
+     ac: 1 hält ältere Fassungen auf anderen Geräten davon ab, wieder das Bild von Apple zu holen. */
   let swapAt = 0;
   const openId = () => (/^t-/.test(route()) ? route().slice(2) : ''),
     pick = (l) => l.find((y) => y.id === openId()) || l[0];
   async function faster() {
-    if (none() || !S.ready || document.hidden || S.imp || S.busy.gen || S.busy.add || Date.now() < swapAt || moving()) return;
+    if (none() || !S.ready || document.hidden || S.imp || S.busy.gen || S.busy.add || Date.now() < swapAt || moving() || D) return;
     const gone = (y) => !y.img || lost.has(y.img),
-      slow = (y) => gone(y) || /covers\.openlibrary\.org|books\.google\.com/.test(y.img),
-      open = list().filter((y) => y.type === 'book' && !y.cover && y.author && slow(y)),
-      shop = Api.apple ? open.filter((y) => !y.ac && y.lang !== 'en') : [],
+      open = list().filter((y) => y.type === 'book' && y.author && y.title && !S.auto['g' + y.id]),
+      shop = open.filter((y) => Api.isShop(rawPic(y))),
       rest = open.filter(
-        (y) => !S.auto['g' + y.id] && (gone(y) ? !(y.gc > 1) || lost.has(y.img) : !y.gc && y.dt && y.titleEn && y.lang !== 'en'),
+        (y) => !y.cover && (gone(y) ? !(y.gc > 1) || lost.has(y.img) : !y.gc && y.lang !== 'en' && /covers\.openlibrary\.org/.test(y.img)),
       );
     const x = pick(shop.concat(rest));
-    if (!x) return;
+    if (!x) return tones();
     swapAt = Date.now() + 6e4;
+    S.auto['g' + x.id] = 1;
     const put = (p) => {
       const c0 = S.items[x.id];
-      if (!c0 || c0.cover) return;
+      if (!c0 || rawPic(c0) !== rawPic(x)) return;
       patchId(x.id, false, p);
       if (p.img) {
-        paint(x.id);
+        if (S.items[x.id].toneOf !== p.img) paint(x.id);
         soft();
       }
     };
-    const slowly = shop.includes(x) && Api.viaRelay ? 12000 : 0;
     try {
-      if (shop.includes(x)) {
-        const f = await Api.shop(x);
-        put({
-          ...(f?.lang === 'de' && f.img ? { img: f.img, enCover: undefined } : {}),
-          ...(f?.lang === 'de' && f.summary && S.items[x.id] && thin(S.items[x.id])
-            ? { summary: f.summary, sumSrc: f.sumSrc, tc: 2 }
-            : {}),
-          ...(f?.genre && !S.items[x.id]?.genre && !S.items[x.id]?.gx ? { genre: f.genre } : {}),
-          ac: 1,
-        });
+      if (Api.isShop(rawPic(x)) || (Api.picKey(x) && !lost.has(x.img))) {
+        const u = await Api.pic(x);
+        /* die Farbe des Buchrückens bleibt, es ist dasselbe Buch */
+        if (u) put({ img: u, cover: undefined, enCover: undefined, ac: 1, gc: 1, ...(x.tone && x.img ? { toneOf: u } : {}) });
+        else if (!x.img && !x.cover) put({ gc: 2 });
       } else {
-        S.auto['g' + x.id] = 1;
-        const l = (await Api.covers(x, true)).filter((u) => !lost.has(u));
-        put(l[0] ? { img: l[0], enCover: undefined, gc: 1 } : { gc: x.img ? 1 : 2 });
+        const l = (await Api.covers(x, true)).filter((u) => !lost.has(u)),
+          u = gone(x) ? l[0] : l.find((u) => Api.isGoogle(u) && /zoom=2/.test(u));
+        put(u ? { img: u, enCover: undefined, ac: 1, gc: 1 } : { gc: x.img ? 1 : 2 });
       }
-      swapAt = slowly && Date.now() + slowly;
+      swapAt = Date.now() + 1200;
     } catch {
-      /* Zwischenstelle belegt oder Quelle weg: am iPhone reicht eine kurze Pause, Apple direkt sperrt länger */
-      swapAt = Date.now() + (Api.viaRelay || !shop.includes(x) ? 45000 : 3e5);
+      delete S.auto['g' + x.id];
+      swapAt = Date.now() + 45000;
     }
+  }
+  /* Farben für Buchrücken nachtragen, deren Cover von Google kommt */
+  let toneAt = 0;
+  function tones() {
+    if (!canPix() || Date.now() < toneAt) return;
+    const x = list().find((y) => y.type === 'book' && !S.auto['t' + y.id] && Api.isGoogle(picOf(y)) && y.toneOf !== picOf(y));
+    if (!x) return;
+    toneAt = Date.now() + 5000;
+    S.auto['t' + x.id] = 1;
+    paint(x.id);
   }
   /* Titel, die nicht deutsch aussehen, einmal nachschlagen: deutscher Titel groß, englischer klein darunter */
   const GERMAN =
@@ -9760,7 +9854,7 @@
   setInterval(titles, 1500);
   setTimeout(warm, 2500);
   setInterval(warm, 30000);
-  setInterval(faster, 6000);
+  setInterval(faster, 1500);
 
   /* Fehlende Inhaltstexte. Apple hat die besten. Am iPhone ohne Zwischenstelle wird nur das geöffnete Buch
      nachgeschlagen, sonst nach und nach jedes. Merker tc: 1 ohne Apple geprüft, 2 mit Apple. */
