@@ -241,6 +241,8 @@ window.Store = (() => {
     async chats() { if (!cloud || !user) return null; const { data, error } = await sb.rpc('my_chats'); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
     async chat(friend, before, known) { const { data, error } = await sb.rpc('open_chat', { friend, before: before || null, known: known || null }); if (error) fail(error); return data; },
     async say(friend, body, item) { const { data, error } = await sb.rpc('send_message', { friend, body: body || '', item: item || null }); if (error) fail(error); return data; },
+    /* Herz für eine Nachricht, erst mit dem SQL zu Update 75 */
+    async likeMsg(message, on) { const { data, error } = await sb.rpc('like_message', { message, is_on: on }); if (error) fail(error); return data === true; },
     async unsay(message) { const { error } = await sb.rpc('delete_message', { message }); if (error) fail(error); },
     async titleFriends(kind, titles, tmdb, ol, isbn) { const { data, error } = await sb.rpc('title_friends', { kind, titles, tmdb: tmdb ? String(tmdb) : null, ol: ol || null, isbn: isbn || null }); if (error) fail(error); return data || []; },
     /* Zusammen lesen gibt es erst mit dem SQL zu Update 57. null heißt: noch nicht vorhanden. */

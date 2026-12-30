@@ -1,6 +1,6 @@
 {
-  "name": "Stapel Test",
-  "short_name": "Stapel Test",
+  "name": "Stapel",
+  "short_name": "Stapel",
   "description": "Deine Bücher, Filme und Serien an einem Ort",
   "lang": "de",
   "start_url": "./",

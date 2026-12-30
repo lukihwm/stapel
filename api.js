@@ -555,11 +555,11 @@ window.Api = (() => {
       const de = t.filter(german).sort((p, q) => q.length - p.length)[0], text = de || t[0];
       return text && { text, de: !!de, name: 'Open Library', url: OL + k };
     })();
-    const all = await Promise.allSettled([shop, ol, wiki(y), blurb(x), google(y)]), [a, o, w, link, g] = all.map(r => r.value);
+    const all = await Promise.allSettled([shop, ol, wiki(y), blurb(x), x.tg ? null : google(y)]), [a, o, w, link, g] = all.map(r => r.value);
     const c = [g?.text && german(g.text) && { ...g, name: 'Google Books' }, a?.lang === 'de' && { text: a.summary, ...a.sumSrc }, o?.de && o, w?.text && { ...w, name: 'Wikipedia (CC BY-SA)' }].find(Boolean); // nie Englisch
     /* nichts gefunden, aber eine Quelle war nicht erreichbar: später noch einmal */
-    if (!c && !link && all.some(r => r.status === 'rejected')) throw all.find(r => r.status === 'rejected').reason;
-    return drop({ again: all[0].status === 'rejected' || undefined, blurb: link, ...(c ? { summary: c.text.slice(0, 2500), sumSrc: { name: c.name, url: c.url } } : {}) });
+    if (!c && !link && all.some(r => r.status === 'rejected')) throw Object.assign(new Error('Quelle nicht erreichbar'), { gda: !!keys.google && !x.tg && all[4].status === 'fulfilled' });
+    return drop({ again: all[0].status === 'rejected' || undefined, gaus: (keys.google && all[4].status === 'rejected') || undefined, blurb: link, ...(c ? { summary: c.text.slice(0, 2500), sumSrc: { name: c.name, url: c.url } } : {}) });
   }
 
   /* alle Bücher eines Autors auf Deutsch, die beliebtesten zuerst. Open Library kennt Autoren unter mehreren Schreibweisen,
@@ -832,17 +832,28 @@ window.Api = (() => {
   }
   /* „Gerade beliebt“: Bücher, deren Artikel in der deutschen Wikipedia gerade oft gelesen wird. Neue zählen mehr als Schullektüre, und
      was im letzten Monat zugelegt hat, rückt nach vorn. Bis Update 64 war es die Weltliste von Open Library, meist englische Ratgeber. */
-  async function trendingBooks() {
+  /* hit bekommt nach dem ersten Durchgang eine vorläufige Liste: Die Suche liefert Bekanntes zuerst, deshalb stehen in den ersten
+     Treffern jeder Abfrage schon die meisten Bücher, die am Ende oben landen. Der Rest wird nebenher geholt. */
+  async function trendingBooks(hit) {
     const find = (f, n) => WP('de', `list=search&srnamespace=0&srprop=&srinfo=&srlimit=${n}&srqiprofile=popular_inclinks_pv&srsearch=` + encodeURIComponent(f)).then(b => (b.query?.search || []).map(p => p.title));
     const got = await Promise.allSettled([find(HEUTE + ' incategory:"Literatur (Deutsch)"', 120), find(HEUTE + ' incategory:"Literatur (Englisch)"', 100), find(HEUTE + ' incategory:"Roman, Epik"', 140), find(HEUTE, 140), find(HEUTE + ' ' + TODAY().getFullYear(), 100), find(HEUTE + ' ' + (TODAY().getFullYear() - 1), 100)]);
     const t = uniq(got.flatMap(r => r.value || [])); if (t.length < 20) throw got.find(r => r.status === 'rejected')?.reason || new Error('Wikipedia antwortet nicht');
-    const m = await wikiMeta(t), top = [...m].filter(([, e]) => e.v > 40 && !e.weg && e.g !== 'Comic und Manga').sort((p, q) => q[1].v - p[1].v).slice(0, 140), ids = {};
-    for (let i = 0; i < top.length; i += 50) for (const p of Object.values((await WP('de', 'prop=pageprops&ppprop=wikibase_item&titles=' + encodeURIComponent(top.slice(i, i + 50).map(e => e[0]).join('|')))).query?.pages || {})) if (p.pageprops?.wikibase_item) ids[p.pageprops.wikibase_item] = p.title;
-    const now = TODAY().getFullYear();
-    const l = (await wikiItems(Object.keys(ids))).map(e => { const x = m.get(ids[e.id]), age = now - e.year, y = e.year < 9999 ? (age < 3 ? 2.2 : age < 6 ? 1.5 : age < 12 ? 1 : .6) : .8; return { ...e, ...x, s: x.v * y * Math.max(.7, Math.min((x.v + 60) / ((x.v0 || 0) + 60), 1.8)) }; })
-      .sort((p, q) => q.s - p.s), n = {}, best = l.filter(e => { const a = lastName(e.who[0]); return (n[a] = (n[a] || 0) + 1) <= 3; }).slice(0, 60);
-    const docs = []; for (let i = 0, k = best.filter(e => e.ol).map(e => `key:"${e.ol}"`); i < k.length; i += 30) docs.push(...await olSearch(k.slice(i, i + 30).join(' OR '), { limit: 40 }).catch(() => []));
-    return best.map(e => { const d = docs.find(d => d.ol === e.ol), title = wikiTitle(e); return drop({ type: 'book', title, titleEn: e.en && kt(e.en) !== kt(title) && LATIN.test(e.en) ? e.en : '', author: e.who.slice(0, 2).join(', '), year: e.year < 9999 ? e.year : undefined, genre: e.g || d?.genre || '', pages: d?.pages, ol: d?.ol || e.ol, isbn: d?.isbn, img: d?.ger ? d.img : undefined, wd: e.id }); });
+    const vorn = new Set(got.flatMap(r => (r.value || []).slice(0, 20))), now = TODAY().getFullYear(), items = new Map(), docs = new Map();
+    const liste = async (m, max, warte) => {
+      const top = [...m].filter(([, e]) => e.v > 40 && !e.weg && e.g !== 'Comic und Manga').sort((p, q) => q[1].v - p[1].v).slice(0, 140), ids = {}, by = [];
+      for (let i = 0; i < top.length; i += 50) by.push(top.slice(i, i + 50).map(e => e[0]));
+      for (const b of await Promise.all(by.map(l => WP('de', 'prop=pageprops&ppprop=wikibase_item&titles=' + encodeURIComponent(l.join('|')))))) for (const p of Object.values(b.query?.pages || {})) if (p.pageprops?.wikibase_item) ids[p.pageprops.wikibase_item] = p.title;
+      const neu = Object.keys(ids).filter(k => !items.has(k)); for (const k of neu) items.set(k, null); for (const e of await wikiItems(neu)) items.set(e.id, e);
+      const l = Object.keys(ids).map(k => items.get(k)).filter(Boolean).map(e => { const x = m.get(ids[e.id]), age = now - e.year, y = e.year < 9999 ? (age < 3 ? 2.2 : age < 6 ? 1.5 : age < 12 ? 1 : .6) : .8; return { ...e, ...x, s: x.v * y * Math.max(.7, Math.min((x.v + 60) / ((x.v0 || 0) + 60), 1.8)) }; })
+        .sort((p, q) => q.s - p.s), n = {}, best = l.filter(e => { const a = lastName(e.who[0]); return (n[a] = (n[a] || 0) + 1) <= 3; }).slice(0, max);
+      const ol = best.map(e => e.ol).filter(k => k && !docs.has(k)), holen = Promise.all(Array.from({ length: Math.ceil(ol.length / 30) }, (_, i) => olSearch(ol.slice(i * 30, i * 30 + 30).map(k => `key:"${k}"`).join(' OR '), { limit: 40 }).then(b => { for (const d of b) docs.set(d.ol, d); }).catch(() => {})));
+      await (warte ? Promise.race([holen, new Promise(r => setTimeout(r, warte))]) : holen);
+      return best.map(e => { const d = docs.get(e.ol), title = wikiTitle(e); return drop({ type: 'book', title, titleEn: e.en && kt(e.en) !== kt(title) && LATIN.test(e.en) ? e.en : '', author: e.who.slice(0, 2).join(', '), year: e.year < 9999 ? e.year : undefined, genre: e.g || d?.genre || '', pages: d?.pages, ol: d?.ol || e.ol, isbn: d?.isbn, img: d?.ger ? d.img : undefined, wd: e.id }); });
+    };
+    const eins = await wikiMeta([...vorn]), rest = wikiMeta(t.filter(x => !vorn.has(x)));
+    rest.catch(() => {});
+    if (hit) try { const l = await liste(eins, 30, 2500); if (l.length > 7) hit(l); } catch { /* dann eben gleich die ganze Liste */ }
+    return liste(new Map([...eins, ...await rest]), 60);
   }
   /* ---------------------------------------------------- Filme und Serien */
   const IMG = 'https://image.tmdb.org/t/p/';

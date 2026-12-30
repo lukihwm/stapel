@@ -153,7 +153,45 @@
     Musik: '#f23ca6',
   };
   const col = (g) => COL[g] || '#8a8a8a',
-    tone = (x) => (/^#[0-9a-f]{6}$/i.test(x.tone || '') ? x.tone : col(x.genre));
+    /* Bis Update 72 floss das Orange von Bestseller-Aufklebern in tone ein, auch bei schwarzen Covern. Sieht tone danach aus, gilt die
+       kräftigste Farbe aus rk (dort zählt der Aufkleber nicht). Ist rk noch nicht da, ein ruhiges Dunkel. */
+    aufkl = (c) => {
+      const [a, b, e] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)),
+        m = Math.max(a, b, e),
+        q = m - Math.min(a, b, e),
+        t = q && m === a ? (60 * (b - e)) / q : 180;
+      return m > 90 && q / m > 0.3 && t > -4 && t < 24;
+    },
+    toneRk = (x) => {
+      const l = [0, 7, 14].map((i) => x.rk.slice(i, i + 7)),
+        w = (c) => {
+          const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+          return Math.max(...v) - Math.min(...v);
+        };
+      return w(l[0]) > 40 ? l[0] : l.slice(1).sort((a, b) => w(b) - w(a)).find((c) => w(c) > 60) || l[0];
+    },
+    tone = (x) => {
+      const c = /^#[0-9a-f]{6}$/i.test(x.tone || '') ? x.tone : col(x.genre);
+      if (x.type !== 'book' || !x.tone || !aufkl(c)) return c;
+      return /^(#[0-9a-f]{6}){3}$/i.test(x.rk || '') ? toneRk(x) : '#37343c';
+    };
+  const lumOf = (c) => {
+      const f = (v) => {
+        v /= 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+    },
+    conOf = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+    hexOf = (c) =>
+      '#' +
+      c
+        .map((v) =>
+          Math.max(0, Math.min(255, Math.round(v)))
+            .toString(16)
+            .padStart(2, '0'),
+        )
+        .join('');
   const fgOf = (c) => {
     const n = parseInt(c.slice(1), 16),
       f = (v) => {
@@ -171,6 +209,7 @@
       '<rect x="4" y="4" width="6.500" height="7" rx="1"/><rect x="13.500" y="4" width="6.500" height="7" rx="1"/><rect x="4" y="14" width="6.500" height="6" rx="1"/><rect x="13.500" y="14" width="6.500" height="6" rx="1"/>',
     list: '<path d="M4 5h3.500v4H4zM4 15h3.500v4H4zM11 7h9M11 17h9"/>',
     spine: '<path d="M4 4h4v15H4zM8 7h4v12H8zM14 6.500l3.800-1 3.400 13-3.800 1zM3 21.500h18"/>',
+    stapel: '<rect x="4" y="15.500" width="16" height="4.500" rx="1"/><rect x="6" y="10" width="13" height="4.500" rx="1"/><rect x="5" y="4.500" width="12" height="4.500" rx="1"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
     edit: '<path d="M4 20l1-4L16.5 4.500a2 2 0 0 1 3 3L8 19z"/>',
     share: '<path d="M12 15V3.500M8 7l4-3.500L16 7M8 10.500H5.500V20.500h13V10.500H16"/>',
@@ -210,6 +249,12 @@
     year: String(new Date().getFullYear()),
     metric: 'pages',
     bar: null,
+    /* Statistik: zahl, stapel oder kal, wird nicht gespeichert (jeder Start beginnt mit den Zahlen). kam: offener Monat, 2026-03.
+       stm: Monat am Regler des Jahresstapels. zi: Buch, das gerade aus dem Merkzettel gezogen ist. */
+    sk: 'zahl',
+    stm: null,
+    zi: '',
+    kam: '',
     gk: 'book',
     q: '',
     res: null,
@@ -238,7 +283,7 @@
     disc: 'me',
     /* Bücher: Regal ist voreingestellt, der Merkzettel hat eine eigene Ansicht und kein Regal */
     look: 'spine',
-    lookw: 'cover',
+    lookw: 'stapel',
     look2: 'cover',
     flook: 'spine',
     nwp: {},
@@ -290,13 +335,74 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '30.12.2026, 08:30 Uhr (Test mit Chat)';
+  const VERSION = '30.12.2026, 18:45 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 75,
+      d: '2026-12-30',
+      l: [
+        ['heart', 'Herz für Nachrichten', 'Tippe zweimal auf eine Nachricht, die dir gefällt.'],
+        ['stapel', 'Die Katze lebt auf dem Stapel', 'Sie springt in jedem Monat hinauf und bewegt sich wie im Regal.', 'klein'],
+      ],
+    },
+    {
+      n: 74,
+      d: '2026-12-30',
+      l: [
+        ['stapel', 'Dein Merkzettel ist ein Stapel', 'Tippe ein Buch an, dann rutscht es heraus.'],
+        ['rank', 'Dein Jahresstapel', 'In der Statistik siehst du, wie hoch du dieses Jahr gelesen hast.'],
+        ['ok', 'Ausgelesen kommt auf den Stapel', 'Das Buch fällt oben drauf und dein Stapel wächst.', 'klein'],
+      ],
+    },
+    {
+      n: 73,
+      d: '2026-12-30',
+      l: [
+        ['back', 'Regal steht sofort', 'Beim Zurückgehen bauen sich die Bücher nicht mehr neu auf.', 'klein'],
+        ['cover', 'Kein falsches Orange', 'Aufkleber auf dem Cover färben Buchrücken und Seite nicht mehr.', 'klein'],
+      ],
+    },
+    {
+      n: 72,
+      d: '2026-12-30',
+      l: [
+        ['cover', 'Menü oben schwebt', 'Beim Scrollen geht es mit dem Finger weg und kommt wieder.', 'klein'],
+        ['rank', '„Gerade beliebt“ ohne Warten', 'Die Liste steht sofort da und erneuert sich nebenbei.', 'klein'],
+      ],
+    },
+    {
+      n: 71,
+      d: '2026-12-30',
+      l: [['next', 'Rundgang erneuert', 'Mit Bildern und auf dem neuesten Stand, unter „Mehr“.', 'klein']],
+    },
+    {
+      n: 70,
+      d: '2026-12-30',
+      l: [['plant', 'Sammlung: „Fertig“ fällt mehr auf', '„Wegstellen“ und „Aufstellen“ treten dafür zurück.', 'klein']],
+    },
+    {
+      n: 69,
+      d: '2026-12-30',
+      l: [
+        ['spine', 'Lesekalender', 'In der Statistik siehst du dein Jahr in Covern, Monat für Monat.'],
+        ['share', 'Zitate als Bild teilen', 'In den Farben des Covers oder auf deinem Regal.'],
+      ],
+    },
+    {
+      n: 68,
+      d: '2026-12-30',
+      l: [['spine', 'Neue Buchrücken', 'Farben aus dem Cover, Stil und Schrift nach Genre.']],
+    },
+    {
+      n: 67,
+      d: '2026-12-30',
+      l: [['edit', 'Zitate sehen aus wie Zitate', 'Kursiv, in Anführungszeichen und etwas kleiner.', 'klein']],
+    },
     { n: 66, d: '2026-12-30', l: [['star', 'Wärmeres Weiß', 'Die helle Ansicht ist nicht mehr so eisig.', 'klein']] },
     {
       n: 65,
@@ -687,6 +793,7 @@
       x = /^[td]-/.test(r) && S.edit != null && curItem().x;
     if (r === 'freunde' && S.fr) return ['f:' + S.fr, ...(S.fa ? ['a:' + S.fa.kind] : S.ff ? ['g'] : [])];
     if (r === 'regal' && S.find != null) return ['s'];
+    if (r === 'statistik' && S.sk === 'kal' && S.kam) return ['m'];
     return x && x.title ? ['e'] : [];
   };
   /* nach jedem Zeichnen: neue Ebene in den Verlauf legen, geschlossene wieder herausnehmen */
@@ -720,6 +827,7 @@
   function wegPop() {
     const q = history.state;
     if (q?.i == null) return;
+    const vorher = wegAt;
     wegAt = q.i;
     wegFrisch = false;
     wegOut = null;
@@ -761,8 +869,10 @@
         S.find = null;
         findStop();
       }
+    } else if (r === 'statistik') {
+      if (!u.includes('m')) S.kam = '';
     } else if (eins && !u.includes('e')) S.edit = S.form = null;
-    if (!eins) return; // die Adresse wechselt, gezeichnet wird gleich
+    if (!eins) return void (zur = wegAt < vorher); // die Adresse wechselt, gezeichnet wird gleich
     unsheet();
     render();
     if (r === 'freunde' && !S.fr && $('.fro')) $('.fro').scrollLeft = S.frx || 0;
@@ -1004,9 +1114,8 @@
       .map((v) => esc(TX(v)))
       .join(' · ');
   const kindTabs = () =>
-    KS.map((k) => `<button class="big" data-a="kind" data-v="${k}" aria-pressed="${S.kind === k}">${KD[k].many}</button>`).join(
-      '',
-    );
+    /* i ist die Markierung, sie gleitet beim Wechsel hinüber (siehe A.kind) */
+    `<div class="tka">${KS.map((k) => `<button class="big" data-a="kind" data-v="${k}" aria-pressed="${S.kind === k}">${S.kind === k ? '<i></i>' : ''}<span>${KD[k].many}</span></button>`).join('')}</div>`;
   const offNote = () =>
     S.offline ? `<p class="note">Keine Verbindung. Änderungen werden gesendet, sobald du wieder online bist.</p>` : '';
   /* leeres Regal: drei Wege zum Anfangen, je nach Art */
@@ -1172,7 +1281,198 @@
     return o;
   };
   /* o: w Holz, slots Dekostücke je Platz, all Zahl aller Bücher, jahr Jahresschilder, fr Regal eines Freundes */
+  /* Buchrücken (ab Update 68): Farben aus dem Cover (`rk`), Stil und Schrift nach Genre. `ruecken` rechnet nur und liefert Teile in
+     Punkten, gezeichnet wird daraus im Regal (CSS) und auf dem Bild zum Teilen (Canvas). */
+  const RK = /^(#[0-9a-f]{6}){3}$/i,
+    RKS = {
+      ...Object.fromEntries(['Biografie', 'Sachbuch', 'Geschichte und Politik', 'Wissenschaft und Technik', 'Wirtschaft', 'Psychologie und Ratgeber'].map((g) => [g, 'block'])),
+      Klassiker: 'band', Fantasy: 'band', 'Historischer Roman': 'band', 'Lyrik und Drama': 'band', 'Krimi und Thriller': 'fade', Horror: 'fade', 'Science-Fiction': 'fade',
+    },
+    RKF = {
+      'Krimi und Thriller': 'Oswald',
+      Horror: 'Oswald',
+      'Science-Fiction': 'Josefin Sans',
+      Fantasy: 'Cormorant Garamond',
+      'Historischer Roman': 'Playfair Display',
+      Klassiker: 'Playfair Display',
+      'Lyrik und Drama': 'Playfair Display',
+      Liebesroman: 'Playfair Display',
+      Kinderbuch: 'Hanken Grotesk',
+      Jugendbuch: 'Hanken Grotesk',
+      'Comic und Manga': 'Hanken Grotesk',
+    };
+  let rkFont = 0; // 0 noch nicht geladen, 1 lädt, 2 da
+  function rkLoad() {
+    if (rkFont) return;
+    rkFont = 1;
+    Promise.all([...new Set([...Object.values(RKF), 'Libre Baskerville'])].map((f) => document.fonts?.load(`${f === 'Hanken Grotesk' ? 700 : 600} 20px "${f}"`).catch(() => {}))).then(() => {
+      rkFont = 2;
+      rkW.clear();
+      rkC.font = '1px serif'; // sonst bleibt die zuletzt benutzte Schrift beim alten Ersatz
+      soft();
+    });
+  }
+  /* gerade berechnete Farben, die das Regal noch nicht zeigt. rkFrei zeigt sie alle auf einmal, statt Buch für Buch umzufärben. */
+  const rkHalt = new Map(); // Kennung und bisherige Farbe
+  function rkFrei() {
+    if (!rkHalt.size) return;
+    rkHalt.clear();
+    if (route() === 'regal' && $('.wood .sp')) {
+      const y = drawn;
+      soft();
+      if (drawn !== y && $('.wood')) {
+        $('.wood').classList.add('farb');
+        setTimeout(() => $('.wood')?.classList.remove('farb'), 900);
+      }
+    } else soft();
+  }
+  const rkW = new Map(),
+    rkC = document.createElement('canvas').getContext('2d');
+  const rkWide = (s, f, w) => {
+    const k = f + s;
+    let v = rkW.get(k);
+    if (v == null) {
+      rkC.font = `${w} 100px "${f}","Hanken Grotesk",sans-serif`;
+      rkW.set(k, (v = rkC.measureText(s).width / 100));
+    }
+    return v;
+  };
+  const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  function ruecken(x, t, h, vor = -1) {
+    const g = x.genre || '',
+      hs = hash((x.title || '') + (x.author || '')),
+      h0 = hues(x);
+    let bg,
+      c1,
+      c2,
+      [c0, , m0] = h0;
+    if (RK.test(x.rk || '') && !rkHalt.has(x.id)) [bg, c1, c2] = [0, 7, 14].map((i) => x.rk.slice(i, i + 7));
+    else {
+      if (rkHalt.has(x.id)) [c0, , m0] = hues({ ...x, rk: undefined, tone: rkHalt.get(x.id) });
+      /* Farben des Covers noch unbekannt: Abstufungen der einen Farbe */
+      bg = /^#[0-9a-f]{6}$/i.test(c0) ? c0 : c0 === '#111' ? '#111111' : '#888888';
+      const v = rgbOf(bg),
+        hell = lumOf(v) > 0.3;
+      c1 = /^#[0-9a-f]{6}$/i.test(m0) ? m0 : hexOf(v.map((n) => (hell ? n * 0.55 : n + (255 - n) * 0.42)));
+      c2 = hexOf(v.map((n) => (hell ? n * 0.78 : n + (255 - n) * 0.2)));
+    }
+    const v = rgbOf(bg),
+      lu = lumOf(v),
+      bunt = (c) => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) || 1),
+      /* helle, fast weiße Umschläge bleiben schlicht */
+      schlicht = lu > 0.78 && bunt(v) < 0.16,
+      art = schlicht ? 'plain' : RKS[g] || 'motiv';
+    let ink = lu > 0.24 ? '#1a1611' : '#ffffff';
+    if (lu < 0.12 && !schlicht) {
+      let c = rgbOf(c1);
+      if (bunt(c) > 0.3) {
+        while (conOf(lu, lumOf(c)) < 6) c = c.map((n) => Math.min(255, n + (255 - n) * 0.08 + 1));
+        ink = hexOf(c);
+      }
+    }
+    const f = schlicht ? 'Libre Baskerville' : RKF[g] || (art === 'block' ? ['Hanken Grotesk', 'Josefin Sans', 'Oswald'][hs % 3] : ['Libre Baskerville', 'Playfair Display'][hs % 2]),
+      w = f === 'Hanken Grotesk' ? 700 : 600,
+      n = f === 'Oswald' ? tn(x).toUpperCase() : tn(x),
+      fuss = Math.round(h * { plain: 0.09, block: 0.2, band: 0.13, fade: 0.38, motiv: 0.32 }[art]),
+      pt = art === 'band' ? 30 : art === 'plain' ? 22 : 16,
+      raum = h - pt - fuss - 8;
+    /* Titel in einer oder zwei Zeilen, je nachdem, was größer wird. Ist er zu lang, zuerst ohne Untertitel, dann gekürzt. */
+    const satz = (s) => {
+      let z = [s],
+        q = Math.min(t * 0.6, 20, raum / rkWide(s, f, w));
+      const o = s.split(' ');
+      if (o.length > 1 && t >= 26)
+        for (let i = 1; i < o.length; i++) {
+          const p = [o.slice(0, i).join(' '), o.slice(i).join(' ')],
+            k = Math.min(t * 0.36, 19, raum / Math.max(rkWide(p[0], f, w), rkWide(p[1], f, w)));
+          if (k > q * 1.04) {
+            q = k;
+            z = p;
+          }
+        }
+      return [z, q];
+    };
+    let [z, fs] = satz(n);
+    if (fs < 9 && /[:.?!–] /.test(n)) [z, fs] = satz(n.split(/[:–] |(?<=[.?!]) /)[0]);
+    if (fs < 7.5) {
+      fs = 7.5;
+      z = z.map((s) => {
+        let k = s;
+        while (k.length > 3 && rkWide(k + '…', f, w) * fs > raum) k = k.slice(0, -1);
+        return k === s ? s : k.trim() + '…';
+      });
+    }
+    const T = [],
+      st = (y, d, c) => T.push({ y, h: d, c }),
+      F = h - fuss;
+    let nr = -1;
+    if (art === 'plain') {
+      st(10, 1, '#1a161199');
+      st(h - 11, 1, '#1a161199');
+    } else if (art === 'block') {
+      st(F, fuss, c1);
+      st(F, 3, c2);
+    } else if (art === 'band') {
+      st(0, 8, c1);
+      st(14, 3, c1);
+      st(20, 3, c2);
+      st(F, 3, c1);
+      st(F + 6, 3, c2);
+      st(h - 9, 9, c1);
+    } else if (art === 'fade') T.push({ y: F, h: fuss, g: [[0, bg], [0.62, hexOf(rgbOf(c1).map((a, i) => a * 0.85 + v[i] * 0.15))], [1, c2]] });
+    else {
+      nr = hs % 7;
+      if (nr === vor) nr = (nr + 1) % 7;
+      const H = fuss,
+        n1 = (a) => +a.toFixed(1),
+        P = (d, c) => T.push({ d, c }),
+        Y = (a) => n1(F + H * a),
+        kreis = (a, b, q, c) => P(`M${n1(a - q)} ${n1(b)}a${n1(q)} ${n1(q)} 0 1 0 ${n1(2 * q)} 0a${n1(q)} ${n1(q)} 0 1 0 ${n1(-2 * q)} 0z`, c),
+        eck = (a, b, q, k, c) => P(`M${n1(a)} ${n1(b)}h${n1(q)}v${n1(k)}h${n1(-q)}z`, c);
+      if (nr === 0) {
+        P(`M0 ${h}V${Y(0.55)}L${t} ${Y(0.12)}V${h}z`, c1);
+        P(`M0 ${h}V${Y(0.8)}L${t} ${Y(0.55)}V${h}z`, c2);
+      } else if (nr === 1) [0.95, 0.68, 0.4, 0.16].forEach((q, i) => kreis(t / 2, h, t * q, [c1, bg, c2, c1][i]));
+      else if (nr === 2) for (let i = 0; i < 5; i++) st(h - 7 - i * 9, 5 - i * 0.8, i % 2 ? c2 : c1);
+      else if (nr === 3) {
+        const q = n1(t / 4),
+          k = n1(t * 0.3);
+        P(`M0 ${Y(0.55)}q${q} ${-k} ${2 * q} 0t${2 * q} 0V${h}H0z`, c1);
+        P(`M0 ${Y(0.78)}q${q} ${k} ${2 * q} 0t${2 * q} 0V${h}H0z`, c2);
+      } else if (nr === 4) {
+        kreis(t / 2, F + H * 0.5, t * 0.32, c1);
+        P(`M0 ${h}V${Y(0.72)}Q${n1(t / 2)} ${Y(0.55)} ${t} ${Y(0.78)}V${h}z`, c2);
+      } else if (nr === 5) {
+        const q = t / 5;
+        eck(0, h - q * 7, t, q * 7, c1);
+        for (let a = 0; a < 3; a++) for (let e = 0; e < 2; e++) eck(q * (1 + e * 2), h - q * 6 + a * q * 2, q, q, (a + e + hs) % 3 ? bg : c2);
+      } else {
+        const bogen = (q, k, c) => P(`M${n1(t / 2 - q)} ${h}V${n1(h - k)}a${n1(q)} ${n1(q)} 0 0 1 ${n1(2 * q)} 0V${h}z`, c);
+        bogen(t * 0.38, t * 0.75, c1);
+        bogen(t * 0.18, t * 0.7, c2);
+      }
+    }
+    return { bg, ink, f, w, z, fs, lh: z.length > 1 ? 1.12 : 1.3, pt, T, nr, art };
+  }
+  /* Teile als CSS: Streifen und Verlauf als Farbverläufe, nur Motive brauchen ein kleines SVG */
+  function rkCss(k, t, h) {
+    const b = [],
+      p = k.T.filter((e) => e.d);
+    for (const e of k.T)
+      if (e.g) b.push(`linear-gradient(${e.g.map(([o, c]) => `${c} ${o * 100}%`).join(',')}) 0 ${e.y}px/100% ${e.h}px no-repeat`);
+      else if (!e.d) b.unshift(`linear-gradient(${e.c} 0 0) 0 ${+e.y.toFixed(1)}px/100% ${+e.h.toFixed(1)}px no-repeat`);
+    if (p.length)
+      b.unshift(
+        `url(data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${t}' height='${h}'>${p.map((e) => `<path fill='${e.c}' d='${e.d}'/>`).join('')}</svg>`)
+          .replace(/'/g, '%27')
+          .replace(/\(/g, '%28')
+          .replace(/\)/g, '%29')}) 0 0/${t}px ${h}px no-repeat`,
+      );
+    return b.concat(k.bg).join(',');
+  }
   function spines(l, o = {}) {
+    rkLoad();
+    let vor = -1;
     const w = holzOf(o.w),
       ein = formOf(w) ? 4 : 0,
       B = Math.max(260, app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft)),
@@ -1207,19 +1507,171 @@
       deko(i);
       const t = Math.round(thick(x) * big),
         h = Math.round((x.type !== 'book' ? 172 : 158 + (hash(x.title) % 5) * 10) * big),
-        av = h - 44,
-        two = t >= (tn(x).length > 26 ? 26 : 38) && tn(x).length > 16,
-        f = clamp(8.5, Math.min(two ? t * 0.4 : t * 0.56, (av * (two ? 1.7 : 1)) / (tn(x).length * 0.6)), 19),
+        k = ruecken(x, t, h, vor),
         y = o.jahr && /^\d{4}/.test(x.finished || '') && !seen.has(x.finished.slice(0, 4)) ? x.finished.slice(0, 4) : '';
+      vor = k.nr;
       if (y) seen.add(y);
       put(
         t,
         (at) =>
-          `${y ? `<i class="jp" data-y="${y}" style="left:${at}px">${y}</i>` : ''}<button class="sp" ${o.fr ? `data-a="fsp" data-v="${i}" aria-label="${tt(x)}, ${esc(x.author)}"` : tid(x)} style="${vars(x)};--i:${Math.min(n++, 26)};width:${t}px;height:${h}px"><b lang="${LG ? 'en' : 'de'}" style="font-size:${f.toFixed(1)}px;${two ? `max-height:${av}px;text-align:start;hyphens:auto` : `max-height:${av}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}">${tt(x)}</b></button>`,
+          `${y ? `<i class="jp" data-y="${y}" style="left:${at}px">${y}</i>` : ''}<button class="sp" ${o.fr ? `data-a="fsp" data-v="${i}" aria-label="${tt(x)}, ${esc(x.author)}"` : tid(x)} style="--t:${k.ink};--i:${Math.min(n++, 26)};width:${t}px;height:${h}px;padding-top:${k.pt}px;background:${rkCss(k, t, h)}"><b lang="${LG ? 'en' : 'de'}" style="font:${k.w} ${k.fs.toFixed(1)}px/${k.lh} '${k.f}','Hanken Grotesk',sans-serif;letter-spacing:0;white-space:nowrap${/[\u2e80-\u9fff\uac00-\ud7ff\uff00-\uffef]/.test(k.z.join('')) ? '' : ';text-orientation:sideways'}">${k.z.map(esc).join('<br>')}</b></button>`,
       );
     });
     if (l.length === (o.all ?? l.length)) deko(l.length);
     return `<div class="wood h${w}${big > 1 ? ' gr' : ''}">${rows.map((r) => `<div class="hr">${r.join('')}</div>`).join('')}</div>`;
+  }
+  /* Stapel (ab Update 74): dieselben Rücken wie im Regal, nur liegend. liegt zeichnet einen Rücken, L ist die Länge, t die Dicke. */
+  const zufall = (x, a, b, s = '') => a + ((hash((x.title || '') + s) % 1000) / 1000) * (b - a),
+    BRETT = { A: 'A', B: 'D', C: 'E', D: 'D', E: 'E', F: 'A' },
+    brett = () => BRETT[holz()];
+  let liegVor = -1;
+  function liegt(x, L, t) {
+    const k = ruecken(x, t, L, liegVor);
+    liegVor = k.nr;
+    return `<span class="lyr" style="width:${L}px;height:${t}px"><span style="width:${t}px;height:${L}px;transform:rotate(-90deg) translateX(${-t}px);color:${k.ink};padding-top:${k.pt}px;background:${rkCss(k, t, L)}">${t < 11 ? '' : `<b lang="${LG ? 'en' : 'de'}" style="font:${k.w} ${k.fs.toFixed(1)}px/${k.lh} '${k.f}','Hanken Grotesk',sans-serif;white-space:nowrap${/[\u2e80-\u9fff\uac00-\ud7ff\uff00-\uffef]/.test(k.z.join('')) ? '' : ';text-orientation:sideways'}">${k.z.map(esc).join('<br>')}</b>`}</span></span>`;
+  }
+  const breit = () => Math.min(420, Math.max(260, app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft))),
+    dick = (x, f, a, b) => Math.round(clamp(a, (pgs(x) || 300) * f, b)),
+    /* Höhe in echt: 0,06 mm je Seite */
+    cmZ = (l) => l.reduce((a, x) => a + pgs(x), 0) * 0.006;
+  function stapelView(l, all) {
+    rkLoad();
+    liegVor = -1;
+    const W = breit(),
+      z = Math.round(cmZ(all));
+    return `<div class="stk0"><p class="num">${z ? `<b>${nf(z)}</b> cm` : ''}</p><p class="mut">${all.length === 1 ? '1 Buch liegt bereit' : `${nf(all.length)} Bücher liegen bereit`}</p></div><div class="wood h${brett()} stp"><div class="hr">${l
+      .map((x, i) => {
+        const L = Math.round(zufall(x, W * 0.7, W * 0.88)),
+          t = dick(x, 0.085, 24, 46),
+          auf = S.zi === x.id;
+        return `<button class="ly${auf ? ' auf' : ''}" data-a="zieh" data-v="${x.id}" aria-expanded="${auf}" aria-label="${tt(x)}, ${esc(x.author)}" style="--h:${t}px;--v:${Math.round(zufall(x, -10, 10, 'v'))}px;--i:${Math.max(0, 15 - i)}"><i>${liegt(x, L, t)}</i></button>${auf ? ziehKarte(x, true) : ''}`;
+      })
+      .join('')}</div></div>`;
+  }
+  const ziehKarte = (x, auf) =>
+    `<div class="zik${auf ? ' auf' : ''}"><div><div class="zikb">${cover(x)}<div><b>${tt(x)}</b><p class="mut num">${esc(x.author || '')}${pgs(x) ? `${x.author ? ', ' : ''}${nf(pgs(x))} Seiten` : ''}</p><p class="zikk"><button class="btn" data-a="zlies" data-v="${x.id}">Jetzt lesen</button><button class="btn s" data-a="go" data-v="t-${x.id}">Ansehen</button></p></div></div></div></div>`;
+  /* Jahresstapel in der Statistik: unten das erste Buch des Jahres, oben das neueste. Alle Bücher stehen immer in der Seite,
+     der Regler legt sie nur weg oder dazu (Klasse weg). */
+  const STN = 80;
+  function stBuch() {
+    const all = S.year === 'all',
+      l = list()
+        .filter((x) => x.type === 'book' && x.status === 'done' && (all || x.finished?.startsWith(S.year)))
+        .sort((a, b) => (b.finished || '').localeCompare(a.finished || '') || (a.id < b.id ? 1 : -1));
+    const mx = all ? 0 : S.year === String(GY()) ? new Date().getMonth() + 1 : 12,
+      m = S.stm?.y === S.year ? Math.min(mx, S.stm.m) : mx;
+    return { l, mx, m, da: (x) => !mx || +(x.finished || '').slice(5, 7) <= m };
+  }
+  const bisM = (m) => (LG ? 'to ' : 'bis ') + MON[m - 1];
+  const stSatz = (l) => `${l.length === 1 ? '1 Buch' : `${nf(l.length)} Bücher`}, ${nf(l.reduce((a, x) => a + pgs(x), 0))} Seiten`;
+  function stView() {
+    rkLoad();
+    liegVor = -1;
+    const { l, mx, m, da } = stBuch(),
+      drin = l.filter(da),
+      z = cmZ(l),
+      W = breit() - 36,
+      f = clamp(3, 440 / Math.max(z, 1), 7.6),
+      zeig = l.slice(0, STN),
+      mehr = l.length - zeig.length,
+      n = Math.min(zeig.length, STN);
+    if (!l.length)
+      return `<div class="empty">${S.year === 'all' ? 'Dein Stapel ist noch leer.' : `Dein Stapel ${S.year} ist noch leer.`}<br><button class="btn" data-a="newt">Buch hinzufügen</button></div>`;
+    let ms = '';
+    if (!mehr) for (let c = 0; c <= z + 4; c += 5) if (f > 4 || !(c % 10)) ms += `<i class="${c % (f > 4 ? 10 : 20) ? '' : 'zehn'}" style="bottom:${(c * f).toFixed(1)}px"></i>${c % (f > 4 ? 10 : 20) || !c ? '' : `<em style="bottom:${(c * f).toFixed(1)}px">${c}</em>`}`;
+    const s = Math.min(70, 800 / n);
+    return `<div aria-live="polite"><p style="font-size:18px;font-weight:600">${S.year === 'all' ? 'Dein Stapel' : `Dein Stapel ${S.year}`}</p><p class="figz"><span class="fig num" id="stz" data-n="${Math.round(cmZ(drin))}" data-k="0">${nf(Math.round(cmZ(drin)))}</span><small>cm</small></p><p class="mut num" id="sts" style="margin-top:8px">${stSatz(drin)}</p></div>
+  ${mx > 1 ? `<label class="regl"><b id="stb">${LG ? KEEP(bisM(m)) : bisM(m)}</b><input id="stm" type="range" min="1" max="${mx}" value="${m}" style="--p:${((m - 1) / (mx - 1)) * 100}%" aria-label="Bis zu welchem Monat"></label>` : ''}
+  <div class="stj${mehr ? ' lang' : ''}" style="min-height:${Math.round(Math.min(z * f, 640) + 74)}px"><div class="wood h${brett()} stp"><div class="hr">${DKO ? `<span class="dk katz${drin.length && !stKatze ? '' : ' aus'}" style="--d:${Math.round(n * s + 330)}ms" aria-hidden="true">${dkSvg('katze', 1.05, 'z')}</span>` : ''}${zeig
+      .map((x, i) => {
+        const t = +clamp(3, pgs(x) ? pgs(x) * 0.006 * f : 1.6 * f, 90).toFixed(1);
+        return `<button class="ly${da(x) ? '' : ' weg'}" ${tid(x)} data-m="${+(x.finished || '').slice(5, 7)}" style="--h:${t}px;--v:${Math.round(zufall(x, -8, 8, 'v'))}px;--d:${Math.round((n - 1 - i) * s)}ms"><i>${liegt(x, Math.round(zufall(x, W * 0.74, W * 0.92)), t)}</i></button>`;
+      })
+      .join('')}${ms ? `<div class="mess" aria-hidden="true">${ms}</div>` : ''}</div></div></div>${mehr ? `<p class="mut num" style="text-align:center;margin-top:20px">Darunter liegen noch ${nf(mehr)} Bücher</p>` : ''}`;
+  }
+  /* Die Katze geht vom Stapel, solange sich etwas bewegt, und springt erst wieder hinauf, wenn alles liegt.
+     stKatze läuft, solange ihr Sprung aussteht. So lange zeichnet der Hintergrund nicht neu (quiet), sonst säße sie ohne Sprung da.
+     Danach kennt drawn die Seite mit dem neuen Monat (stVor ist der Stand davor), sonst würde jede Ergänzung im Hintergrund
+     den ganzen Stapel neu zeichnen und ihre Bewegungen von vorn beginnen lassen. */
+  let stKatze = 0,
+    stVor = null;
+  function stRegler(e) {
+    const m = +e.value;
+    if (!stKatze) stVor = S.stm;
+    S.stm = { y: S.year, m };
+    const { l, da } = stBuch(),
+      drin = l.filter(da),
+      k = $('.katz');
+    e.style.setProperty('--p', ((m - 1) / Math.max(1, e.max - 1)) * 100 + '%');
+    $('#stb').textContent = bisM(m);
+    $('#sts').textContent = TX(stSatz(drin));
+    $('#stz').textContent = nf(Math.round(cmZ(drin)));
+    app.classList.remove('in');
+    app.querySelectorAll('.stj .ly').forEach((b) => {
+      const weg = +b.dataset.m > m;
+      if (b.classList.contains('weg') === weg) return;
+      b.classList.toggle('weg', weg);
+      b.classList.toggle('neu', !weg);
+    });
+    k?.classList.remove('hopp');
+    k?.classList.add('aus');
+    clearTimeout(stKatze);
+    quiet = performance.now() + 1100;
+    stKatze = setTimeout(() => {
+      stKatze = 0;
+      if (route() !== 'statistik' || S.sk !== 'stapel') return;
+      const neu = S.stm;
+      S.stm = stVor;
+      const gleich = drawn === V.statistik();
+      S.stm = neu;
+      if (gleich) drawn = V.statistik();
+      const z = $('.katz');
+      if (!z || !stBuch().l.some(stBuch().da)) return;
+      z.classList.remove('aus');
+      z.classList.add('hopp');
+    }, 560);
+  }
+  /* Ausgelesen: Das Buch fällt auf den Stapel des Jahres. Fenster von unten über die ganze Höhe, Zurückwischen schließt es. */
+  function fertig(x) {
+    rkLoad();
+    liegVor = -1;
+    const y = String(GY()),
+      l = list()
+        .filter((q) => q.type === 'book' && q.status === 'done' && q.finished?.startsWith(y) && q.id !== x.id)
+        .sort((a, b) => b.finished.localeCompare(a.finished) || (a.id < b.id ? 1 : -1)),
+      vor = Math.round(cmZ(l)),
+      nach = Math.round(cmZ([...l, x])),
+      W = Math.min(330, innerWidth - 52),
+      T = (q) => dick(q, 0.075, 22, 44),
+      platz = innerHeight - 440,
+      o = [];
+    let h = 0;
+    for (const q of l) {
+      if (h > platz) break;
+      h += T(q);
+      o.push(q);
+    }
+    const ganz = o.length === l.length && h <= platz + 30,
+      buch = (q, c = '') => `<span class="ly${c}" style="--h:${T(q)}px;--v:${Math.round(zufall(q, -8, 8, 'v'))}px"><i>${liegt(q, Math.round(zufall(q, W * 0.76, W * 0.92)), T(q))}</i></span>`,
+      plus = pgs(x) * 0.006;
+    sheet(
+      `<h2>Dein Stapel ${y}</h2><p class="figz"><span class="fig num" id="fez">${nf(calm() ? nach : vor)}</span><small>cm</small></p><p class="pill num" id="fep">${plus >= 0.05 ? `+ ${nf(plus, 1)} cm mit „${tt(x)}“` : `„${tt(x)}“ liegt jetzt oben`}</p><div class="stf${ganz ? '' : ' lang'}"><div class="wood h${brett()} stp"><div class="hr">${buch(x, ' fall')}${o.map((q) => buch(q)).join('')}</div></div></div><div class="feu"><button class="btn s" data-a="zstapel">Ganzer Stapel</button><button class="btn" data-a="bewerten">Bewerten</button></div>`,
+    );
+    const e = $('#sheet');
+    e.classList.add('voll');
+    const da = () => {
+      if (!e.isConnected) return;
+      $('#fep').classList.add('da');
+      e.querySelector('.hr').classList.add('stoss');
+      const t0 = performance.now(),
+        st = (t) => {
+          const q = clamp(0, (t - t0) / 600, 1);
+          $('#fez') && ($('#fez').textContent = nf(Math.round(vor + (nach - vor) * (1 - (1 - q) ** 3))));
+          if (q < 1 && e.isConnected) requestAnimationFrame(st);
+        };
+      if (!calm()) requestAnimationFrame(st);
+    };
+    calm() ? da() : setTimeout(da, 860);
   }
   const cm = (l) => Math.round(l.reduce((a, x) => a + pgs(x), 0) * 0.006);
   const pile = (l, W = 350) =>
@@ -1251,7 +1703,9 @@
   /* beim Markieren für eine Liste zählt das Häkchen für die Liste, sonst für den Besitz */
   const mark = (x) => (gmOn() && S.gm !== true ? onList(x, S.gm) : gotOf(x));
   const shelfView = (l, all) =>
-    look() === 'spine' && !gmOn()
+    look() === 'stapel' && !gmOn()
+      ? stapelView(l, all)
+      : look() === 'spine' && !gmOn()
       ? spines(l, {
           w: holz(),
           all: all.length,
@@ -1343,7 +1797,7 @@
     if (W) sh = W.list;
     /* Empfehlungen von Freunden stehen beim Merkzettel, dann bleiben die Knöpfe dafür */
     const beg = !all.length && S.find == null && !recGroups(S.kind).length;
-    return `<h1 class="nur">Regal</h1><div class="top">${kindTabs()}<span style="flex:1"></span><button class="ic" data-a="find" aria-label="Suchen" aria-expanded="${S.find != null}">${ico(S.find != null ? 'x' : 'find')}</button><button class="ic${fbNew() ? ' dot' : ''}" data-a="go" data-v="mehr" aria-label="Mehr${fbNew() ? ', neues Feedback' : ''}">${ico('more')}</button></div>${offNote()}${
+    return `<h1 class="nur">Regal</h1><div class="top">${kindTabs()}<span style="flex:1"></span><div class="tkb"><button class="ic" data-a="find" aria-label="Suchen" aria-expanded="${S.find != null}">${ico(S.find != null ? 'x' : 'find')}</button><button class="ic${fbNew() ? ' dot' : ''}" data-a="go" data-v="mehr" aria-label="Mehr${fbNew() ? ', neues Feedback' : ''}">${ico('more')}</button></div></div>${offNote()}${
       S.find != null
         ? `<form id="ff" role="search"><input id="find" type="search" enterkeyhint="search" autocomplete="off" placeholder="${{ book: 'Titel, Autor oder ISBN', film: 'Filmtitel', series: 'Serientitel' }[S.kind]}" aria-label="Suchen" value="${esc(S.find)}"></form><div id="fres">${findRes()}</div>`
         : `
@@ -1379,7 +1833,7 @@
           .map(([v, l]) => `<option value="${v}"${S.sort === v ? ' selected' : ''}>${l}</option>`)
           .join('')}</select></label>${(S.kind === 'book'
           ? [
-              ...(S.shelf === 'want' ? [] : [['spine', 'Als Regal']]),
+              S.shelf === 'want' ? ['stapel', 'Als Stapel'] : ['spine', 'Als Regal'],
               ['cover', 'Als Cover'],
               ['list', 'Als Liste'],
             ]
@@ -1893,7 +2347,7 @@
   ${own && Store.cloud ? `<label class="tog"><span>Vor Freunden verbergen</span><input type="checkbox" id="hid" role="switch"${x.hidden ? ' checked' : ''}></label>` : ''}
   ${
     own
-      ? `<section class="sec"><h2>Zitate</h2>${(x.quotes || []).map((q, i) => quote(q, `<button data-a="zdel" data-v="${i}">Löschen</button>`)).join('')}${S.zq === id ? `<form id="zf" class="fl" style="gap:12px"><textarea id="zt" aria-label="Zitat" placeholder="Zitat">${esc(S.zt)}</textarea>${film ? '' : `<input id="zp" type="number" inputmode="numeric" min="1" aria-label="Seite" placeholder="Seite" value="${esc(S.zp)}">`}<div class="two"><button class="btn">Sichern</button><button type="button" class="btn s" data-a="zadd">Abbrechen</button></div></form>` : '<button class="btn s" data-a="zadd">Zitat hinzufügen</button>'}</section>
+      ? `<section class="sec"><h2>Zitate</h2>${(x.quotes || []).map((q, i) => quote(q, `<button data-a="zteil" data-v="${id}:${i}">Teilen</button><button data-a="zdel" data-v="${i}">Löschen</button>`)).join('')}${S.zq === id ? `<form id="zf" class="fl" style="gap:12px"><textarea id="zt" aria-label="Zitat" placeholder="Zitat">${esc(S.zt)}</textarea>${film ? '' : `<input id="zp" type="number" inputmode="numeric" min="1" aria-label="Seite" placeholder="Seite" value="${esc(S.zp)}">`}<div class="two"><button class="btn">Sichern</button><button type="button" class="btn s" data-a="zadd">Abbrechen</button></div></form>` : '<button class="btn s" data-a="zadd">Zitat hinzufügen</button>'}</section>
   <section class="sec"><h2>Deine Notiz</h2><textarea id="note" aria-label="Deine Notiz" placeholder="Was willst du dir merken?">${esc(x.note)}</textarea>${S.rvs ? '<p class="mut sm" style="margin-top:8px">Nur für dich</p>' : ''}</section>`
       : ''
   }
@@ -2210,8 +2664,16 @@
     const l = S.cv.l;
     return `<div class="covs">${l ? (l.length ? `<div class="cvr">${l.map((u, i) => `<button data-a="cset" data-v="${i}" aria-label="Cover ${i + 1}" aria-pressed="${picOf(x) === u}"><img src="${esc(u)}" alt=""${cors(u)}></button>`).join('')}</div>` : '<p>Keine weiteren Cover gefunden.</p>') : '<p class="load">Cover werden gesucht</p>'}</div><div class="covb">${own}${x.cover ? '<button data-a="nocov">Zurücksetzen</button>' : ''}<button data-a="covs">Schließen</button></div>`;
   };
+  /* Zitat in Anführungszeichen. Hat jemand selbst welche um das Ganze gesetzt, werden sie ersetzt statt verdoppelt. */
+  const zitat = (t) => {
+    let s = String(t ?? '').trim();
+    const m = /^["„“”»«‚‘']([^"„“”»«]*)["“”«»‘’']$/.exec(s);
+    if (m) s = m[1].trim();
+    return LG ? `“${s}”` : `„${s}“`;
+  };
+  const zit = (t) => esc(zitat(t));
   const quote = (q, b = '') =>
-    `<blockquote>${esc(q.t)}<footer><span>${q.p ? 'Seite ' + nf(q.p) : ''}</span>${b}</footer></blockquote>`;
+    `<blockquote>${zit(q.t)}<footer><span>${q.p ? 'Seite ' + nf(q.p) : ''}</span><span>${b}</span></footer></blockquote>`;
   /* Freunde */
   /* In der App aus dem App Store ist STAPEL_WEB die Adresse der Webseite, im Browser gibt es das nicht */
   const NATIV = !!self.STAPEL_WEB,
@@ -2550,6 +3012,7 @@
     for (const k of ['year', 'pages', 'minutes', 'seasons', 'episodes', 'tmdb']) if (+c?.[k] > 0) o[k] = Math.round(+c[k]);
     for (const k of ['img', 'back']) if (PICS.test(c?.[k] || '')) o[k] = c[k];
     if (/^#[0-9a-f]{6}$/i.test(c?.tone || '')) o.tone = c.tone;
+    if (RK.test(c?.rk || '')) o.rk = c.rk;
     if (/^\/works\/OL\d+W$/.test(c?.ol || '')) o.ol = c.ol;
     return o;
   };
@@ -2915,16 +3378,19 @@
     return `<div class="cha" id="cha"><div class="chk"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button>${n ? `<button class="chp" data-a="chfr" data-v="${esc(id)}" aria-label="Seite von ${esc(n)}">${avatar(n)}<h1>${esc(n)}</h1></button>` : ''}</div><div class="chl" id="chl" role="log" aria-label="Nachrichten"></div><form id="chf" class="ein"><button type="button" class="rund" data-a="chtit" aria-label="Titel schicken">${ico('plus')}</button><textarea id="cht" rows="1" maxlength="2000" placeholder="Nachricht" aria-label="Nachricht"></textarea><button class="rund sw" aria-label="Senden">${ico('send')}</button></form></div>`;
   };
   const chGet = (id) => (S.tk[id] ??= { list: null, more: false, stamp: '', out: [] });
-  const chMsg = (m) => ({ id: String(m.id), me: m.me === true, t: rvClean(String(m.text || '')), at: String(m.at), x: m.card?.title ? { ...safeCard(m.card), rating: Math.max(0, Math.min(5, +m.card.rating || 0)) } : null });
+  /* lk: Hat die Nachricht ein Herz vom anderen? undefined heißt: Das SQL zu Update 75 fehlt, dann gibt es keine Herzen. */
+  const chMsg = (m) => ({ lk: 'like' in m ? m.like === true : undefined, id: String(m.id), me: m.me === true, t: rvClean(String(m.text || '')), at: String(m.at), x: m.card?.title ? { ...safeCard(m.card), rating: Math.max(0, Math.min(5, +m.card.rating || 0)) } : null });
   async function chLoad(old) {
     const id = chatId(),
       c = id && chGet(id);
-    if (!c || c.busy || !Store.user || !S.ready || S.view || (!old && c.out.some((m) => !m.err))) return;
+    if (!c || c.busy || c.hzl || !Store.user || !S.ready || S.view || (!old && c.out.some((m) => !m.err))) return;
     c.busy = 1;
-    const u = Store.user.id;
+    const u = Store.user.id,
+      hz = c.hzn;
     try {
       const q = await Store.chat(id, old ? c.list[0].at : null, old ? null : c.stamp || null);
-      if (Store.user?.id !== u || S.tk[id] !== c) return;
+      /* währenddessen ein Herz gegeben: Diese Antwort ist schon überholt */
+      if (Store.user?.id !== u || S.tk[id] !== c || c.hzn !== hz) return;
       delete c.err;
       if (!q) {
         delete c.busy;
@@ -2993,7 +3459,8 @@
                 wm = geht ? ` data-w="${v}"` : '',
                 zu = geht && c.w === m.id ? ' auf' : '',
                 wk = geht ? `<button class="wk" data-a="${m.me ? 'chdel' : 'chmeld'}" data-v="${v}" aria-label="${m.me ? 'Nachricht löschen' : 'Melden oder blockieren'}">${m.me ? ico('x') : '!'}</button>` : '';
-              return `${tag}${m.x ? `<div class="chx${m.me ? ' ich' : ''}${zu}"${wm}><button class="awk" data-a="chop" data-v="${v}">${cover(m.x)}<span><strong>${tt(m.x)}</strong><span class="mut">${m.x.author ? esc(m.x.author) : KD[m.x.type].one}</span>${m.x.rating ? stars(m.x.rating) : ''}</span></button>${m.me ? '' : y ? `<p class="mut sm">${y.status === 'want' ? 'Auf deinem Merkzettel' : 'In deinem Regal'}</p>` : `<button class="btn w" data-a="chadd" data-v="${v}">Auf den Merkzettel</button>`}${wk}</div>` : ''}${m.t ? `<div class="chy${m.me ? ' ich' : ''}${zu}"${wm}><button class="chb${m.me ? ' ich' : ''}${m.out && !m.err ? ' weg' : ''}" data-a="cho" data-v="${v}">${esc(m.t)}</button>${m.x ? '' : wk}</div>` : ''}${m.err ? `<p class="che"><span>Nicht gesendet.</span> <button data-a="chre" data-v="${v}">Noch einmal</button> <button data-a="chdel" data-v="${v}">Löschen</button></p>` : c.o === m.id ? `<p class="che${m.me ? '' : ' lks'}">${m.t ? `<button data-a="chcopy" data-v="${v}">Kopieren</button>` : ''}${m.me ? `<button data-a="chdel" data-v="${v}">Löschen</button>` : S.bl ? `<button data-a="chmeld" data-v="${v}">Melden oder blockieren</button>` : ''}</p>` : ''}`;
+              const hz = m.lk ? `<span class="hz${c.pop === m.id ? ' pop' : ''}" role="img" aria-label="${m.me ? `${esc(chatName(id))} gefällt das` : 'Gefällt dir'}">${ico('heart')}</span>` : '';
+              return `${tag}${m.x ? `<div class="chx${m.me ? ' ich' : ''}${zu}${hz && !m.t ? ' mhz' : ''}"${wm}><button class="awk" data-a="chop" data-v="${v}">${cover(m.x)}<span><strong>${tt(m.x)}</strong><span class="mut">${m.x.author ? esc(m.x.author) : KD[m.x.type].one}</span>${m.x.rating ? stars(m.x.rating) : ''}</span></button>${m.me ? '' : y ? `<p class="mut sm">${y.status === 'want' ? 'Auf deinem Merkzettel' : 'In deinem Regal'}</p>` : `<button class="btn w" data-a="chadd" data-v="${v}">Auf den Merkzettel</button>`}${m.t ? '' : hz}${wk}</div>` : ''}${m.t ? `<div class="chy${m.me ? ' ich' : ''}${zu}${hz ? ' mhz' : ''}"${wm}><button class="chb${m.me ? ' ich' : ''}${m.out && !m.err ? ' weg' : ''}" data-a="cho" data-v="${v}">${esc(m.t)}</button>${hz}${m.x ? '' : wk}</div>` : ''}${m.err ? `<p class="che"><span>Nicht gesendet.</span> <button data-a="chre" data-v="${v}">Noch einmal</button> <button data-a="chdel" data-v="${v}">Löschen</button></p>` : c.o === m.id ? `<p class="che${m.me ? '' : ' lks'}">${!m.me && m.lk !== undefined ? `<button data-a="chlike" data-v="${v}">${m.lk ? 'Herz zurücknehmen' : 'Herz geben'}</button>` : ''}${m.t ? `<button data-a="chcopy" data-v="${v}">Kopieren</button>` : ''}${m.me ? `<button data-a="chdel" data-v="${v}">Löschen</button>` : S.bl ? `<button data-a="chmeld" data-v="${v}">Melden oder blockieren</button>` : ''}</p>` : ''}`;
             })
             .join('') || `<p class="empty">Schreib die erste Nachricht oder schick mit dem Plus einen Titel.</p>`
         }`;
@@ -3147,6 +3614,35 @@
       w = null;
       chHalt = 0;
     }, { passive: true });
+  }
+  /* Zweimal auf eine Nachricht des anderen tippen gibt ihr ein Herz oder nimmt es zurück. Ein einzelner Tipp wartet deshalb
+     dort einen Moment, bevor er etwas öffnet. Eigene Nachrichten und Knöpfe in der Karte reagieren sofort. */
+  {
+    let vor = '',
+      um = 0,
+      warte = 0;
+    document.addEventListener(
+      'click',
+      (e) => {
+        const n = e.target.closest?.('#chl [data-w]'),
+          id = n?.dataset.w,
+          c = id && chGet(chatId()),
+          m = c?.list?.find((m) => m.id === id);
+        if (!m || m.me || m.lk === undefined || !e.detail || e.target.closest('.wk,.btn')) return;
+        const b = e.target.closest('[data-a]'),
+          t = performance.now(),
+          zwei = vor === id && t - um < 340;
+        clearTimeout(warte);
+        vor = zwei ? '' : id;
+        um = t;
+        e.stopPropagation();
+        if (zwei) return A.chlike(id);
+        if (!b) return;
+        const ort = chatId();
+        warte = setTimeout(() => chatId() === ort && A[b.dataset.a]?.(b.dataset.v, b), 340);
+      },
+      true,
+    );
   }
   /* Tastatur offen: Das Gespräch nimmt genau den sichtbaren Bereich ein */
   function chFit() {
@@ -3403,7 +3899,7 @@
                 `<section class="sec" style="--a:${tone(x)}"><button data-a="go" data-v="t-${x.id}" style="margin-bottom:12px;min-height:44px"><h2>${tt(x)}</h2><span class="mut sm">${esc(x.author)}</span></button>${x.quotes
                   .map((q, i) => {
                     const me = x.id + ':' + i;
-                    return `<blockquote><button class="qt" data-a="go" data-v="t-${x.id}">${esc(q.t)}</button><footer><span>${q.p ? 'Seite ' + nf(q.p) : ''}</span><button data-a="qdel" data-v="${me}">${S.qx === me ? 'Wirklich löschen?' : 'Löschen'}</button></footer></blockquote>`;
+                    return `<blockquote><button class="qt" data-a="go" data-v="t-${x.id}">${zit(q.t)}</button><footer><span>${q.p ? 'Seite ' + nf(q.p) : ''}</span><span>${S.qx === me ? '' : `<button data-a="zteil" data-v="${me}">Teilen</button>`}<button data-a="qdel" data-v="${me}">${S.qx === me ? 'Wirklich löschen?' : 'Löschen'}</button></span></footer></blockquote>`;
                   })
                   .join('')}</section>`,
             )
@@ -3565,8 +4061,16 @@
             : '';
     if (none())
       return `<div class="top" style="margin-bottom:18px"><h1>Statistik</h1></div><div class="beg"><h2>Noch keine Zahlen</h2><p class="mut">Sobald du etwas einträgst, siehst du hier dein Jahr: Seiten, Genres und Bewertungen.</p>${firstBtn}</div>${zg}`;
-    return `<div class="top" style="margin-bottom:18px"><h1 class="hy"><span>Statistik</span> <select id="yr" aria-label="Jahr der Statistik">${['all', ...years].map((y) => `<option value="${y}"${S.year === String(y) ? ' selected' : ''}>${y === 'all' ? 'Gesamt' : y}</option>`).join('')}</select></h1></div>
-  
+    const kopf = `<div class="top" style="margin-bottom:18px"><h1 class="hy"><span>Statistik</span> <select id="yr" aria-label="Jahr der Statistik">${['all', ...years].map((y) => `<option value="${y}"${S.year === String(y) ? ' selected' : ''}>${y === 'all' ? 'Gesamt' : y}</option>`).join('')}</select></h1></div><div class="seg skz" role="group" aria-label="Ansicht der Statistik">${[
+      ['zahl', 'Zahlen'],
+      ['stapel', LG ? KEEP('Stack') : 'Stapel'],
+      ['kal', 'Kalender'],
+    ]
+      .map(([k, t]) => `<button data-a="sk" data-v="${k}" aria-pressed="${S.sk === k}">${t}</button>`)
+      .join('')}</div>`;
+    if (S.sk === 'kal') return kopf + kalView(years);
+    if (S.sk === 'stapel') return kopf + stView();
+    return `${kopf}
   <div aria-live="polite"><p style="font-size:18px;font-weight:600">${hl}</p><p class="fig num" data-n="${hv}" data-k="0">${nf(hv)}</p><p class="mut" style="margin-top:8px">${sub}</p></div>
   <div class="bars${on != null && on >= 0 ? ' on' : ''}">${vals
     .map(
@@ -3609,6 +4113,115 @@
   <div><h2>Deine Bewertungen</h2><p class="mut" style="margin:4px 0 18px">${avg(gp) ? `Im Schnitt ${nf(avg(gp), 1)} Sterne` : 'Noch nichts bewertet.'}</p><div class="hist num${st > 2 ? ' q' : ''}">${rs.map((n, i) => `<span role="img" aria-label="${nf((i + 1) / st, 2)} Sterne: ${n}">${n || ''}<i style="height:${(n / rm) * 55}%${n ? `;background:${KD[S.gk].c}` : ''}"></i><small>${(i + 1) % st ? (st === 2 ? '½' : '\u00a0') : (i + 1) / st}</small></span>`).join('')}</div>
   ${as.length ? `<h2 style="margin:34px 0 6px">${{ book: 'Meistgelesen', film: 'Regie', series: 'Von wem' }[S.gk]}</h2>${as.map((a) => kv(esc(a.g), `${a.n} ${a.n === 1 ? KD[S.gk].one : KD[S.gk].many}`)).join('')}` : ''}</div></div></section>`;
   };
+
+  /* Lesekalender (ab Update 69), nur Bücher, denn Filme und Serien haben nur ein Jahr. Ohne Monat zeigt er das Jahr in Covern, unter
+     „Gesamt“ die Jahre. Im Monat stehen Balken von „Begonnen“ bis „Beendet“, ohne Beginn nur das Cover am letzten Tag. */
+  const DAY = 864e5,
+    tagNr = (s) => Date.parse(s + 'T00:00:00Z') / DAY,
+    ymOf = (y, m) => new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 7);
+  const kalAll = () => {
+    const t = today();
+    return list()
+      .filter((x) => x.type === 'book' && ((x.status === 'done' && x.finished) || (x.status === 'now' && x.started && x.started <= t)))
+      .map((x) => {
+        const fin = x.status === 'done',
+          e = fin ? x.finished : t;
+        return { x, fin, e, a: x.started && x.started <= e ? x.started : e };
+      })
+      .filter((o) => !isNaN(tagNr(o.e)) && !isNaN(tagNr(o.a)))
+      .sort((p, q) => (p.e < q.e ? -1 : p.e > q.e ? 1 : p.a < q.a ? -1 : 1));
+  };
+  const kalFach = (l) => `<div class="f">${l.slice(-3).map((o) => cover(o.x)).join('')}</div>`;
+  function kalView(years) {
+    const l = kalAll();
+    if (S.kam) return kalMonat(l);
+    const fin = l.filter((o) => o.fin),
+      jetzt = today().slice(0, 7);
+    if (S.year === 'all') {
+      const ys = years.filter((y) => fin.some((o) => o.e.startsWith(y)));
+      return ys.length
+        ? `<div class="kj">${ys
+            .map((y) => {
+              const m = fin.filter((o) => o.e.startsWith(y));
+              return `<button class="km" data-a="kjahr" data-v="${y}" aria-label="${y}, ${m.length} ${kn('book', m.length)}">${kalFach(m)}<b>${y}<span class="num">${m.length}</span></b></button>`;
+            })
+            .join('')}</div>`
+        : '<p class="empty">Sobald du ein Buch beendest, steht es hier.</p>';
+    }
+    const J = fin.filter((o) => o.e.startsWith(S.year)),
+      ohne = list().filter((x) => x.type === 'book' && x.status === 'done' && !x.finished).length;
+    return `<div class="kj">${MON.map((n, i) => {
+      const ym = `${S.year}-${pad(i + 1)}`,
+        m = J.filter((o) => o.e.startsWith(ym)),
+        auf = m.length || l.some((o) => o.a.slice(0, 7) <= ym && o.e.slice(0, 7) >= ym),
+        in_ = `${kalFach(m)}<b>${n.slice(0, 3)}<span class="num">${m.length || ''}</span></b>`,
+        c = `km${ym === jetzt ? ' j' : ''}${ym > jetzt ? ' z' : ''}`;
+      return auf
+        ? `<button class="${c}" data-a="kmon" data-v="${ym}" aria-label="${n} ${S.year}, ${m.length} ${kn('book', m.length)}">${in_}</button>`
+        : `<div class="${c}">${in_}</div>`;
+    }).join('')}</div><p class="mut" style="margin-top:24px">${J.length ? `${J.length} ${kn('book', J.length)} beendet. Tippe auf einen Monat, um die Tage zu sehen.` : `${S.year} noch kein Buch beendet.`}</p>${ohne ? `<p class="mut sm" style="margin-top:8px">${ohne === 1 ? '1 Buch ohne Datum fehlt hier.' : `${ohne} Bücher ohne Datum fehlen hier.`}</p>` : ''}`;
+  }
+  function kalMonat(l) {
+    const ym = S.kam,
+      Y = +ym.slice(0, 4),
+      M = +ym.slice(5),
+      t0 = tagNr(ym + '-01'),
+      n = new Date(Date.UTC(Y, M, 0)).getUTCDate(),
+      off = (new Date(t0 * DAY).getUTCDay() + 6) % 7,
+      hier = tagNr(today()) - t0 + 1,
+      ev = l.map((o) => ({ ...o, i: tagNr(o.a) - t0 + 1, j: tagNr(o.e) - t0 + 1 })).filter((o) => o.i <= n && o.j >= 1),
+      da = ev.filter((o) => o.fin && o.j <= n),
+      noch = ev.filter((o) => !da.includes(o)),
+      erst = l.reduce((a, o) => (o.a < a ? o.a : a), today()).slice(0, 7);
+    const wo = [];
+    for (let w = 0; w * 7 - off + 1 <= n; w++) {
+      const d0 = w * 7 - off + 1,
+        d1 = d0 + 6,
+        bahn = [];
+      let zuviel = 0;
+      const teile = ev
+        .filter((o) => o.i <= d1 && o.j >= d0)
+        .map((o) => ({ o, s: Math.max(o.i, d0, 1) - d0, e: Math.min(o.j, d1, n) - d0, end: o.fin && o.j <= Math.min(d1, n) }))
+        .sort((p, q) => p.s - q.s || q.e - p.e)
+        .filter((p) => {
+          let b = bahn.findIndex((z) => z.bis < p.s);
+          if (b < 0) {
+            if (bahn.length > 2) {
+              zuviel++;
+              return false;
+            }
+            b = bahn.push({ bis: -1, h: 30 }) - 1;
+          }
+          bahn[b].bis = p.e;
+          if (p.end) bahn[b].h = 53;
+          p.b = b;
+          return true;
+        });
+      const top = (b) => 27 + bahn.slice(0, b).reduce((a, z) => a + z.h, 0);
+      wo.push(
+        `<div class="kwo" style="height:${top(bahn.length) + (zuviel ? 22 : 0) + (bahn.length ? 6 : 14)}px">${Array.from({ length: 7 }, (_, i) => (d0 + i > 0 && d0 + i <= n ? `<span class="num${d0 + i === hier ? ' h' : ''}"><i>${d0 + i}</i></span>` : '<span></span>')).join('')}${teile
+          .map((p) => {
+            const { o } = p,
+              c = p.e - p.s + 1,
+              k = ruecken(o.x, 40, 190),
+              balken = o.i < o.j,
+              H = bahn[p.b].h;
+            return `<button class="kb" data-a="go" data-v="t-${o.x.id}" tabindex="-1" aria-hidden="true" style="left:${((p.s / 7) * 100).toFixed(3)}%;width:${((c / 7) * 100).toFixed(3)}%;top:${top(p.b)}px;height:${H}px">${balken ? `<i class="${o.i >= d0 && o.i > 0 ? 'l' : ''}${o.fin && p.end ? ' r' : ''}${k.art === 'plain' ? ' w' : ''}" style="background:${k.bg};color:${k.ink}${p.end ? `;padding-right:${(100 / c).toFixed(1)}%` : ''}">${c - (p.end ? 1 : 0) > 1 ? tt(o.x) : ''}</i>` : ''}${p.end ? `<em style="width:${(100 / c).toFixed(3)}%">${cover(o.x)}</em>` : ''}</button>`;
+          })
+          .join('')}${zuviel ? `<u>${`und ${zuviel} weitere${zuviel === 1 ? 's' : ''}`}</u>` : ''}</div>`,
+      );
+    }
+    const zeile = (o, t) => `<button data-a="go" data-v="t-${o.x.id}">${cover(o.x)}<span><b>${tt(o.x)}</b><span class="mut sm num">${t}</span></span>${rat(o.x) ? stars(o.x.rating) : '<span></span>'}</button>`,
+      s = da.reduce((a, o) => a + pgs(o.x), 0);
+    return `<div class="kh"><h2>${MON[M - 1]} ${Y}</h2><button class="kz" data-a="kzu">Ganzes Jahr</button><button class="ic" data-a="kmon" data-v="${ymOf(Y, M - 1)}" aria-label="Monat davor"${ym <= erst ? ' disabled' : ''}>${ico('back')}</button><button class="ic" data-a="kmon" data-v="${ymOf(Y, M + 1)}" aria-label="Monat danach"${ym >= today().slice(0, 7) ? ' disabled' : ''}>${ico('next')}</button></div>
+  <div class="kal"><div class="kwt" aria-hidden="true">${(LG ? 'Mo Tu We Th Fr Sa Su' : 'Mo Di Mi Do Fr Sa So')
+    .split(' ')
+    .map((v) => `<span>${KEEP(v)}</span>`)
+    .join('')}</div>${wo.join('')}</div>
+  ${da.length || !noch.length ? `<section class="sec"><h2>${da.length ? `${da.length} ${kn('book', da.length)} beendet` : 'Nichts beendet'}</h2>${s ? `<p class="mut" style="margin:-8px 0 12px">${nf(s)} ${s === 1 ? 'Seite' : 'Seiten'}</p>` : ''}${da.length ? `<div class="rows">${da.map((o) => zeile(o, dd(o.e))).join('')}</div>` : ''}${da.some((o) => !o.x.started) ? '<p class="mut sm" style="margin-top:12px">Balken gibt es, wenn ein Buch ein Startdatum hat. Eintragen kannst du es auf der Buchseite.</p>' : ''}</section>` : ''}${
+    noch.length ? `<section class="sec"><h2>${da.length ? 'Auch gelesen' : 'In diesem Monat gelesen'}</h2><div class="rows">${noch.map((o) => zeile(o, `${o.a === o.e ? '' : TX('ab') + ' ' + dd(o.a)}`)).join('')}</div></section>` : ''
+  }`;
+  }
 
   const recap = (open) => {
     const y = S.ry || String(GY()),
@@ -3722,7 +4335,7 @@
       if (R.q)
         add(
           nxt(),
-          `<h2>Aus deinen Zitaten</h2><p style="font-size:clamp(25px,7vw,38px);line-height:1.2;font-weight:600;margin-block:16px;letter-spacing:-.02em">${esc(R.q.t)}</p><p>${tt(R.q.x)}</p>`,
+          `<h2>Aus deinen Zitaten</h2><p style="font-size:clamp(25px,7vw,38px);line-height:1.2;font-weight:600;margin-block:16px;letter-spacing:-.02em;font-style:italic">${zit(R.q.t)}</p><p>${tt(R.q.x)}</p>`,
         );
       add(
         '#111111',
@@ -4329,7 +4942,9 @@
     else a.removeAttribute('aria-label');
   }
   /* beim Wischen: die Nachbarseite, die schon auf dem Bildschirm steht ({ box, h, ende }) */
-  let wisch = null;
+  let wisch = null,
+    /* gerade im Verlauf zurückgegangen: Die Seite steht sofort da, ohne Einblenden und Hochzählen */
+    zur = false;
   function render(bg) {
     if (D) {
       if (bg === true) {
@@ -4431,9 +5046,11 @@
       rowx = cur === r ? [...app.querySelectorAll('.row,.chips,.rcs,.fro,.nowr')].map((e) => [e.id, e.scrollLeft]) : [];
     const first = cur !== r;
     /* nach dem Wischen steht die Seite schon da: ihre Elemente übernehmen, ohne Einblenden und Hochzählen */
-    const da = first ? wisch : null;
-    app.classList.toggle('in', (first && !da) || !!fx);
-    const mv = (first && !da) || fx,
+    const da = first ? wisch : null,
+      neu = first && !da && !zur;
+    zur = false;
+    app.classList.toggle('in', neu || !!fx);
+    const mv = neu || fx,
       halt = !first && !!fx;
     fx = 0;
     if (da?.h === h) app.replaceChildren(...da.box.childNodes);
@@ -4444,7 +5061,8 @@
     toTop = false;
     cur = r;
     if (mv) {
-      quiet = performance.now() + 950;
+      /* Der Jahresstapel fällt länger, zuletzt springt die Katze */
+      quiet = performance.now() + (r === 'statistik' && S.sk === 'stapel' ? 1750 : 950);
       clearTimeout(render.t);
       render.t = setTimeout(() => app.classList.remove('in'), 1700);
       count();
@@ -4694,7 +5312,60 @@
       },
     );
   }
+  /* „Gerade beliebt“ (ab Update 72): Die letzte Liste steht sofort da und wird im Hintergrund höchstens einmal am Tag erneuert, die
+     neue erscheint beim nächsten Öffnen, damit sich unter dem Finger nichts umsortiert. Ohne gemerkte Liste kommt zuerst ein
+     Teil. popAhead rechnet kurz nach dem Start vor. */
+  const popKey = 'stapel-beliebt',
+    popRead = () => {
+      try {
+        const m = JSON.parse(localStorage.getItem(popKey) || 'null');
+        return m?.v === 1 && m.l?.length > 9 && Date.now() - new Date(m.d) < 21 * 864e5 ? m : null;
+      } catch {
+        return null;
+      }
+    },
+    popSrc = 'Bücher, deren Artikel in der deutschen <a href="https://de.wikipedia.org/wiki/Portal:Literatur" target="_blank" rel="noopener">Wikipedia</a> in den letzten 30 Tagen oft gelesen wurden',
+    popHits = new Set();
+  let popLauf = null,
+    popTeil = null,
+    popNeu = null;
+  const popHol = () =>
+    (popLauf ??= Api.trendingBooks((l) => {
+      popTeil = l;
+      for (const f of popHits) f(l);
+    })
+      .then((l) => {
+        try {
+          if (l.length > 9) localStorage.setItem(popKey, JSON.stringify({ d: today(), v: 1, l }));
+        } catch {}
+        return l;
+      })
+      .finally(() => {
+        popLauf = popTeil = null;
+      }));
+  function popAhead() {
+    if (document.hidden || !S.ready || S.offline || navigator.connection?.saveData || popRead()?.d === today()) return;
+    popHol()
+      .then((l) => (popNeu = l))
+      .catch(() => {});
+  }
+  setTimeout(popAhead, 9000);
   function loadChart() {
+    if (popNeu && S.kind === 'book') {
+      const l = popNeu;
+      popNeu = null;
+      if (S.charts.pop?.list) S.charts.pop = { ...S.charts.pop, list: l, at: Date.now() };
+      if (route() === 'entdecken' && S.disc === 'ch' && ckey() === 'pop') render();
+    }
+    if (S.kind === 'book' && ckey() === 'pop' && !S.charts.pop) {
+      const m = popRead();
+      if (m) {
+        S.charts.pop = { list: m.l, src: popSrc, at: Date.now() };
+        S.err.cha = '';
+        if (m.d !== today()) setTimeout(popAhead, 1500);
+        return render();
+      }
+    }
     const k = S.kind,
       c = ckey(),
       d = cdef()[0],
@@ -4717,20 +5388,27 @@
           };
         }
         if (d === 'pop') {
-          /* einmal am Tag berechnen, die Aufrufe ändern sich nicht schneller */
-          const src = 'Bücher, deren Artikel in der deutschen ' + a('https://de.wikipedia.org/wiki/Portal:Literatur', 'Wikipedia') + ' in den letzten 30 Tagen oft gelesen wurden';
-          let l = null;
+          /* noch nichts gemerkt: erst ein Teil, der Rest kommt darunter dazu */
+          let teil = null;
+          const zeig = (l) => {
+            teil = l;
+            S.charts.pop = { list: l, src: popSrc, at: Date.now() };
+            soft();
+          };
+          if (popTeil) zeig(popTeil);
+          popHits.add(zeig);
+          let l;
           try {
-            const m = JSON.parse(localStorage.getItem('stapel-beliebt') || 'null');
-            if (m?.d === today() && m.v === 1 && m.l?.length > 9) l = m.l;
-          } catch {}
-          if (!l) {
-            l = await Api.trendingBooks();
-            try {
-              localStorage.setItem('stapel-beliebt', JSON.stringify({ d: today(), v: 1, l }));
-            } catch {}
+            l = await popHol();
+          } catch (e) {
+            if (!teil) throw e;
+            l = [];
+          } finally {
+            popHits.delete(zeig);
           }
-          return { list: l, src };
+          if (!teil) return { list: l, src: popSrc };
+          const da = new Set(teil.map((x) => x.wd));
+          return { list: [...teil, ...l.filter((x) => !da.has(x.wd))], src: popSrc };
         }
         return {
           list: await Api.best(k, { year: 'all', genre: S.cg }),
@@ -4925,15 +5603,20 @@
     similar(id, draft, x, true);
   }
   /* Farbe aus dem Cover ableiten */
-  function toneFrom(im) {
+  function toneFrom(im, buch) {
     const m = document.createElement('canvas');
     m.width = 20;
     m.height = 30;
     const g = m.getContext('2d', { willReadFrequently: true });
     g.drawImage(im, 0, 0, 20, 30);
     const d = g.getImageData(0, 0, 20, 30).data,
-      s = [0, 0, 0, 0];
+      s = [0, 0, 0, 0],
+      /* Orange eines kleinen Bestseller-Aufklebers, bei Büchern zählt es nicht */
+      or = (i) => d[i] > 150 && d[i] - d[i + 2] > 95 && d[i + 1] < d[i] * 0.52 && d[i + 1] > d[i + 2];
+    let n = 0;
+    if (buch) for (let i = 0; i < d.length; i += 4) if (or(i)) n++;
     for (let i = 0; i < d.length; i += 4) {
+      if (n && n < 80 && or(i)) continue;
       const w = (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])) ** 2 + 30;
       for (let j = 0; j < 3; j++) s[j] += d[i + j] * w;
       s[3] += w;
@@ -4950,16 +5633,80 @@
         .join('')
     );
   }
+  /* Drei Farben für den Buchrücken: Grund, erste und zweite Farbe. Hat das Cover einen einfarbigen Rand (Diogenes zum Beispiel),
+     ist er der Grund, sonst die größte zusammenhängende Fläche. Das Orange kleiner Bestseller-Aufkleber zählt nicht. */
+  function spineTones(im) {
+    const W = 80,
+      H = 120,
+      m = document.createElement('canvas');
+    m.width = W;
+    m.height = H;
+    const g = m.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(im, 0, 0, W, H);
+    const p = g.getImageData(0, 0, W, H).data,
+      B = new Map(),
+      rand = [];
+    for (let i = 0; i < W * H; i++) {
+      const c = [p[i * 4], p[i * 4 + 1], p[i * 4 + 2]],
+        k = ((c[0] >> 4) << 8) | ((c[1] >> 4) << 4) | (c[2] >> 4),
+        b = B.get(k) || [0, 0, 0, 0];
+      for (let j = 0; j < 3; j++) b[j] += c[j];
+      b[3]++;
+      B.set(k, b);
+      const x = i % W,
+        y = (i / W) | 0;
+      if (x > 1 && x < W - 2 && y > 1 && y < H - 2 && (x < 6 || x > W - 7 || y < 6 || y > H - 7)) rand.push(c);
+    }
+    const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+      sat = (c) => (Math.max(...c) ? (Math.max(...c) - Math.min(...c)) / Math.max(...c) : 0),
+      N = W * H;
+    let l = [...B.values()].map((b) => ({ c: [b[0] / b[3], b[1] / b[3], b[2] / b[3]], n: b[3] }));
+    const nah = (c, q) => l.reduce((a, e) => a + (far(e.c, c) < q ? e.n : 0), 0),
+      auf = nah([232, 62, 16], 42),
+      ton = ([a, b, c]) => {
+        const m = Math.max(a, b, c),
+          d = m - Math.min(a, b, c);
+        return d && m === a ? (60 * (b - c)) / d : 180;
+      };
+    /* auch die Ränder des Aufklebers, dort mischt sich das Orange mit dem Bild */
+    if (auf > N * 0.004 && auf < N * 0.09) l = l.filter((e) => sat(e.c) < 0.3 || ton(e.c) < 0 || ton(e.c) > 25);
+    const mitte = [0, 1, 2].map((j) => rand.map((c) => c[j]).sort((a, b) => a - b)[rand.length >> 1]);
+    const best = (q, f) => q.reduce((a, e) => ((e.w = f(e)) > (a?.w ?? -1) ? e : a), null);
+    let bg = rand.filter((c) => far(c, mitte) < 34).length > rand.length * 0.72 ? mitte : best(l, (e) => nah(e.c, 55) + e.n * 0.3)?.c || mitte;
+    const lu = lumOf(bg);
+    const f1 = l.filter((e) => far(e.c, bg) > 78 && nah(e.c, 45) > N * 0.006),
+      wert = (e) => sat(e.c) * (Math.max(...e.c) / 255) ** 0.6 * 1.5 + Math.min(nah(e.c, 45) / (N * 0.15), 0.7) + Math.min(conOf(lu, lumOf(e.c)), 5) * 0.06,
+      c1 = best(f1, wert)?.c || bg.map((v) => (lu > 0.3 ? v * 0.55 : v + (255 - v) * 0.45)),
+      c2 =
+        best(
+          f1.filter((e) => far(e.c, c1) > 75),
+          wert,
+        )?.c || c1.map((v, j) => (v + bg[j]) / 2);
+    if (lu < 0.006) bg = bg.map((v) => v + 11);
+    return [bg, c1, c2].map(hexOf).join('');
+  }
   function paint(id, draft) {
     const x = draft ? S.drafts[id] : lib()[id],
       u = x && picOf(x);
-    if (!u || x.toneOf === u) return;
+    if (!u || (x.toneOf === u && (x.type !== 'book' || x.rk))) return;
+    rkOffen++;
     pixels(u)
       .then((im) => {
-        patchId(id, draft, { tone: toneFrom(im), toneOf: u });
+        /* die bisherige Farbe bleibt, solange das Cover dasselbe ist */
+        delete S.auto['tf' + id];
+        if (x.type === 'book' && !x.rk) rkHalt.set(id, x.tone);
+        patchId(id, draft, { ...(x.toneOf === u && x.tone ? {} : { tone: toneFrom(im, x.type === 'book') }), toneOf: u, ...(x.type === 'book' ? { rk: spineTones(im) } : {}) });
         soft();
       })
-      .catch(() => {});
+      .then(() => rkOffen--)
+      .catch(() => {
+        rkOffen--;
+        /* bis zu dreimal versuchen, die Zwischenstelle kann gerade voll sein */
+        const n = (S.auto['tf' + id] = (S.auto['tf' + id] || 0) + 1);
+        if (n < 3) delete S.auto['t' + id];
+        toneAt = Math.max(toneAt, Date.now() + 15000);
+      });
   }
   const lack = (x) => [!rawPic(x) && 'Cover', !x.genre && !x.gx && 'Genre', x.type === 'book' && !x.pages && 'Seitenzahl'].filter(Boolean),
     /* noch nicht gesucht (miss) oder gesucht und nichts gefunden (leer). Merker nf: gesucht. */
@@ -5437,6 +6184,7 @@
       go(v);
     },
     kind(v) {
+      const vor = $('.tka [aria-pressed=true]')?.getBoundingClientRect();
       toTop = true;
       S.kind = v;
       S.gm = false;
@@ -5446,6 +6194,11 @@
       S.err.cha = S.err.rec = '';
       fx = 1;
       render();
+      const nun = $('.tka [aria-pressed=true]'),
+        q = nun?.getBoundingClientRect(),
+        mal = nun?.querySelector('i');
+      if (vor?.width && q?.width && Math.abs(vor.left - q.left) > 1 && !calm())
+        mal?.animate?.([{ left: vor.left - q.left + 'px', width: vor.width + 'px' }, { left: 0, width: q.width + 'px' }], { duration: 300, easing: 'cubic-bezier(.22,.7,.3,1)' });
       if (route() === 'entdecken' && S.disc === 'ch') loadChart();
     },
     shelf(v) {
@@ -6029,6 +6782,38 @@
       c.o = c.o === v ? '' : v;
       chPaint();
     },
+    /* sofort zeigen, dann speichern. hzl: läuft gerade, hzn: zählt mit, damit eine ältere Antwort das Herz nicht überschreibt */
+    async chlike(v) {
+      const c = chGet(chatId()),
+        m = c.list?.find((m) => m.id === v);
+      if (!m || m.me || m.lk === undefined) return;
+      const an = (m.lk = !m.lk);
+      if (c.o === v) c.o = '';
+      if (an) navigator.vibrate?.(8);
+      c.pop = an ? v : '';
+      c.hzn = (c.hzn || 0) + 1;
+      c.hzl = (c.hzl || 0) + 1;
+      chPaint();
+      c.pop = '';
+      const zuvor = c.hzq;
+      c.hzq = (async () => {
+        await zuvor;
+        let ok = false,
+          f;
+        try {
+          ok = await Store.likeMsg(v, an);
+        } catch (e) {
+          f = e;
+        }
+        c.hzl--;
+        const q = c.list?.find((m) => m.id === v);
+        if (!ok && q?.lk === an) {
+          q.lk = !an;
+          chPaint();
+          if (f) toast(netErr(f));
+        }
+      })();
+    },
     async chcopy(v) {
       const c = chGet(chatId()),
         m = c.list?.find((m) => m.id === v);
@@ -6139,6 +6924,13 @@
     rfarbe(v) {
       shelfShare(+v);
     },
+    zteil(v) {
+      const k = v.lastIndexOf(':');
+      quoteShare(v.slice(0, k), +v.slice(k + 1));
+    },
+    zstil(v) {
+      if (S.zb) quoteShare(S.zb[0], S.zb[1], +v);
+    },
     async rteil(v) {
       const k = S.card;
       if (!k) return;
@@ -6206,8 +6998,81 @@
     },
     finish() {
       patch({ status: 'done', finished: today(), pos: undefined, quit: undefined });
-      toast('Geschafft. Wie war es?');
+      const { x, id, draft } = curItem();
+      if (x?.type !== 'book' || draft) toast('Geschafft. Wie war es?');
       render();
+      if (x?.type === 'book' && !draft) fertig({ ...x, id });
+    },
+    bewerten() {
+      unsheet();
+      const e = $('#rate');
+      if (!e) return;
+      e.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+      e.focus({ preventScroll: true });
+    },
+    zstapel() {
+      unsheet();
+      S.year = String(GY());
+      S.stm = null;
+      S.sk = 'stapel';
+      S.kam = '';
+      toTop = true;
+      go('statistik');
+    },
+    /* Buch aus dem Stapel des Merkzettels ziehen, noch einmal tippen legt es zurück */
+    zieh(v, b) {
+      const alt = $('.stp .ly.auf'),
+        k = $('.stp .zik');
+      if (alt) {
+        alt.classList.remove('auf');
+        alt.setAttribute('aria-expanded', 'false');
+      }
+      if (k) {
+        k.classList.remove('auf');
+        setTimeout(() => k.remove(), calm() ? 0 : 320);
+      }
+      if (S.zi === v && alt) {
+        S.zi = '';
+        return;
+      }
+      const x = lib()[v] && { ...lib()[v], id: v }; // im Speicher steht die Kennung nicht am Titel
+      if (!x) return;
+      S.zi = v;
+      b.classList.add('auf');
+      b.setAttribute('aria-expanded', 'true');
+      b.insertAdjacentHTML('afterend', HTML(ziehKarte(x)));
+      const n = b.nextElementSibling;
+      n.offsetHeight;
+      n.classList.add('auf');
+      setTimeout(() => {
+        if (!n.isConnected) return;
+        const q = n.getBoundingClientRect(),
+          u = innerHeight - 110;
+        if (q.bottom > u) scrollBy({ top: q.bottom - u, behavior: calm() ? 'auto' : 'smooth' });
+      }, 330);
+    },
+    zlies(v) {
+      const x = lib()[v],
+        b = $('.stp .ly.auf'),
+        k = $('.stp .zik.auf');
+      if (!x || x.status !== 'want') return;
+      S.zi = '';
+      save(v, strip({ ...x, status: 'now', started: x.started || today(), pos: x.pos ?? 0, quit: undefined, finished: '' }));
+      b?.classList.remove('auf');
+      b?.classList.add('fort');
+      k?.classList.remove('auf');
+      setTimeout(() => b?.classList.add('weg'), 240);
+      /* „Lese ich gerade“ wächst darüber: der Stapel soll trotzdem stehen bleiben */
+      setTimeout(
+        () => {
+          const e = $('.stp'),
+            y = e?.getBoundingClientRect().bottom;
+          render();
+          const n = $('.stp');
+          if (e && n && route() === 'regal') scrollBy(0, n.getBoundingClientRect().bottom - y);
+        },
+        calm() ? 0 : 640,
+      );
     },
     del() {
       S.del = curItem().id;
@@ -6250,7 +7115,7 @@
         u = S.cv?.l?.[+i];
       if (!u) return;
       S.cv = null;
-      patch({ cover: u, tone: undefined, toneOf: undefined });
+      patch({ cover: u, tone: undefined, toneOf: undefined, rk: undefined });
       paint(id);
       render();
     },
@@ -6398,7 +7263,7 @@
     },
     nocov() {
       S.cv = null;
-      patch({ cover: undefined, tone: undefined, toneOf: undefined });
+      patch({ cover: undefined, tone: undefined, toneOf: undefined, rk: undefined });
       paint(curItem().id);
       render();
     },
@@ -6427,6 +7292,32 @@
       S.year = v;
       S.bar = null;
       S.ge = false;
+      S.kam = '';
+      render();
+    },
+    sk(v) {
+      if (S.sk === v && !S.kam) return;
+      fx = 1;
+      S.sk = v;
+      S.kam = '';
+      toTop = true;
+      render();
+    },
+    kjahr(v) {
+      A.year(v);
+      scrollTo(0, 0);
+    },
+    kmon(v) {
+      fx = 1;
+      S.kam = v;
+      S.year = v.slice(0, 4);
+      toTop = true;
+      render();
+    },
+    kzu() {
+      fx = 1;
+      S.kam = '';
+      toTop = true;
       render();
     },
     metric(v) {
@@ -7255,7 +8146,7 @@
         const q = all.filter((k) => z.includes(dkDef(k).z[0]));
         return `<div class="df ${c}${c === 'fg' && glas ? ' da' : ''}" role="group" aria-label="${t}"><b><span>${t}${c === 'fg' ? '<small> · ein Glas zur Wahl</small>' : ''}</span><small class="num">${q.filter(dkGot).length} von ${q.length}</small></b><div>${q.map((k) => (c === 'fg' ? tile(k, 36 + 3 * FISCH.indexOf(k), 48 + 4 * FISCH.indexOf(k)) : tile(k, 56, 62))).join('')}</div></div>`;
       },
-      h = `<div class="dth"><b>Deine Sammlung</b><span class="mut sm num">${dkN(p)} von ${DMAX}</span>${doneBooks().length ? `<button class="dtt" data-a="dkteil">${ico('share')}<span>Teilen</span></button>` : ''}<button data-a="dkx">Fertig</button></div><div class="dti" id="dti">${DKF.map(feld).join('')}</div><div class="dtf">${
+      h = `<div class="dth"><b>Deine Sammlung</b><span class="mut sm num">${dkN(p)} von ${DMAX}</span>${doneBooks().length ? `<button class="dtt" data-a="dkteil" aria-label="Regal teilen">${ico('share')}<span>Teilen</span></button>` : ''}<button class="dtx" data-a="dkx"><i>Fertig</i></button></div><div class="dti" id="dti">${DKF.map(feld).join('')}</div><div class="dtf">${
       s
         ? `<div><b>${s.n}</b><small>${s.t}</small>${dkGot(s.k) ? '' : b ? `<small class="num">${nf(a)} von ${nf(b)}</small>` : '<small>Setz dir dafür in der Statistik ein Jahresziel.</small>'}</div>${dkGot(s.k) ? `<button data-a="dkput">${set.has(s.k) ? 'Wegstellen' : FISCH.includes(s.k) && p.some((q) => FISCH.includes(q.k)) ? 'Austauschen' : 'Aufstellen'}</button>` : ''}`
         : '<div><small>Tipp ein Andenken an oder zieh es nach oben ins Regal.</small></div>'
@@ -7779,16 +8670,62 @@
           : `${spines(l.slice(0, n), { w: d?.w, slots, all: full ? alle : -1, jahr: true, fr: true })}${alle > n ? '<p style="margin-top:22px"><button class="btn s w" data-a="fsmore">Mehr anzeigen</button></p>' : ''}`
     }</section>`;
   }
-  /* Rundgang: Sprechblasen an den echten Knöpfen. Neue Konten sehen ihn einmal, danach steht er unter „Mehr“.
-     Dass er gesehen wurde, liegt als meta-rundgang im Abgleich, sonst käme er nach Safari in der App noch einmal.
-     Was gerade nicht auf der Seite steht (ohne Anmeldung zum Beispiel „Freunde“), wird ausgelassen. */
+  /* Rundgang: Eine Karte bleibt unten stehen, oben darauf ein kleines Bild, und der Knopf, um den es geht, leuchtet (ab Update 71,
+     vorher Sprechblasen). Neue Konten sehen ihn einmal, danach steht er unter „Mehr“. Dass er gesehen wurde, liegt als meta-rundgang
+     im Abgleich, sonst käme er nach Safari in der App noch einmal. Was gerade nicht auf der Seite steht (ohne Anmeldung zum Beispiel
+     „Freunde“), wird ausgelassen. Je Station: Knopf, Titel, Satz, Pastellton der Karte, Bild. Alle Titel in den Bildern sind erfunden. */
+  const tCov = (title, titleEn, author, genre, type = 'book') => cover({ type, title, titleEn, author, genre }),
+    tDeko = (k, z = 1) => (DKO ? `<span class="td">${dkSvg(k, z, 'r')}</span>` : ''),
+    T1 = () => tCov('Der lange Sommer', 'The Long Summer', 'Tom Arndt', 'Fantasy'),
+    T2 = () => tCov('Eisfeld', 'Ice Field', 'Mara Lindqvist', 'Krimi und Thriller'),
+    T3 = () => tCov('Mondfischer', 'Moon Fishers', 'Lea Okafor', 'Science-Fiction'),
+    T4 = () => tCov('Kleine Städte', 'Small Towns', 'Jonas Velt', 'Liebesroman'),
+    T5 = () => tCov('Hafenlicht', 'Harbor Light', 'Ada Winter', 'Drama', 'film'),
+    T6 = () => tCov('Zeitzone', 'Time Zone', 'Ana Reyes', 'Komödie', 'series');
   const TOUR = [
-    ['.top [data-a=kind]', 'Bücher, Filme, Serien', 'Hier wechselst du zwischen deinen drei Regalen.'],
-    ['.top [data-a=find]', 'Suchen', 'Findet Titel in deinem Regal und alles Neue. Das Plus legt einen Titel auf den Merkzettel, ein Tipp auf den Titel trägt ihn ein.'],
-    ['nav a[href="#entdecken"]', 'Entdecken', 'Bestenliste, Neues und Vorschläge, die zu deinen Präferenzen passen.'],
-    ['nav a[href="#freunde"]', 'Freunde', 'Sieh, was deine Freunde beenden und bewerten. Hier lädst du sie auch ein.'],
-    ['nav a[href="#statistik"]', 'Statistik', 'Deine Zahlen für jedes Jahr, dein Jahresziel und der Jahresrückblick.'],
-    ['.top [data-v=mehr]', 'Mehr', 'Goodreads mitnehmen, Streamingdienste wählen und alle Einstellungen. Den Rundgang findest du hier auch wieder.'],
+    [
+      '.top [data-a=kind]',
+      'Drei Regale',
+      'Für Bücher, Filme und Serien, hier wechselst du. Mit jedem gelesenen Buch kommst du neuen Andenken fürs Regal näher.',
+      '#d5e8fd',
+      () => `<div class="tr">${T1()}${T5()}${T6()}${tDeko('sukku', 1.25)}</div>`,
+    ],
+    [
+      '.top [data-a=find]',
+      'Suchen',
+      'Findet alles, was du eintragen willst. Das Plus legt einen Titel auf den Merkzettel.',
+      '#ffe9a8',
+      () => `<div class="ts"><p>${ico('find')}<span>${LG ? KEEP('ice fie') : 'eisfe'}<i></i></span></p><p>${T2()}<b>${LG ? KEEP('Ice Field') : 'Eisfeld'}<small>${KEEP('Mara Lindqvist')}</small></b><em>${ico('plus')}</em></p></div>`,
+    ],
+    [
+      'nav a[href="#entdecken"]',
+      'Entdecken',
+      'Bestenliste, Neues und Vorschläge, die zu deinen Präferenzen passen.',
+      '#e6dcff',
+      () => `<div class="te">${[T3, T1, T2, T4].map((f, i) => `<span>${f()}<b>${i + 1}</b></span>`).join('')}</div>`,
+    ],
+    [
+      'nav a[href="#freunde"]',
+      'Freunde',
+      'Sieh, was deine Freunde lesen und schauen, schreib ihnen und lest zusammen. Hier lädst du sie auch ein.',
+      '#ffd9e2',
+      () =>
+        `<div class="tg"><p>${avatar('Mia')}<span>${LG ? KEEP('Page 96: I don’t trust him.') : 'Seite 96: Dem traue ich nicht.'}</span></p><p>${LG ? `<span>${KEEP('Wait until page 214!')}</span>` : '<span>Warte auf Seite 214!</span>'}${avatar('Ben')}</p></div>`,
+    ],
+    [
+      'nav a[href="#statistik"]',
+      'Statistik',
+      'Deine Zahlen, dein Stapel in Zentimetern und der Lesekalender mit allen Covern.',
+      '#cfeeda',
+      () => `<div class="tk">${[T1, T2, null, T3, T4, null, T2, T1].map((f) => `<span>${f ? f() : ''}</span>`).join('')}</div>`,
+    ],
+    [
+      '.top [data-v=mehr]',
+      'Mehr',
+      'Goodreads mitnehmen, Streamingdienste wählen und alle Einstellungen. Den Rundgang findest du hier auch wieder.',
+      '#ffdfc2',
+      () => `<div class="tr">${T2()}${T3()}${tDeko('katze', 1.35)}</div>`,
+    ],
   ];
   let tourAt = 0;
   const tourBox = (sel) => {
@@ -7809,7 +8746,7 @@
     tourSeen();
     scrollTo(0, 0);
     bar(true);
-    document.body.insertAdjacentHTML('beforeend', '<div class="tour" id="tour"><i class="th"></i><i class="tz"></i><div class="tb" role="dialog" aria-modal="true" aria-labelledby="tt" aria-describedby="tp" tabindex="-1"></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div class="tour" id="tour"><i class="th"></i><div class="tb" role="dialog" aria-modal="true" aria-labelledby="tt" aria-describedby="tp" tabindex="-1"></div></div>');
     /* ein Tipp auf den hellen Knopf geht weiter, daneben passiert nichts */
     $('#tour').addEventListener('click', (e) => {
       const b = tourBox(tourList()[tourAt]?.[0]);
@@ -7826,8 +8763,9 @@
     tourAt = i;
     const last = i === l.length - 1;
     $('#tour .tb').innerHTML = HTML(
-      `<h2 id="tt">${t[1]}</h2><p id="tp">${t[2]}</p><div class="tf"><span class="num">${i + 1} von ${l.length}</span>${last ? '' : '<button data-a="tourx">Überspringen</button>'}<button class="btn" data-a="tourgo">${last ? 'Fertig' : 'Weiter'}</button></div>`,
+      `<div class="ti" style="background:${t[3]}" aria-hidden="true">${t[4]()}</div><div class="tx"><h2 id="tt">${t[1]}</h2><p id="tp">${t[2]}</p><div class="tf"><span class="tn" role="img" aria-label="${i + 1} von ${l.length}">${l.map((_, k) => `<i${k === i ? ' class="a"' : ''}></i>`).join('')}</span>${last ? '' : '<button data-a="tourx">Überspringen</button>'}<button class="btn" data-a="tourgo">${last ? 'Fertig' : 'Weiter'}</button></div></div>`,
     );
+    $('#tour').style.setProperty('--tf', t[3]);
     tourPlace();
     $('#tour .tb').focus({ preventScroll: true });
   }
@@ -7835,18 +8773,14 @@
     const t = $('#tour'),
       b = t && tourBox(tourList()[tourAt]?.[0]);
     if (!b) return t && tourEnd();
-    const box = t.querySelector('.tb'),
-      mid = b.x + b.w / 2,
-      up = b.y + b.h / 2 < innerHeight / 2,
-      set = (e, o) => Object.assign(t.querySelector(e).style, o);
-    set('.th', { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
-    const w = box.offsetWidth,
-      h = box.offsetHeight,
-      y = up ? b.y + b.h + 16 : b.y - 16 - h;
-    const x = Math.max(16, Math.min(innerWidth - w - 16, mid - w / 2));
-    set('.tb', { left: x + 'px', top: Math.max(8, Math.min(innerHeight - h - 8, y)) + 'px' });
-    /* die Spitze nie an der runden Ecke */
-    set('.tz', { left: Math.max(x + 18, Math.min(x + w - 34, mid - 8)) + 'px', top: (up ? b.y + b.h + 9 : b.y - 25) + 'px' });
+    Object.assign(t.querySelector('.th').style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+    /* über der Leiste unten, am Laptop (Menü links) unten in der Mitte */
+    const n = $('nav').getBoundingClientRect(),
+      unten = n.top > innerHeight / 2 ? innerHeight - Math.min(n.top, b.y > innerHeight / 2 ? b.y : n.top) + 14 : 40,
+      frei = innerHeight - unten - (b.y < innerHeight / 2 ? b.y + b.h + 12 : 12);
+    t.style.setProperty('--tu', Math.round(unten) + 'px');
+    /* auf niedrigen Bildschirmen ohne Bild */
+    t.classList.toggle('klein', frei < 340);
   }
   function tourEnd() {
     if (!$('#tour')) return;
@@ -7979,6 +8913,8 @@
       font = (w, z) => (g.font = `${w} ${z}px ${F}`),
       wide = (t) => g.measureText(t).width;
     await Promise.all([500, 700].map((w) => document.fonts?.load(`${w} 40px "Hanken Grotesk"`).catch(() => {})));
+    rkLoad();
+    for (let i = 0; rkFont < 2 && i < 40; i++) await new Promise((r) => setTimeout(r, 50));
     c.width = W;
     c.height = H;
     /* Reihenfolge wie im Regal. Andenken bleiben alle dabei, auch wenn das Buch daneben aus einem anderen Jahr ist. */
@@ -8036,6 +8972,7 @@
     g.fillText(TX(`${nf(l.length)} ${kn('book', l.length)}`) + (s ? ', ' + TX(`${nf(s)} ${s === 1 ? 'Seite' : 'Seiten'}`) : ''), M, 218);
     g.globalAlpha = 1;
     const hang = [];
+    let vor = -1;
     let yy = TOP + Math.max(0, room - high(rows) * z) / 2;
     for (const o of rows) {
       const h = (Math.max(...o.map((e) => e.h), 120) + 16) * z,
@@ -8043,34 +8980,10 @@
       let x0 = R0;
       for (const e of o) {
         e.at = x0 + ((e.w - (e.bw || e.w)) / 2) * z;
-        if (e.x) spine(e.x, x0, by - e.h * z, e.w * z, e.h * z);
+        if (e.x) vor = malRuecken(g, e.x, x0, by - e.h * z, e.w * z, e.h * z, z, vor);
         x0 += (e.w + 2) * z;
       }
-      /* Brett mit Maserung und Schatten */
-      g.save();
-      g.shadowColor = f === 4 ? '#000c' : '#0004';
-      g.shadowBlur = 22 * z;
-      g.shadowOffsetY = 9 * z;
-      g.fillStyle = ['#c79a63', '#5a3a28', '#ead2ab'][FORM[formOf(w)][1].indexOf(w)];
-      g.fillRect(0, by, W, B * z);
-      g.restore();
-      if (pic) {
-        const q = 520 * z,
-          k = q / pic.width;
-        g.save();
-        g.beginPath();
-        g.rect(0, by, W, B * z);
-        g.clip();
-        for (let a = 0; a < W; a += q) g.drawImage(pic, a, by - pic.height * k * 0.4, q, pic.height * k);
-        g.restore();
-      }
-      const v = g.createLinearGradient(0, by, 0, by + B * z);
-      v.addColorStop(0, '#ffffff55');
-      v.addColorStop(0.25, '#ffffff00');
-      v.addColorStop(0.6, '#00000000');
-      v.addColorStop(1, '#00000038');
-      g.fillStyle = v;
-      g.fillRect(0, by, W, B * z);
+      malBrett(g, W, by, B, z, w, pic, f === 4);
       hang.push(...o.filter((e) => e.i).map((e) => () => g.drawImage(e.i, e.at - DKR * z, by - (e.h + DKR) * z, (e.bw + 2 * DKR) * z, (e.h + 3 * DKR) * z)));
       yy = by + B * z;
     }
@@ -8085,47 +8998,72 @@
     g.textAlign = 'right';
     g.fillText('Stapel', W - M, H - 56);
     return c;
-
-    function spine(x, a, b, t, h) {
-      const [bg, fg, m] = hues(x),
-        n = tn(x);
+  }
+  /* Brett mit Maserung und Schatten: w Holz, pic Maserung, B mal z ist die Dicke */
+  function malBrett(g, W, by, B, z, w, pic, dunkel) {
+    g.save();
+    g.shadowColor = dunkel ? '#000c' : '#0004';
+    g.shadowBlur = 22 * z;
+    g.shadowOffsetY = 9 * z;
+    g.fillStyle = ['#c79a63', '#5a3a28', '#ead2ab'][FORM[formOf(w)][1].indexOf(w)];
+    g.fillRect(0, by, W, B * z);
+    g.restore();
+    if (pic) {
+      const q = 520 * z,
+        k = q / pic.width;
       g.save();
       g.beginPath();
-      g.roundRect ? g.roundRect(a, b, t, h, [3 * z, 3 * z, z, z]) : g.rect(a, b, t, h);
+      g.rect(0, by, W, B * z);
       g.clip();
-      g.fillStyle = bg;
-      g.fillRect(a, b, t, h);
-      g.fillStyle = m;
-      g.fillRect(a, b + 9 * z, t, 4 * z);
-      g.fillRect(a, b + h - 13 * z, t, 4 * z);
-      const v = g.createLinearGradient(a, 0, a + t, 0);
-      v.addColorStop(0, '#ffffff44');
-      v.addColorStop(Math.min(0.3, (4 * z) / t), '#ffffff00');
-      v.addColorStop(1 - Math.min(0.3, (5 * z) / t), '#00000000');
-      v.addColorStop(1, '#00000044');
-      g.fillStyle = v;
-      g.fillRect(a, b, t, h);
-      const av = h - 44 * z,
-        i = n.split(' ').reduce((k, _, j, w) => (j && Math.abs(w.slice(0, j).join(' ').length - n.length / 2) < Math.abs(w.slice(0, k).join(' ').length - n.length / 2) ? j : k), 0),
-        two = i && t >= (n.length > 26 ? 26 : 38) * z && n.length > 16,
-        q = two ? [n.split(' ').slice(0, i).join(' '), n.split(' ').slice(i).join(' ')] : [n];
-      let fz = Math.min((two ? t * 0.4 : t * 0.56), 19 * z);
-      font(700, fz);
-      const br = Math.max(...q.map(wide));
-      if (br > av) font(700, (fz = Math.max(8.5 * z, (fz * av) / br)));
-      g.fillStyle = fg;
-      g.translate(a + t / 2, b + 20 * z);
-      g.rotate(Math.PI / 2);
-      g.textBaseline = 'middle';
-      q.forEach((u, j) => {
-        if (wide(u) > av) {
-          while (u.length > 1 && wide(u + '…') > av) u = u.slice(0, -1);
-          u = u.trimEnd() + '…';
-        }
-        g.fillText(u, 0, (two ? (0.5 - j) * fz * 1.04 : 0) + fz * 0.04);
-      });
+      for (let a = 0; a < W; a += q) g.drawImage(pic, a, by - pic.height * k * 0.4, q, pic.height * k);
       g.restore();
     }
+    const v = g.createLinearGradient(0, by, 0, by + B * z);
+    v.addColorStop(0, '#ffffff55');
+    v.addColorStop(0.25, '#ffffff00');
+    v.addColorStop(0.6, '#00000000');
+    v.addColorStop(1, '#00000038');
+    g.fillStyle = v;
+    g.fillRect(0, by, W, B * z);
+  }
+  /* Buchrücken auf ein Bild zeichnen, a und b linke obere Ecke, t und h Maße im Bild, z Vergrößerung. Liefert das Motiv. */
+  function malRuecken(g, x, a, b, t, h, z, vor) {
+    const bw = t / z,
+      bh = h / z,
+      k = ruecken(x, bw, bh, vor);
+    g.save();
+    g.translate(a, b);
+    g.scale(z, z);
+    g.beginPath();
+    g.roundRect ? g.roundRect(0, 0, bw, bh, [3, 3, 1, 1]) : g.rect(0, 0, bw, bh);
+    g.clip();
+    g.fillStyle = k.bg;
+    g.fillRect(0, 0, bw, bh);
+    for (const e of k.T) {
+      if (e.g) {
+        const v = g.createLinearGradient(0, e.y, 0, e.y + e.h);
+        e.g.forEach(([o, c]) => v.addColorStop(o, c));
+        g.fillStyle = v;
+      } else g.fillStyle = e.c;
+      if (e.d) g.fill(new Path2D(e.d));
+      else g.fillRect(0, e.y, bw, e.h);
+    }
+    const v = g.createLinearGradient(0, 0, bw, 0);
+    v.addColorStop(0, '#ffffff44');
+    v.addColorStop(Math.min(0.3, 4 / bw), '#ffffff00');
+    v.addColorStop(1 - Math.min(0.3, 5 / bw), '#00000000');
+    v.addColorStop(1, '#00000044');
+    g.fillStyle = v;
+    g.fillRect(0, 0, bw, bh);
+    g.fillStyle = k.ink;
+    g.font = `${k.w} ${k.fs}px "${k.f}","Hanken Grotesk",sans-serif`;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.translate(bw / 2, k.pt);
+    g.rotate(Math.PI / 2);
+    k.z.forEach((q, i) => g.fillText(q, 0, (i - (k.z.length - 1) / 2) * k.fs * k.lh));
+    g.restore();
+    return k.nr;
   }
   /* Fenster mit Vorschau. Die Datei liegt schon bereit, wenn man tippt, sonst verweigert iOS das Teilen. */
   async function shelfShare(f = S.rgf ?? 0) {
@@ -8162,6 +9100,247 @@
       S.card = k;
     } catch (e) {
       console.warn('Bild', e);
+      toast('Das Bild ließ sich nicht erstellen.');
+    } finally {
+      delete S.busy.card;
+    }
+  }
+  /* Zitat als Bild (ab Update 69), 4 zu 5: 0 in den Farben des Covers, 1 im Regal mit dem Buchrücken (Filme und Serien mit Cover) */
+  const ZST = ['Coverfarbe', 'Im Regal'];
+  async function quoteCard(x, q, f) {
+    const W = 1080,
+      H = 1350,
+      M = 90,
+      c = document.createElement('canvas'),
+      g = c.getContext('2d'),
+      F = '"Hanken Grotesk",system-ui,sans-serif',
+      font = (w, z, i) => (g.font = `${i ? 'italic ' : ''}${w} ${z}px ${F}`),
+      wide = (t) => g.measureText(t).width,
+      buch = x.type === 'book';
+    await Promise.all([500, 700].map((w) => document.fonts?.load(`${w} 40px "Hanken Grotesk"`).catch(() => {})));
+    rkLoad();
+    for (let i = 0; rkFont < 2 && i < 40; i++) await new Promise((r) => setTimeout(r, 50));
+    c.width = W;
+    c.height = H;
+    const cut = (t, w) => {
+      if (wide(t) <= w) return t;
+      while (t.length > 1 && wide(t + '…') > w) t = t.slice(0, -1);
+      return t.trimEnd() + '…';
+    };
+    const text = zitat(q.t);
+    const brechen = (w) => {
+      const o = [];
+      for (const p of text.split(/\n+/)) {
+        let l = '';
+        for (let v of p.trim().split(/\s+/)) {
+          while (wide(v) > w && v.length > 1) {
+            let n = v.length - 1;
+            while (n > 1 && wide(v.slice(0, n)) > w) n--;
+            if (l) o.push(l);
+            l = '';
+            o.push(v.slice(0, n));
+            v = v.slice(n);
+          }
+          if (l && wide(l + ' ' + v) > w) {
+            o.push(l);
+            l = v;
+          } else l = l ? l + ' ' + v : v;
+        }
+        if (l) o.push(l);
+      }
+      return o;
+    };
+    /* größte Schrift, mit der das Zitat in die Höhe passt, danach möglichst gleich lange Zeilen */
+    const satz = (max, min, hoch) => {
+      for (let z = max; ; z -= 2) {
+        font(500, z, true);
+        const lh = Math.round(z * 1.34);
+        let l = brechen(W - 2 * M);
+        const platz = Math.max(1, Math.floor(hoch(z) / lh));
+        if (l.length > platz && z > min) continue;
+        if (l.length > platz) {
+          l = l.slice(0, platz);
+          l[platz - 1] = cut(l[platz - 1] + ' '.repeat(3) + '……', W - 2 * M).replace(/[\s….,;:]+$/, '') + '…' + text.at(-1);
+          return { z, lh, l };
+        }
+        let a = (W - 2 * M) * 0.55,
+          b = W - 2 * M;
+        while (b - a > 6) {
+          const m = (a + b) / 2;
+          if (brechen(m).length > l.length) a = m;
+          else b = m;
+        }
+        return { z, lh, l: brechen(b) };
+      }
+    };
+    const by = [x.author, q.p ? TX('Seite ' + nf(q.p)) : ''].filter(Boolean).join(', '),
+      bild = () => Promise.race([picture(picOf(x)), new Promise((r) => setTimeout(r, 5000, null))]);
+    /* Cover, notfalls gezeichnet, k Breite. Liefert die Höhe. */
+    const cov = (im, a, unten, w, rand) => {
+      const h = im ? clamp(w * 1.3, (w * im.naturalHeight) / im.naturalWidth, w * 1.65) : w * 1.5,
+        b = unten - h,
+        r = Math.max(10, w * 0.05),
+        weg = () => {
+          g.beginPath();
+          g.roundRect ? g.roundRect(a, b, w, h, r) : g.rect(a, b, w, h);
+        };
+      g.save();
+      g.shadowColor = '#0005';
+      g.shadowBlur = 30;
+      g.shadowOffsetY = 10;
+      const [bg, ink, band] = hues(x);
+      g.fillStyle = bg;
+      weg();
+      g.fill();
+      g.restore();
+      g.save();
+      weg();
+      g.clip();
+      if (im) {
+        const k = Math.max(w / im.naturalWidth, h / im.naturalHeight);
+        g.drawImage(im, a + (w - im.naturalWidth * k) / 2, b + (h - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+      } else {
+        g.fillStyle = band;
+        g.fillRect(a, b + h * 0.72, w, h * 0.04);
+        g.fillRect(a, b + h * 0.8, w, h * 0.04);
+        g.fillStyle = ink;
+        g.textBaseline = 'alphabetic';
+        font(700, Math.round(w * 0.13));
+        let y = b + w * 0.24;
+        for (const v of tn(x).split(' ').slice(0, 5)) {
+          g.fillText(cut(v, w * 0.84), a + w * 0.08, y);
+          y += w * 0.15;
+        }
+      }
+      g.restore();
+      g.strokeStyle = rand;
+      g.lineWidth = 2;
+      weg();
+      g.stroke();
+      return h;
+    };
+    const zeig = (t, y, ink) => {
+      font(500, t.z, true);
+      g.fillStyle = ink;
+      g.textAlign = 'left';
+      g.textBaseline = 'alphabetic';
+      t.l.forEach((v, i) => g.fillText(v, M, y + t.z * 0.94 + i * t.lh));
+    };
+    const marke = (ink, y) => {
+      g.save();
+      g.fillStyle = ink;
+      g.globalAlpha = 0.55;
+      g.textAlign = 'right';
+      font(500, 34);
+      g.fillText('Stapel', W - M, y);
+      g.restore();
+    };
+    /* Fehlen die Farben noch (oder ist es ein Film), kommen sie direkt aus dem Bild */
+    const im = !f || !buch || !RK.test(x.rk || '') ? await bild() : null;
+    if (im && !RK.test(x.rk || ''))
+      try {
+        x = { ...x, rk: spineTones(im) };
+      } catch {}
+    const u = ruecken(x, 40, 190);
+    if (!f) {
+      /* Schrift in der zweiten Farbe des Covers, so weit aufgehellt oder abgedunkelt, dass man sie gut liest */
+      const lu = lumOf(rgbOf(u.bg)),
+        hell = lu > 0.24;
+      let ink = hell ? '#1a1611' : '#ffffff';
+      if (RK.test(x.rk || '') && u.art !== 'plain') {
+        let v = [7, 14].map((i) => rgbOf(x.rk.slice(i, i + 7))).sort((a, b) => conOf(lu, lumOf(b)) - conOf(lu, lumOf(a)))[0];
+        for (let i = 0; i < 40 && conOf(lu, lumOf(v)) < 6; i++) v = v.map((n) => (hell ? n * 0.9 : n + (255 - n) * 0.1 + 1));
+        if (conOf(lu, lumOf(v)) >= 4.5) ink = hexOf(v);
+      }
+      g.fillStyle = u.bg;
+      g.fillRect(0, 0, W, H);
+      zeig(satz(96, 34, () => H - 120 - 430), 116, ink);
+      const w = 176;
+      cov(im, M, H - 84, w, hell ? '#0000001f' : '#ffffff2e');
+      const l = M + w + 40;
+      g.fillStyle = ink;
+      font(700, 44);
+      g.fillText(cut(tn(x), W - M - l), l, H - 150);
+      font(500, 37);
+      g.globalAlpha = 0.85;
+      g.fillText(cut(by, W - M - l - 130), l, H - 96);
+      g.globalAlpha = 1;
+      marke(ink, H - 96);
+      return c;
+    }
+    const w = holz(),
+      B = 15,
+      brett = 1118,
+      sh = buch ? 158 + (hash(x.title) % 5) * 10 : 190,
+      bw = buch ? Math.round(thick(x)) : 0,
+      holzZ = 3.1;
+    const pic = await picture(`holz/${['eiche', 'nussbaum', 'birke'][FORM[formOf(w)][1].indexOf(w)]}.jpg`);
+    g.fillStyle = '#faf8f4';
+    g.fillRect(0, 0, W, H);
+    const t = satz(84, 34, () => brett - 100 - 56 - sh * 2.3),
+      z = clamp(2.3, (brett - 100 - 56 - t.l.length * t.lh) / sh, 3.6);
+    zeig(t, 96, '#1a1814');
+    malBrett(g, W, brett, B, holzZ, w, pic, false);
+    let at = M;
+    if (buch) {
+      malRuecken(g, x, at, brett - sh * z, bw * z, sh * z, z, -1);
+      at += bw * z;
+    } else {
+      const cw = Math.min(330, (sh * z) / 1.5);
+      cov(im, at, brett, cw, '#0000001f');
+      at += cw;
+    }
+    /* ein Andenken, das im eigenen Regal steht, am liebsten kein hängendes */
+    const da = dkP().map((e) => e.k).filter((k) => k !== 'efeu');
+    if (da.length) {
+      const k = da[hash(q.t) % da.length],
+        [dw, dh] = dkArt(k),
+        i = await svgPic(k, z);
+      if (i) g.drawImage(i, at + (14 - DKR) * z, brett - (dh + DKR) * z, (dw + 2 * DKR) * z, (dh + 3 * DKR) * z);
+    }
+    g.fillStyle = '#1a1814';
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
+    font(700, 44);
+    g.fillText(cut(tn(x), W - 2 * M), M, 1244);
+    g.fillStyle = '#625d54';
+    font(500, 37);
+    g.fillText(cut(by, W - 2 * M - 150), M, 1297);
+    marke('#1a1814', 1297);
+    return c;
+  }
+  async function quoteShare(id, i, f = S.zst ?? 0) {
+    const x = lib()[id],
+      q = x?.quotes?.[i],
+      r0 = route();
+    if (!q || S.busy.card) return;
+    S.busy.card = 1;
+    try {
+      const data = await quoteCard({ ...x, id }, q, f).then((c) => new Promise((r) => c.toBlob(r, 'image/png'))),
+        old = S.card?.zitat ? S.card.url : '';
+      if (!data || route() !== r0) return;
+      S.zst = f;
+      const filename = 'stapel-zitat.png',
+        file = new File([data], filename, { type: 'image/png' }),
+        k = { zitat: 1, data, filename, url: URL.createObjectURL(data), share: (ios || /Android/.test(UA)) && navigator.canShare?.({ files: [file] }) ? file : null };
+      if (old && $('#zib')) {
+        S.card = k;
+        $('#zib').src = k.url;
+        URL.revokeObjectURL(old);
+        document.querySelectorAll('[data-a=zstil]').forEach((b, i) => b.setAttribute('aria-pressed', i === f));
+        return;
+      }
+      sheet(
+        `<h2>Zitat teilen</h2><img class="shot" id="zib" src="${k.url}" width="1080" height="1350" alt="Das Zitat als Bild"><div class="seg" role="group" aria-label="Aussehen des Bildes" style="margin-bottom:14px">${ZST.map((t, i) => `<button data-a="zstil" data-v="${i}" aria-pressed="${i === f}">${t}</button>`).join('')}</div>${k.share && !ios ? '<div class="two"><button class="btn" data-a="rteil">Teilen</button><button class="btn s" data-a="rteil" data-v="weg">Sichern</button></div>' : `<button class="btn w" data-a="rteil">${k.share ? 'Teilen' : 'Herunterladen'}</button>`}`,
+        () => {
+          URL.revokeObjectURL(S.card?.url);
+          S.card = S.zb = null;
+        },
+      );
+      S.card = k;
+      S.zb = [id, i];
+    } catch (e) {
+      console.warn('Zitat', e);
       toast('Das Bild ließ sich nicht erstellen.');
     } finally {
       delete S.busy.card;
@@ -8800,6 +9979,7 @@
       findType();
       findPaint();
     }
+    if (t.id === 'stm') stRegler(t);
     if (t.id === 'zt') S.zt = t.value;
     if (t.id === 'zp') S.zp = t.value;
     if (t.id === 'fbt') fbDraft(t.value);
@@ -8976,10 +10156,11 @@
       c.width = im.width * k;
       c.height = im.height * k;
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      const tn = toneFrom(im);
+      const tn = toneFrom(im),
+        ruck = spineTones(im);
       URL.revokeObjectURL(u);
       const url = await Store.uploadCover(await new Promise((r) => c.toBlob(r, 'image/jpeg', Store.cloud ? 0.85 : 0.7)));
-      patchId(id, false, { cover: url, tone: tn, toneOf: url });
+      patchId(id, false, { cover: url, tone: tn, toneOf: url, rk: ruck });
       toast('Cover gespeichert');
     } catch (err) {
       toast('Das Bild konnte nicht verwendet werden. Versuche es mit JPG oder PNG.');
@@ -9656,7 +10837,7 @@
       if (/^(cover|spine|list)$/.test(l)) S.look = l;
       if (l === 'stack') S.look = 'list';
       const lw = localStorage.getItem('regal-lookw');
-      S.lookw = /^(cover|list)$/.test(lw) ? lw : S.look === 'list' ? 'list' : 'cover';
+      S.lookw = /^(stapel|cover|list)$/.test(lw) ? lw : S.look === 'list' ? 'list' : 'cover';
       /* ab Update 46 steht bei allen einmal das Regal vorn, auch wenn vorher Kacheln oder Liste gewählt waren.
          Der Merkzettel behält seine Ansicht. Wer danach umstellt, behält seine Wahl. */
       if (!localStorage.getItem('regal-look46')) {
@@ -9664,6 +10845,11 @@
         localStorage.setItem('regal-lookw', S.lookw);
         localStorage.setItem('regal-look', (S.look = 'spine'));
         localStorage.removeItem('regal-flook');
+      }
+      /* ab Update 74 liegt der Merkzettel bei allen einmal als Stapel da */
+      if (!localStorage.getItem('regal-look74')) {
+        localStorage.setItem('regal-look74', '1');
+        localStorage.setItem('regal-lookw', (S.lookw = 'stapel'));
       }
       if (localStorage.getItem('regal-flook') === 'cover') S.flook = 'cover';
       if (/^(list|scene)$/.test(localStorage.getItem('regal-look2'))) S.look2 = 'list';
@@ -9779,7 +10965,7 @@
         (y) => !y.cover && (gone(y) ? !(y.gc > 1) || lost.has(y.img) : !y.gc && y.lang !== 'en' && /covers\.openlibrary\.org/.test(y.img)),
       );
     const x = pick(shop.concat(rest));
-    if (!x) return tones();
+    if (!x) return;
     swapAt = Date.now() + 6e4;
     S.auto['g' + x.id] = 1;
     const put = (p) => {
@@ -9808,16 +10994,35 @@
       swapAt = Date.now() + 45000;
     }
   }
-  /* Farben für Buchrücken nachtragen, deren Cover von Google kommt */
-  let toneAt = 0;
+  /* Farben für Buchrücken nachtragen */
+  let toneAt = 0,
+    rkOffen = 0;
+  const rkZeit = [];
   function tones() {
-    if (!canPix() || Date.now() < toneAt) return;
-    const x = list().find((y) => y.type === 'book' && !S.auto['t' + y.id] && Api.isGoogle(picOf(y)) && y.toneOf !== picOf(y));
-    if (!x) return;
-    toneAt = Date.now() + 5000;
+    if (none() || !S.ready || document.hidden || S.imp || moving() || D || rkOffen > 3) return;
+    if (Date.now() < toneAt) return void (rkOffen || rkFrei());
+    const z = canPix(),
+      l = list().filter((y) => {
+        if (y.type !== 'book' || S.auto['t' + y.id]) return false;
+        const u = picOf(y);
+        return u && (y.toneOf !== u || !y.rk) && (z || !Api.isGoogle(u));
+      }),
+      /* was im Regal steht, zuerst */
+      x = l.filter((y) => y.status === 'done').sort((a, b) => String(b.finished || '').localeCompare(String(a.finished || '')))[0] || l[0];
+    if (!x) {
+      if (rkOffen) return;
+      toneAt = Date.now() + 3000;
+      return rkFrei();
+    }
+    /* zügig hintereinander, aber nur 24 je Minute: Die Zwischenstelle erlaubt 30. In der App holt das iPhone die Bilder selbst. */
+    const t = Date.now();
+    while (rkZeit.length && t - rkZeit[0] > 61000) rkZeit.shift();
+    if (z && !self.STAPEL_BILD && rkZeit.length >= 24) return void (toneAt = rkZeit[0] + 61000);
+    rkZeit.push(t);
     S.auto['t' + x.id] = 1;
     paint(x.id);
   }
+  setInterval(tones, 350);
   /* Titel, die nicht deutsch aussehen, einmal nachschlagen: deutscher Titel groß, englischer klein darunter */
   const GERMAN =
     /[äöüß]|(^|\s)(der|die|das|den|dem|des|ein|eine|einer|und|im|am|vom|zum|zur|von|für|mit|wie|auf|aus|ist|nicht|ich|wir|wenn)(\s|$)/i;
@@ -9874,10 +11079,12 @@
       moving()
     )
       return;
+    /* gk: Schlüssel für Google Books ist da, tg: Buch damit schon gefragt */
     const lv = Api.apple ? 2 : 1,
+      gk = !!Api.keys.google,
       o = openId(),
       l = list().filter(
-        (y) => y.author && (y.tc || 0) < lv && thin(y) && (y.dt || GERMAN.test(y.title)) && !S.busy['sum' + y.id],
+        (y) => y.author && ((y.tc || 0) < lv || (gk && !y.tg && !y.summary)) && thin(y) && (y.dt || GERMAN.test(y.title)) && !S.busy['sum' + y.id],
       );
     const x = l.find((y) => y.id === o && y.full) || (Api.apple && Date.now() > textBg ? l.find((y) => y.id !== o) : null);
     if (!x) return;
@@ -9885,16 +11092,19 @@
     S.txt = x.id;
     if (x.id === o && (!x.summary || foreign(x))) soft();
     try {
-      const { again, summary, sumSrc, ...p } = await Api.text(x),
+      const { again, gaus, summary, sumSrc, ...p } = await Api.text(x),
         c0 = S.items[x.id];
       if (c0 && c0.title === x.title && thin(c0)) {
-        const q = { ...p, tc: again ? 1 : lv };
+        const q = { ...p, tc: again ? 1 : lv, ...(gk && !gaus && !c0.summary ? { tg: 1 } : {}) };
         if (summary && (!c0.summary || foreign(c0) || !/^Wikipedia/.test(sumSrc.name))) Object.assign(q, { summary, sumSrc });
         else if (foreign(c0)) q.summary = q.sumSrc = undefined;
         patchId(x.id, false, q);
       }
       if (again) textAt = Date.now() + 3e5;
-    } catch {
+      /* Google antwortet nicht oder das Tageskontingent ist leer: in einer Stunde wieder */
+      if (gaus) textAt = Date.now() + 36e5;
+    } catch (e) {
+      if (e?.gda && S.items[x.id]) patchId(x.id, false, { tg: 1 });
       textAt = Date.now() + 6e4;
     }
     S.txt = '';
@@ -10218,6 +11428,7 @@
       a.setAttribute('href', '#freunde');
     } else a?.remove();
   }
+  rkLoad(); // früh, damit das Regal gleich mit den richtigen Schriften gemessen wird
   boot();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
