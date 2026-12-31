@@ -335,13 +335,18 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '31.12.2026, 13:43 Uhr';
+  const VERSION = '31.12.2026, 14:06 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 81,
+      d: '2026-12-31',
+      l: [['spine', 'Ruhigeres Regal', 'Kein Sprung beim Start, und die Bücher stellen sich nicht mehr bei jedem Wechsel auf.', 'klein']],
+    },
     {
       n: 80,
       d: '2026-12-31',
@@ -992,7 +997,8 @@
     ][hash((x.title || 'Ohne Titel') + x.author) % 4];
   };
   /* schon geladene Bilder sofort zeigen, neue weich einblenden */
-  const seen = new Set();
+  const seen = new Set(),
+    regalDa = new Set(); // Regale, die seit dem Start schon zu sehen waren
   /* Cover der laufenden Titel liegen als Kopie auf dem Gerät (ab Update 80), damit sie beim Start ohne Netz sofort dastehen. Google erlaubt
      Kopien nur für kurze Zeit: Sie werden täglich erneuert und nach sieben Tagen verworfen. Der Browser selbst behält sie nicht zuverlässig. */
   const LESE_K = 'stapel-lese',
@@ -1386,7 +1392,7 @@
   function rkLoad() {
     if (rkFont) return;
     rkFont = 1;
-    Promise.all([...new Set([...Object.values(RKF), 'Libre Baskerville'])].map((f) => document.fonts?.load(`${f === 'Hanken Grotesk' ? 700 : 600} 20px "${f}"`).catch(() => {}))).then(() => {
+    return Promise.all([...new Set([...Object.values(RKF), 'Libre Baskerville'])].map((f) => document.fonts?.load(`${f === 'Hanken Grotesk' ? 700 : 600} 20px "${f}"`).catch(() => {}))).then(() => {
       rkFont = 2;
       rkW.clear();
       rkC.font = '1px serif'; // sonst bleibt die zuletzt benutzte Schrift beim alten Ersatz
@@ -5313,9 +5319,14 @@
       rowx = cur === r ? [...app.querySelectorAll('.row,.chips,.rcs,.fro,.nowr')].map((e) => [e.id, e.scrollLeft]) : [];
     const first = cur !== r;
     /* nach dem Wischen steht die Seite schon da: ihre Elemente übernehmen, ohne Einblenden und Hochzählen */
+    /* War das Regal seit dem Start schon zu sehen, steht es beim Zurückkommen einfach da (ab Update 81) */
+    const rg = r === 'regal' ? S.kind + S.shelf : '',
+      steht = !!rg && regalDa.has(rg);
+    if (rg) regalDa.add(rg);
     const da = first ? wisch : null,
-      neu = first && !da && !zur;
+      neu = first && !da && !zur && !steht;
     zur = false;
+    app.classList.toggle('ruh', steht);
     app.classList.toggle('in', neu || !!fx);
     const mv = neu || fx,
       halt = !first && !!fx;
@@ -5617,18 +5628,41 @@
       .catch(() => {});
   }
   setTimeout(popAhead, 9000);
-  /* „Neu und gefragt“ (ab Update 77, Ersatz für „Meistgekauft“ von Apple): drei Tage gemerkt, je Gerät */
+  /* „Neu und gefragt“ (ab Update 77, Ersatz für „Meistgekauft“ von Apple). Seit Update 81 wie „Gerade beliebt“: Die letzte Liste
+     steht sofort da (bis drei Wochen alt), im Hintergrund wird sie alle zwei Tage erneuert, die neue erscheint beim nächsten Öffnen. */
   const neuKey = 'stapel-gefragt',
     neuRead = () => {
       try {
         const m = JSON.parse(localStorage.getItem(neuKey) || 'null');
-        return m?.l?.length > 9 && Date.now() - m.at < 3 * 864e5 ? m : null;
+        return m?.l?.length > 9 && Date.now() - m.at < 21 * 864e5 ? m : null;
       } catch {
         return null;
       }
     },
     neuSrc = 'Neue und angekündigte Bücher viel gelesener Autorinnen und Autoren, keine Verkaufszahlen. Titel von der <a href="https://www.dnb.de" target="_blank" rel="noopener">Deutschen Nationalbibliothek</a>, Reihenfolge nach Aufrufen in der <a href="https://de.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>',
-    mitZeit = (x) => ({ ...x, reason: wann(x) });
+    mitZeit = (x) => ({ ...x, reason: wann(x) }),
+    neuHits = new Set();
+  let neuLauf = null,
+    neuTeil = null;
+  const neuHol = () =>
+    (neuLauf ??= Api.newTop((l) => {
+      neuTeil = l;
+      for (const f of neuHits) f(l);
+    })
+      .then((l) => {
+        try {
+          if (l.length > 9) localStorage.setItem(neuKey, JSON.stringify({ at: Date.now(), l }));
+        } catch {}
+        return l;
+      })
+      .finally(() => {
+        neuLauf = neuTeil = null;
+      }));
+  function neuAhead() {
+    if (document.hidden || !S.ready || S.offline || navigator.connection?.saveData || Date.now() - (neuRead()?.at || 0) < 2 * 864e5) return;
+    neuHol().catch(() => {});
+  }
+  setTimeout(neuAhead, 25000);
   function loadChart() {
     if (popNeu && S.kind === 'book') {
       const l = popNeu;
@@ -5641,7 +5675,20 @@
       if (m) {
         S.charts.pop = { list: m.l, src: popSrc, at: Date.now() };
         S.err.cha = '';
+        ctl.cha = Symbol();
+        delete S.busy.cha;
         if (m.d !== today()) setTimeout(popAhead, 1500);
+        return render();
+      }
+    }
+    if (S.kind === 'book' && ckey() === 'neu' && !S.charts.neu) {
+      const m = neuRead();
+      if (m) {
+        S.charts.neu = { list: m.l.map(mitZeit), src: neuSrc, at: Date.now() };
+        S.err.cha = '';
+        ctl.cha = Symbol();
+        delete S.busy.cha;
+        setTimeout(neuAhead, 1500);
         return render();
       }
     }
@@ -5657,15 +5704,21 @@
       async () => {
         if (d === 'neu') {
           const m = neuRead();
-          if (m) return { list: m.l.map(mitZeit), src: neuSrc };
-          const l = await Api.newTop((l) => {
+          if (m) {
+            setTimeout(neuAhead, 1500);
+            return { list: m.l.map(mitZeit), src: neuSrc };
+          }
+          const zeig = (l) => {
             S.charts.neu = { list: l.map(mitZeit), src: neuSrc, at: Date.now() };
             soft();
-          });
+          };
+          if (neuTeil) zeig(neuTeil);
+          neuHits.add(zeig);
           try {
-            if (l.length > 9) localStorage.setItem(neuKey, JSON.stringify({ at: Date.now(), l }));
-          } catch {}
-          return { list: l.map(mitZeit), src: neuSrc };
+            return { list: (await neuHol()).map(mitZeit), src: neuSrc };
+          } finally {
+            neuHits.delete(zeig);
+          }
         }
         if (d === 'pop') {
           /* noch nichts gemerkt: erst ein Teil, der Rest kommt darunter dazu */
@@ -11755,7 +11808,8 @@
       a.setAttribute('href', '#freunde');
     } else a?.remove();
   }
-  rkLoad(); // früh, damit das Regal gleich mit den richtigen Schriften gemessen wird
-  boot();
+  /* Erst die Schriften, dann das Regal: Sonst wird es mit einer Ersatzschrift gemessen und springt, sobald die richtigen da sind.
+     Sie liegen auf dem Gerät und brauchen nur einen Augenblick, länger als eine halbe Sekunde wartet der Start nicht. */
+  Promise.race([rkLoad(), new Promise((ok) => setTimeout(ok, 500))]).then(boot, boot);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

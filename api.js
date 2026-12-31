@@ -642,7 +642,7 @@ window.Api = (() => {
     const t = String(e.wt || '').replace(/ \([^()]*\)$/, ''); if (!t) return e.de || e.en;
     return e.de && t.startsWith(e.de) && /^\. /.test(t.slice(e.de.length)) ? e.de : t;
   }
-  async function wikiMeta(titles) {
+  async function wikiMeta(titles, nurRuhm = false) {
     const m = new Map(titles.map(t => [t, { k: [] }])), sum = l => l.reduce((s, n) => s + (n || 0), 0);
     const all = async (size, prop, next, take) => {
       const by = []; for (let i = 0; i < titles.length; i += size) by.push(titles.slice(i, i + size));
@@ -654,7 +654,7 @@ window.Api = (() => {
     };
     await Promise.all([
       all(25, 'prop=pageviews&pvipdays=60', 'pvipcontinue', (e, p) => { if (p.pageviews) { const l = Object.values(p.pageviews); e.v = sum(l.slice(-30)); e.v0 = sum(l.slice(0, -30)); } }),
-      all(40, 'prop=categories&cllimit=500&clshow=!hidden', 'clcontinue', (e, p) => { for (const c of p.categories || []) e.k.push(c.title.replace(/^[^:]+:/, '')); }),
+      nurRuhm ? 0 : all(40, 'prop=categories&cllimit=500&clshow=!hidden', 'clcontinue', (e, p) => { for (const c of p.categories || []) e.k.push(c.title.replace(/^[^:]+:/, '')); }),
     ]);
     for (const [t, e] of m) {
       if (e.k.length) { e.g = KATS.find(([, re]) => e.k.some(c => re.test(c)))?.[0]; e.weg = !e.k.some(c => c === 'Literarisches Werk' || /^Sachliteratur/.test(c)) || e.k.some(c => /anthologie/i.test(c)) || (e.k.some(c => /^(Buchreihe|Romanzyklus|Roman-?Reihe|Literarischer Zyklus)/i.test(c)) && !e.k.includes('Roman, Epik')) || undefined; }
@@ -901,8 +901,8 @@ window.Api = (() => {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
     try { const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return new DOMParser().parseFromString(await r.text(), 'text/xml'); } finally { clearTimeout(timer); }
   }
-  /* zwei Abfragen gleichzeitig, der Reihe nach, damit die Bibliothek nicht überrannt wird */
-  async function zuZweit(l, f) { const out = [], q = l.map((e, i) => [e, i]); await Promise.all([0, 1].map(async () => { for (let e; (e = q.shift());) out[e[1]] = await f(e[0]); })); return out; }
+  /* drei Abfragen gleichzeitig, der Reihe nach, damit die Bibliothek nicht überrannt wird */
+  async function zuZweit(l, f) { const out = [], q = l.map((e, i) => [e, i]); await Promise.all([0, 1, 2].map(async () => { for (let e; (e = q.shift());) out[e[1]] = await f(e[0]); })); return out; }
   const teile = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
   /* Sondersachen, die kein neues Buch sind */
   const BEIWERK = /ab klasse|textausgabe|theater der gegenwart|graphic novel|schmuckausgabe|jubil[äa]ums|sonderausgabe|sammleredition|malbuch|notizbuch|eintragbuch|puzzlebuch|adventskalender|\bschuber|gro(ß|ss)druck|einfache[rn]? sprache|leichte[rn]? sprache|h[öo]rspiel|escape[- ]?(room|buch|spiel)|r[äa]tsel(buch|heft|block|spa(ß|ss))|quizbox|kartenset|postkarten|tagebuch zum/i;
@@ -932,17 +932,14 @@ window.Api = (() => {
       /* mehrere Ausgaben: die früheste zählt, das Taschenbuch danach ist nichts Neues */
       if (!o || e.year < o.year) by.set(k, { ...e, name, idns: [e.idn, ...(o?.idns || [])] }); else o.idns.push(e.idn);
     }
-    /* Neuauflagen: Gab es denselben Titel schon in einem früheren Jahr? */
-    const l = [...by.values()], alte = new Set();
+    /* erst das Datum (schnelle Abfrage), dann nur für Passendes prüfen, ob es denselben Titel schon früher gab */
+    const alle = [...by.values()], tage = await neuTage(alle.map(e => e.idn)), alte = new Set();
+    const l = alle.filter(e => { e.tag = tage.get(e.idn) || {}; e.date = e.tag.date || `${e.year}-07-01`; return e.date > from && e.date < to && (comics || e.tag.genre !== 'Comic und Manga'); });
     await zuZweit(teile(l, 6), async g => {
       const b = await sru(`(${g.map(e => '(' + [...raws(e.title).slice(0, 5).map(v => 'tit=' + v), perVon(e.name)].join(' and ') + ')').join(' or ')}) and jhr<${Math.max(...g.map(e => e.year))} and mat=books and spr=ger`, 'oai_dc');
       for (const z of neuZeilen(b)) for (const e of g) if (z.year < e.year && fold(z.title) === fold(e.title) && z.who.some(w => gleich(w, e.name))) alte.add(e);
     });
-    const neu = l.filter(e => !alte.has(e)), tage = await neuTage(neu.map(e => e.idn));
-    const out = neu.map(e => {
-      const t = tage.get(e.idn) || {}, date = t.date || `${e.year}-07-01`;
-      return drop({ type: 'book', title: e.title, titleEn: '', author: e.name, genre: sorte(t.genre, e.name), year: +date.slice(0, 4), pages: e.pages > 20 ? e.pages : undefined, isbn: e.isbn, date, dm: t.date ? 1 : undefined, dj: t.date ? undefined : 1 });
-    }).filter(e => e.date > from && e.date < to && (comics || e.genre !== 'Comic und Manga')), nah = e => { const t = new Date(e.date) - TODAY(); return t > 0 ? t * 2 : -t; }, n = {};
+    const out = l.filter(e => !alte.has(e)).map(e => drop({ type: 'book', title: e.title, titleEn: '', author: e.name, genre: sorte(e.tag.genre, e.name), year: +e.date.slice(0, 4), pages: e.pages > 20 ? e.pages : undefined, isbn: e.isbn, date: e.date, dm: e.tag.date ? 1 : undefined, dj: e.tag.date ? undefined : 1 })), nah = e => { const t = new Date(e.date) - TODAY(); return t > 0 ? t * 2 : -t; }, n = {};
     return out.sort((p, q) => nah(p) - nah(q)).filter(e => (n[e.author] = (n[e.author] || 0) + 1) <= je);
   }
   /* „Gegenwartsliteratur“ sagt wenig, bei Liebesromanen und Jugendbüchern weiß es die Namensliste besser */
@@ -964,7 +961,7 @@ window.Api = (() => {
     return m;
   }
   const newBooks = (names, comics) => neuVon(names, { comics });
-  const nachRuhm = async names => { const m = await wikiMeta(names); return names.map(n => [n, m.get(n)?.v || 0]).sort((p, q) => q[1] - p[1]); };
+  const nachRuhm = async names => { const m = await wikiMeta(names, true); return names.map(n => [n, m.get(n)?.v || 0]).sort((p, q) => q[1] - p[1]); };
   /* Neues eines Genres: von viel gelesenen Namen, ohne die, die ohnehin im Regal stehen */
   async function newGenre(genre, { skip = new Set(), max = 12 } = {}) {
     const names = (LESE[genre] || []).filter(n => !skip.has(fold(n))); if (!names.length) return [];
@@ -977,8 +974,10 @@ window.Api = (() => {
     /* gerade erschienen zählt am meisten, weit Angekündigtes weniger */
     const wert = e => { const t = (new Date(e.date) - TODAY()) / monat; return (v.get(e.author) + 200) * (t > 1 ? .45 : t > 0 ? .8 : t > -4 ? 1 : .7); };
     const ordne = l => l.slice().sort((p, q) => wert(q) - wert(p)).slice(0, 60), opt = { fern: 130, alt: 210, je: 2, selbst: false };
-    const eins = await neuVon(ruhm.slice(0, 36).map(e => e[0]), opt); if (eins.length > 4) hit?.(ordne(eins));
-    return ordne([...eins, ...await neuVon(ruhm.slice(36).map(e => e[0]), opt)]);
+    /* in drei Wellen, die erste klein, damit bald etwas dasteht */
+    let l = [];
+    for (const [a, b] of [[0, 15], [15, 50], [50, 108]]) { l = [...l, ...await neuVon(ruhm.slice(a, b).map(e => e[0]), opt)]; if (b < 108 && l.length > 4) hit?.(ordne(l)); }
+    return ordne(l);
   }
   /* neue Filme und neu gestartete Serien eines Genres, die beliebtesten zuerst */
   async function newScreens(type, genre) {

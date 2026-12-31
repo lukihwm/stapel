@@ -33,6 +33,8 @@ Neue und angekündigte Bücher viel gelesener Autorinnen und Autoren, keine Verk
 Deutschen Nationalbibliothek => German National Library
 , Reihenfolge nach Aufrufen in der => , ordered by views on
 # ansehen => View #
+Ruhigeres Regal => A calmer shelf
+Kein Sprung beim Start, und die Bücher stellen sich nicht mehr bei jedem Wechsel auf. => No jump at launch, and the books no longer line up again on every switch.
 Cover sofort da => Covers right away
 „Lese ich gerade“ steht beim Start gleich mit Bildern da. => “Currently reading” now opens with its pictures in place.
 Liste einlesen => Import a list

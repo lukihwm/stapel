@@ -2424,7 +2424,7 @@ blockquote footer button {
   animation: up 0.5s var(--e) both;
   animation-delay: calc(var(--i, 0) * 30ms);
 }
-.in .sp:nth-child(-n + 60) {
+.in:not(.ruh) .sp:nth-child(-n + 60) {
   animation: ris 0.55s var(--e) both;
   animation-delay: calc(var(--i, 0) * 24ms);
 }
