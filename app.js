@@ -335,7 +335,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '31.12.2026, 09:16 Uhr';
+  const VERSION = '31.12.2026, 09:50 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
@@ -343,11 +343,16 @@
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
     {
+      n: 78,
+      d: '2026-12-31',
+      l: [['spine', 'Platz für sehr große Regale', 'Auch mit mehreren Tausend Titeln passt alles aufs Gerät.', 'klein']],
+    },
+    {
       n: 77,
       d: '2026-12-31',
       l: [
         ['rank', 'Neu und gefragt', 'Neue Bücher viel gelesener Autoren, unter „Entdecken“, „Bestenliste“.'],
-        ['book', 'Regal auf Englisch', 'Auf den Buchrücken stand „undefined“, das ist behoben.', 'klein'],
+        ['globe', 'Regal auf Englisch', 'Auf den Buchrücken stand „undefined“, das ist behoben.', 'klein'],
         ['star', 'Dein Jahr 2026 im Rückblick', 'Im Januar zeigt Stapel noch das alte Jahr.', 'klein'],
         ['find', '„Neu für dich“ genauer', 'Neuerscheinungen kommen jetzt von der Deutschen Nationalbibliothek.', 'klein'],
       ],
@@ -2085,7 +2090,7 @@
   const findRes = () => {
     const q = S.find.trim(),
       k = S.kind,
-      src = `<p class="mut sm src" style="margin-top:22px">${k === 'book' ? 'Buchdaten von der Deutschen Nationalbibliothek und Apple Books, Cover von <a href="https://books.google.de" target="_blank" rel="noopener">Google Books</a> und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`,
+      src = `<p class="mut sm src" style="margin-top:22px">${k === 'book' ? (self.STAPEL_OHNE_SHOP ? 'Buchdaten von der Deutschen Nationalbibliothek, Cover von ' : 'Buchdaten von der Deutschen Nationalbibliothek und Apple Books, Cover von ') + '<a href="https://books.google.de" target="_blank" rel="noopener">Google Books</a> und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`,
       own = '<p style="margin-top:18px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>';
     if (!q)
       return `<p class="mut" style="margin:18px 0 0">Findet Titel in deinem Regal und alles, was du neu eintragen willst.</p>${own}${k === 'book' ? '<p style="margin-top:10px"><button class="btn s w" data-a="gr">Goodreads-Liste mitnehmen</button></p>' : k === 'film' ? '<p style="margin-top:10px"><button class="btn s w" data-a="go" data-v="m-letterboxd">Letterboxd-Liste mitnehmen</button></p>' : ''}${src}`;
@@ -2381,7 +2386,7 @@
 </div><div class="two lgx" style="margin-top:14px"><div><label class="lab" for="lang">Sprache</label><select id="lang"><option value="">Offen</option>${SPR.map(([k, l]) => `<option value="${k}"${x.lang === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>${S.recIn && x.title ? '<button class="btn s" data-a="reco">Empfehlen</button>' : '<span></span>'}</div>${days > 0 ? `<p class="mut sm" style="margin-top:12px">${days === 1 ? 'An einem Tag' : `In ${nf(days)} Tagen`} ${ser ? 'geschaut' : 'gelesen'}</p>` : ''}`
       : ''
   }
-  ${x.rec?.length ? `<p class="rby">${x.rec.map((r) => `<span>Empfohlen von <b>${esc(r.n)}</b>${r.t ? `: „${esc(r.t)}“` : ''}</span>`).join('')}</p>` : ''}
+  ${x.rec?.length ? `<p class="rby">${x.rec.map((r) => `<span>Empfohlen von <b>${esc(r.n)}</b>${r.t ? `: ${zit(r.t)}` : ''}</span>`).join('')}</p>` : ''}
   ${S.recIn && x.title && !(own && x.status !== 'want') ? '<p style="margin-top:24px"><button class="btn s w" data-a="reco">Empfehlen</button></p>' : ''}
   ${rvView(x, id)}
   <section class="sec"><h2>Inhalt</h2>${LG && x.sumEn?.t ? txt(x.sumEn.t) + `<p class="mut sm src" style="margin-top:10px">Quelle: ${okUrl(x.sumEn.url) ? `<a href="${esc(x.sumEn.url)}" target="_blank" rel="noopener">${esc(x.sumEn.name)}</a>` : esc(x.sumEn.name)}</p>` : x.summary && !foreign(x) ? (LG && x.sumSrc ? `<p class="mut sm" style="margin-bottom:10px">${x.sumEn ? 'Diesen Text gibt es nur auf Deutsch.' : 'Der englische Text wird gesucht.'}</p>` : '') + txt(x.summary) + (x.sumSrc ? `<p class="mut sm src" style="margin-top:10px">Quelle: ${okUrl(x.sumSrc.url) ? `<a href="${esc(x.sumSrc.url)}" target="_blank" rel="noopener">${esc(x.sumSrc.name)}</a>` : esc(x.sumSrc.name)}</p>` : '') : S.busy[ss] || x.blurb ? '' : S.txt === id ? '<p class="load">Der Text wird gesucht</p>' : '<p class="mut">Dazu gibt es noch keinen Text. Über den Stift oben kannst du selbst einen eintragen.</p>'}${x.blurb && okUrl(x.blurb) && thin(x) && !(LG && x.sumEn?.t) ? `<p style="margin-top:14px"><a class="btn s" href="${esc(x.blurb)}" target="_blank" rel="noopener">Klappentext lesen</a></p><p class="mut sm" style="margin-top:8px">Öffnet die Seite der Deutschen Nationalbibliothek.</p>` : ''}${S.busy[ss] ? '<p class="load">Angaben werden geladen</p>' : S.err[ss] ? `<p class="mut sm" style="margin:8px 0 12px">${esc(TX(S.err[ss]))}</p><button class="btn s" data-a="sum">Noch einmal versuchen</button>` : ''}</section>
@@ -3084,13 +3089,13 @@
   const recCard = (g) => {
     const h = has(g.x),
       v = g.by[0].id;
-    return `<div class="rc"><button data-a="rcopen" data-v="${v}" aria-label="${tt(g.x)} ansehen">${cover(h || g.x)}</button><div><button class="rt" data-a="rcopen" data-v="${v}"><strong>${tt(g.x)}</strong>${g.x.author ? `<span class="mut sm">${esc(g.x.author)}</span>` : ''}</button>${g.by.map((r) => `<span class="sm">von <b>${esc(r.name)}</b>${r.note ? `: „${esc(r.note)}“` : ''}</span>`).join('')}${h ? `<span class="mut sm">Steht schon bei dir: ${esc(TX(label(h)))}</span>` : ''}<span class="rb">${h ? `<button class="btn s" data-a="recyes" data-v="${v}">Alles klar</button>` : `<button class="btn" data-a="recyes" data-v="${v}">Merken</button><button class="btn s" data-a="recno" data-v="${v}">Nein danke</button>`}</span></div></div>`;
+    return `<div class="rc"><button data-a="rcopen" data-v="${v}" aria-label="${tt(g.x)} ansehen">${cover(h || g.x)}</button><div><button class="rt" data-a="rcopen" data-v="${v}"><strong>${tt(g.x)}</strong>${g.x.author ? `<span class="mut sm">${esc(g.x.author)}</span>` : ''}</button>${g.by.map((r) => `<span class="sm">von <b>${esc(r.name)}</b>${r.note ? `: ${zit(r.note)}` : ''}</span>`).join('')}${h ? `<span class="mut sm">Steht schon bei dir: ${esc(TX(label(h)))}</span>` : ''}<span class="rb">${h ? `<button class="btn s" data-a="recyes" data-v="${v}">Alles klar</button>` : `<button class="btn" data-a="recyes" data-v="${v}">Merken</button><button class="btn s" data-a="recno" data-v="${v}">Nein danke</button>`}</span></div></div>`;
   };
   /* dieselbe Empfehlung auf der Seite des Titels */
   const recNote = (x) => {
     const g = recGroups().find((q) => same(q.x, x));
     return g
-      ? `<div class="rc one"><div>${g.by.map((r) => `<span class="sm">Empfohlen von <b>${esc(r.name)}</b>${r.note ? `: „${esc(r.note)}“` : ''}</span>`).join('')}<span class="rb"><button class="btn" data-a="recyes" data-v="${g.by[0].id}">Merken</button><button class="btn s" data-a="recno" data-v="${g.by[0].id}">Nein danke</button></span></div></div>`
+      ? `<div class="rc one"><div>${g.by.map((r) => `<span class="sm">Empfohlen von <b>${esc(r.name)}</b>${r.note ? `: ${zit(r.note)}` : ''}</span>`).join('')}<span class="rb"><button class="btn" data-a="recyes" data-v="${g.by[0].id}">Merken</button><button class="btn s" data-a="recno" data-v="${g.by[0].id}">Nein danke</button></span></div></div>`
       : '';
   };
   const recView = (kind) => {
@@ -3286,7 +3291,7 @@
           re = e.x && e.rn != null,
           hs = !e.me && e.x && e.likes != null && !re,
           own = e.me && e.x && S.items[e.key];
-        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb" data-a="${own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq">„${esc(e.t)}“</span>` : ''}${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}</span>${e.x ? cover(e.x) : ''}</button>${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
+        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb" data-a="${own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq">${zit(e.t)}</span>` : ''}${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}</span>${e.x ? cover(e.x) : ''}</button>${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
       })
       .join('')}${m.length > (S.fdn || 20) ? '<p style="margin-top:20px"><button class="btn s w" data-a="fdmore">Mehr anzeigen</button></p>' : ''}`;
   };
@@ -3300,7 +3305,7 @@
   function antwOpen(o) {
     S.aw = { l: null, o: '', ...o };
     sheet(
-      `<h2>Antworten</h2><div class="awk">${cover(o.x)}<div><strong>${tt(o.x)}</strong><span class="mut">${o.me ? 'Dein Eintrag' : o.t ? `Kurzrezension von ${esc(o.name)}` : `Von ${esc(o.name)}`}</span></div></div>${o.t ? `<p class="mut awq">„${esc(o.t)}“</p>` : ''}<div id="awl" aria-live="polite"></div><form id="awf" class="ein"><textarea id="awt" rows="1" maxlength="500" placeholder="Antworten" aria-label="Deine Antwort"></textarea><button class="rund sw" aria-label="Senden">${ico('send')}</button></form>`,
+      `<h2>Antworten</h2><div class="awk">${cover(o.x)}<div><strong>${tt(o.x)}</strong><span class="mut">${o.me ? 'Dein Eintrag' : o.t ? `Kurzrezension von ${esc(o.name)}` : `Von ${esc(o.name)}`}</span></div></div>${o.t ? `<p class="mut awq">${zit(o.t)}</p>` : ''}<div id="awl" aria-live="polite"></div><form id="awf" class="ein"><textarea id="awt" rows="1" maxlength="500" placeholder="Antworten" aria-label="Deine Antwort"></textarea><button class="rund sw" aria-label="Senden">${ico('send')}</button></form>`,
       () => (S.aw = null),
     );
     awPaint();
@@ -3420,7 +3425,7 @@
           ? `<p class="note">${esc(TX(S.err.chats))}</p>`
           : '<p class="load">Wird geladen</p>'
         : l.length
-          ? `<div class="zes">${l.map((c) => `<button class="ze${c.n ? ' neu' : ''}" data-a="go" data-v="chat-${esc(c.id)}">${avatar(c.name)}<span class="zet"><strong>${esc(c.name)}</strong><span>${c.me ? 'Du: ' : ''}${c.t ? esc(c.t) : `„${esc(c.x)}“`}</span></span><span class="zew mut">${chatWhen(c.at)}${c.n ? `<i role="img" aria-label="${c.n} neue"></i>` : ''}</span></button>`).join('')}</div>`
+          ? `<div class="zes">${l.map((c) => `<button class="ze${c.n ? ' neu' : ''}" data-a="go" data-v="chat-${esc(c.id)}">${avatar(c.name)}<span class="zet"><strong>${esc(c.name)}</strong><span>${c.me ? 'Du: ' : ''}${c.t ? esc(c.t) : `${zit(c.x)}`}</span></span><span class="zew mut">${chatWhen(c.at)}${c.n ? `<i role="img" aria-label="${c.n} neue"></i>` : ''}</span></button>`).join('')}</div>`
           : `<p class="empty" style="padding:24px 0">Noch keine Nachrichten. Schreib einem Freund oder schick ihm ein Buch, einen Film oder eine Serie.</p>${S.friends?.length ? '<button class="btn w" data-a="chneu">Neue Nachricht</button>' : ''}`
     }`;
   };
@@ -4712,7 +4717,7 @@
   V['m-quellen'] = () =>
     mpage(
       'Quellen',
-      `<p class="src" style="margin-top:8px">Bücher: Deutsche Nationalbibliothek, <a href="https://www.apple.com/de/apple-books/" target="_blank" rel="noopener">Apple Books</a>, <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, <a href="https://books.google.de" target="_blank" rel="noopener">Google Books</a>, Wikipedia (CC BY-SA) und Wikidata. ${tmdbNote} Streaminganbieter von JustWatch.</p><a href="https://www.themoviedb.org" target="_blank" rel="noopener" style="display:inline-block;margin-top:22px"><img src="tmdb.svg" alt="TMDB" width="84" height="36" onerror="this.parentNode.remove()"></a><p class="mut sm" style="margin-top:18px">Version ${VERSION}</p>`,
+      `<p class="src" style="margin-top:8px">Bücher: Deutsche Nationalbibliothek, ${self.STAPEL_OHNE_SHOP ? '' : '<a href="https://www.apple.com/de/apple-books/" target="_blank" rel="noopener">Apple Books</a>, '}<a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, <a href="https://books.google.de" target="_blank" rel="noopener">Google Books</a>, Wikipedia (CC BY-SA) und Wikidata. ${tmdbNote} Streaminganbieter von JustWatch.</p><a href="https://www.themoviedb.org" target="_blank" rel="noopener" style="display:inline-block;margin-top:22px"><img src="tmdb.svg" alt="TMDB" width="84" height="36" onerror="this.parentNode.remove()"></a><p class="mut sm" style="margin-top:18px">Version ${VERSION}</p>`,
     );
 
   /* Nachricht vom Speicher: nicht neu zeichnen, solange getippt oder gedrückt wird */

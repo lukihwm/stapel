@@ -11,14 +11,39 @@ window.Store = (() => {
   /* Titel aufs Gerät schreiben kostet bei großen Regalen spürbar Zeit. Deshalb gesammelt und erst kurz nach dem Tippen,
      spätestens beim Verlassen der Seite. Titel, Warteschlange und Grundstand immer zusammen, damit sie zueinander passen. */
   let dirty = 0;
-  const write = () => { if (!dirty) return; clearTimeout(dirty); dirty = 0; const ok = put('items', items); put('queue', queue); put('base', base); if (ok) put('since', since); else api.full?.(); };
+  /* localStorage fasst in Safari nur rund 2,6 Millionen Zeichen, und wenn es voll ist, kann auch die Anmeldung nicht mehr gespeichert werden.
+     Große Regale (ab Update 78) liegen deshalb in IndexedDB, zusammen mit ihrem Zeitstempel. Was noch nicht gesendet ist, steht zusätzlich
+     unter „offen“ in localStorage, denn IndexedDB schreibt verzögert und könnte beim Schließen der App abbrechen. */
+  const GROSS = 1.2e6;
+  let gross = false, voll = false, rev = 0, dbp = null;
+  const db = () => dbp ||= new Promise((ok, no) => { const q = indexedDB.open('stapel', 1); q.onupgradeneeded = () => q.result.createObjectStore('titel'); q.onsuccess = () => ok(q.result); q.onerror = q.onblocked = () => { dbp = null; no(q.error || new Error('IndexedDB')); }; });
+  const dbDo = async (art, f) => { const b = await db(); return new Promise((ok, no) => { const t = b.transaction('titel', art), q = f(t.objectStore('titel')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error || new Error('IndexedDB')); }); };
+  const vollMelden = () => { if (!voll) { voll = true; api.full?.(); } };
+  const write = () => {
+    if (!dirty) return; clearTimeout(dirty); dirty = 0; rev++;
+    if (!gross) {
+      const t = JSON.stringify(items); let da = false;
+      if (t.length < GROSS || !self.indexedDB) try { localStorage.setItem(key('items'), t); da = true; } catch {}
+      if (!da) { if (!self.indexedDB) { put('queue', queue); put('base', base); return vollMelden(); } gross = true; localStorage.removeItem(key('items')); put('db', 1); }
+    }
+    if (gross) { const k = key('items'), o = { items, since }; put('offen', Object.fromEntries(Object.keys(queue).map(id => [id, items[id] || null]))); dbDo('readwrite', s => s.put(o, k)).catch(vollMelden); }
+    /* Bei großen Regalen liest nur eine ältere Fassung der App diesen Zeitstempel. Mit einem uralten Datum holt sie alles neu, statt Titel zu vermissen. */
+    put('queue', queue); put('base', base); put('since', gross ? '2000-01-01T00:00:00Z' : since);
+  };
   const later = () => { if (!dirty) dirty = setTimeout(() => (window.requestIdleCallback || (f => f()))(write, { timeout: 400 }), 350); };
   addEventListener('pagehide', write);
   document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
   const isMeta = id => id.startsWith('meta-');
   const emit = () => listen({ items: Object.fromEntries(Object.entries(items).filter(([id]) => !isMeta(id))), pending: Object.keys(queue).length, offline: failed > 0 });
 
-  function load() { items = read('items', {}); queue = read('queue', {}); base = read('base', {}); since = read('since', ''); heal = !!since && !read('voll', 0); }
+  function load() { queue = read('queue', {}); base = read('base', {}); /* Titel in localStorage trotz „db“: Eine ältere Fassung der App hat danach geschrieben, dann gilt ihr Stand */ gross = !!read('db', 0) && localStorage.getItem(key('items')) === null; if (gross) return loadDb(); items = read('items', {}); since = read('since', ''); heal = !!since && !read('voll', 0); }
+  /* Fehlt die Ablage oder antwortet sie nicht, holt der Abgleich alles neu */
+  async function loadDb() {
+    const e = epoch, o = await Promise.race([dbDo('readonly', s => s.get(key('items'))), new Promise((_, no) => setTimeout(() => no(new Error('IndexedDB antwortet nicht')), 4000))]).catch(err => { console.warn(err?.message || err); return null; });
+    if (e !== epoch) return; items = o?.items || {}; since = o?.since || '';
+    for (const [id, x] of Object.entries(read('offen', {}))) if (queue[id]) { if (x) items[id] = x; else delete items[id]; }
+    heal = !!since && !read('voll', 0);
+  }
   /* Zwei Geräte ändern denselben Titel: jede Angabe einzeln vergleichen, damit keins das andere überschreibt.
      base ist der letzte Stand vom Server, bevor hier etwas geändert wurde. */
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -73,7 +98,7 @@ window.Store = (() => {
     /* heal: einmal je Gerät alles holen, falls beim ersten Laden vor Update 53 ein Titel durchgefallen ist */
     if (!from) { heal = false; put('voll', 1); }
     /* Der Zeitstempel darf nie vor den Titeln auf dem Gerät stehen, sonst fehlten sie nach einem Abbruch */
-    if (changed || Object.keys(queue).length) later(); else if (since !== from0 && !dirty) put('since', since);
+    if (changed || Object.keys(queue).length) later(); else if (since !== from0 && !dirty) { if (gross) later(); else put('since', since); }
     return changed;
   }
   async function sync() {
@@ -90,13 +115,13 @@ window.Store = (() => {
     if (data && user) { const o = Object.fromEntries(data.map(r => [r.key, r.value.trim()])); put('keys', o); Object.assign(window.Api.keys, o); }
   }
   async function start(u) {
-    write(); epoch++; fresh = !cloud; user = u; items = {}; queue = {}; base = {}; since = ''; failed = 0; load();
+    write(); epoch++; fresh = !cloud; user = u; items = {}; queue = {}; base = {}; since = ''; failed = 0; const e = epoch, w = load(); if (w) { await w; if (e !== epoch) return; }
     const k = appKeys().catch(() => {});
     if (cloud && u && !since) { await Promise.race([sync(), new Promise(r => setTimeout(r, 8000))]); await Promise.race([k, new Promise(r => setTimeout(r, 3000))]); } else sync();
     emit();
   }
   /* Abmelden: alles von diesem Gerät entfernen */
-  function wipe() { clearTimeout(dirty); dirty = 0; for (const k of ['items', 'queue', 'base', 'since', 'voll', 'keys', 'antworten']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
+  function wipe() { clearTimeout(dirty); dirty = 0; if (read('db', 0)) { const k = key('items'); dbDo('readwrite', s => s.delete(k)).catch(() => {}); } gross = false; for (const k of ['items', 'queue', 'base', 'since', 'voll', 'keys', 'antworten', 'db', 'offen']) localStorage.removeItem(key(k)); clearTimeout(timer); user = null; epoch++; items = {}; queue = {}; base = {}; since = ''; }
   const fail = e => { throw Object.assign(new Error(e.message), { code: e.code || e.name, status: e.status }); };
 
   let coverNo = 0; // bis dahin die Zwischenstelle für Cover nicht fragen
@@ -125,6 +150,8 @@ window.Store = (() => {
 
   const api = {
     cloud, get user() { return user; }, save, sync,
+    /* für die Widgets der iPhone-App: alle Einträge und eine Zahl, die bei jeder Änderung steigt */
+    get alles() { return items; }, get rev() { return rev; },
     /* true, sobald in dieser Sitzung einmal der Stand vom Server da war */
     get fresh() { return fresh; },
     /* noch nicht gesendete Änderungen */

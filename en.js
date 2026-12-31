@@ -33,6 +33,8 @@ Neue und angekündigte Bücher viel gelesener Autorinnen und Autoren, keine Verk
 Deutschen Nationalbibliothek => German National Library
 , Reihenfolge nach Aufrufen in der => , ordered by views on
 # ansehen => View #
+Platz für sehr große Regale => Room for very large shelves
+Auch mit mehreren Tausend Titeln passt alles aufs Gerät. => Even with several thousand titles, everything fits on your device.
 Jahre am Regal => Years on the shelf
 Die Schilder überdecken sich nicht mehr. => The year labels no longer overlap.
 Herz für Nachrichten => Hearts for messages
@@ -135,6 +137,7 @@ Dieses Buch bei Open Library ansehen => View this book on Open Library
 # bei Apple Books => # on Apple Books
 # bei Open Library => # on Open Library
 # bei TMDB => # on TMDB
+Buchdaten von der Deutschen Nationalbibliothek, Cover von => Book data from the German National Library, covers from
 Buchdaten von der Deutschen Nationalbibliothek und Apple Books, Cover von => Book data from the German National Library and Apple Books, covers from
 Bücher: Deutsche Nationalbibliothek, => Books: German National Library,
 , Wikipedia (CC BY-SA) und Wikidata. Daten und Bilder von => , Wikipedia (CC BY-SA) and Wikidata. Data and images from

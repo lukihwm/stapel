@@ -149,7 +149,7 @@ window.Api = (() => {
      Ohne sie reichen die beiden anderen Quellen. */
   const APPLE = !/iPhone|iPod/.test(navigator.userAgent);
   let relay = null, relayNew = null;
-  const shopOn = () => APPLE || !!relay;
+  const shopOn = () => !self.STAPEL_OHNE_SHOP && (APPLE || !!relay);
   const shopGet = (term, n, timeout) => APPLE
     ? get(`https://itunes.apple.com/search?country=de&media=ebook&limit=${n}&term=${encodeURIComponent(term)}`, { timeout })
     : relay(term, n);
@@ -1151,7 +1151,7 @@ window.Api = (() => {
     apart, similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
     best: bestScreen, streams, englishText,
-    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, genreFor, newsFor: g => !!LESE[g], newBooks, newGenre, newTop, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, isShop, isGoogle, pic, picNow, picKey, isbnIn, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
+    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, get needRelay() { return !APPLE && !self.STAPEL_OHNE_SHOP; }, setRelay: (f, g) => { relay = f; relayNew = g; }, genreFor, newsFor: g => !!LESE[g], newBooks, newGenre, newTop, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, isShop, isGoogle, pic, picNow, picKey, isbnIn, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/^(https:\/\/books\.google\.com\/.*&zoom=2)(&w=\d+)?$/, '$1&w=800'),
   };
