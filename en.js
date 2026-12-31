@@ -33,6 +33,15 @@ Neue und angekündigte Bücher viel gelesener Autorinnen und Autoren, keine Verk
 Deutschen Nationalbibliothek => German National Library
 , Reihenfolge nach Aufrufen in der => , ordered by views on
 # ansehen => View #
+Auf Empfehlungen antworten => Reply to recommendations
+Die Sprechblase an einer Empfehlung öffnet das Gespräch, der Titel hängt schon dran. => The speech bubble on a recommendation opens the chat with the title already attached.
+Alle Titel im Block => All titles in a group
+Trägt jemand viel auf einmal ein, zeigt ein Tipp die Cover mit Sternen. => When someone adds a lot at once, a tap shows the covers with stars.
+Kurzrezensionen einzeln => Short reviews on their own
+Sie gehen in den Neuigkeiten nicht mehr in einem Block unter. => They no longer get lost in a group in the news.
+Im Chat antworten => Reply in chat
+Antwort auf die Empfehlung => Reply to the recommendation
+Titel entfernen => Remove title
 Ruhigeres Regal => A calmer shelf
 Kein Sprung beim Start, und die Bücher stellen sich nicht mehr bei jedem Wechsel auf. => No jump at launch, and the books no longer line up again on every switch.
 Cover sofort da => Covers right away

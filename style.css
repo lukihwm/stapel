@@ -6021,3 +6021,101 @@ h2 select#gy,
 .lzq { display: grid; place-items: center; aspect-ratio: 2/3; border-radius: 5px; background: var(--field); font-style: normal; font-size: 20px; }
 .lz .plus:not(.ok) { box-shadow: inset 0 0 0 2px var(--line); background: none; }
 .lzf { display: grid; gap: 10px; margin-top: 22px; }
+
+/* Block in den Neuigkeiten: Pfeil und Reihe zum Wischen (ab Update 82) */
+.fdz > .i {
+  align-self: center;
+  width: 20px;
+  height: 20px;
+  color: var(--mut);
+  transform: rotate(90deg);
+  transition: transform 0.24s;
+}
+.fdz[aria-expanded='true'] > .i {
+  transform: rotate(-90deg);
+}
+.fdr {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 76px;
+  margin: 2px -20px 0;
+  padding: 0 20px 0 76px;
+}
+.fdr::-webkit-scrollbar {
+  display: none;
+}
+.fdr > button {
+  flex: none;
+  width: 80px;
+  scroll-snap-align: start;
+  text-align: start;
+}
+.fdr .st {
+  display: block;
+  margin-top: 8px;
+  font-size: 15px;
+}
+.fdr > .fdm {
+  height: 120px;
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--mut);
+  font-weight: 600;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fdz > .i {
+    transition: none;
+  }
+}
+/* auf eine Empfehlung antworten (ab Update 82) */
+.rcb {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.rcb > button {
+  width: 44px;
+  height: 44px;
+  margin: -6px -8px -6px 0;
+  display: grid;
+  place-items: center;
+  color: var(--mut);
+}
+.rcb .i {
+  width: 23px;
+  height: 23px;
+}
+.chr {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 44px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px 0 20px;
+  border-top: 1px solid var(--line);
+}
+#chr:not(:empty) + #chf {
+  border-top: 0;
+}
+.chr > span:not(.cv) > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chr strong {
+  font-weight: 600;
+}
+.chr button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--mut);
+}

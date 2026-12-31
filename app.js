@@ -267,6 +267,8 @@
     chats: undefined,
     tk: {},
     cd: {},
+    ca: {}, // Titel einer Empfehlung, der an der nächsten Nachricht hängt, je Freund
+    fz: {}, // offene Blöcke in den Neuigkeiten
     wr: {},
     /* Lesepartner je eigenes Buch, null heißt: SQL zu Update 57 fehlt */
     mit: {},
@@ -335,13 +337,22 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '31.12.2026, 14:06 Uhr';
+  const VERSION = '31.12.2026, 14:40 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 82,
+      d: '2026-12-31',
+      l: [
+        ['talk', 'Auf Empfehlungen antworten', 'Die Sprechblase an einer Empfehlung öffnet das Gespräch, der Titel hängt schon dran.'],
+        ['people', 'Alle Titel im Block', 'Trägt jemand viel auf einmal ein, zeigt ein Tipp die Cover mit Sternen.', 'klein'],
+        ['edit', 'Kurzrezensionen einzeln', 'Sie gehen in den Neuigkeiten nicht mehr in einem Block unter.', 'klein'],
+      ],
+    },
     {
       n: 81,
       d: '2026-12-31',
@@ -3157,16 +3168,20 @@
     }
     return g;
   }
+  /* Zeile je Person, die empfohlen hat, mit Sprechblase zum Antworten im Gespräch (ab Update 82).
+     S.chats ist null, wenn die Datenbank keine Nachrichten kennt. */
+  const recBy = (r, v) =>
+    `<span class="rcb"><span class="sm">${v} <b>${esc(r.name)}</b>${r.note ? `: ${zit(r.note)}` : ''}</span>${S.chats === null || !r.from ? '' : `<button data-a="rcto" data-v="${esc(r.id)}" aria-label="Im Chat antworten">${ico('talk')}</button>`}</span>`;
   const recCard = (g) => {
     const h = has(g.x),
       v = g.by[0].id;
-    return `<div class="rc"><button data-a="rcopen" data-v="${v}" aria-label="${tt(g.x)} ansehen">${cover(h || g.x)}</button><div><button class="rt" data-a="rcopen" data-v="${v}"><strong>${tt(g.x)}</strong>${g.x.author ? `<span class="mut sm">${esc(g.x.author)}</span>` : ''}</button>${g.by.map((r) => `<span class="sm">von <b>${esc(r.name)}</b>${r.note ? `: ${zit(r.note)}` : ''}</span>`).join('')}${h ? `<span class="mut sm">Steht schon bei dir: ${esc(TX(label(h)))}</span>` : ''}<span class="rb">${h ? `<button class="btn s" data-a="recyes" data-v="${v}">Alles klar</button>` : `<button class="btn" data-a="recyes" data-v="${v}">Merken</button><button class="btn s" data-a="recno" data-v="${v}">Nein danke</button>`}</span></div></div>`;
+    return `<div class="rc"><button data-a="rcopen" data-v="${v}" aria-label="${tt(g.x)} ansehen">${cover(h || g.x)}</button><div><button class="rt" data-a="rcopen" data-v="${v}"><strong>${tt(g.x)}</strong>${g.x.author ? `<span class="mut sm">${esc(g.x.author)}</span>` : ''}</button>${g.by.map((r) => recBy(r, 'von')).join('')}${h ? `<span class="mut sm">Steht schon bei dir: ${esc(TX(label(h)))}</span>` : ''}<span class="rb">${h ? `<button class="btn s" data-a="recyes" data-v="${v}">Alles klar</button>` : `<button class="btn" data-a="recyes" data-v="${v}">Merken</button><button class="btn s" data-a="recno" data-v="${v}">Nein danke</button>`}</span></div></div>`;
   };
   /* dieselbe Empfehlung auf der Seite des Titels */
   const recNote = (x) => {
     const g = recGroups().find((q) => same(q.x, x));
     return g
-      ? `<div class="rc one"><div>${g.by.map((r) => `<span class="sm">Empfohlen von <b>${esc(r.name)}</b>${r.note ? `: ${zit(r.note)}` : ''}</span>`).join('')}<span class="rb"><button class="btn" data-a="recyes" data-v="${g.by[0].id}">Merken</button><button class="btn s" data-a="recno" data-v="${g.by[0].id}">Nein danke</button></span></div></div>`
+      ? `<div class="rc one"><div>${g.by.map((r) => recBy(r, 'Empfohlen von')).join('')}<span class="rb"><button class="btn" data-a="recyes" data-v="${g.by[0].id}">Merken</button><button class="btn s" data-a="recno" data-v="${g.by[0].id}">Nein danke</button></span></div></div>`
       : '';
   };
   const recView = (kind) => {
@@ -3346,6 +3361,13 @@
   };
   /* Platzhalter in der Form der Seite, damit beim Laden nichts springt */
   const skel = () => `<div class="sk" role="status"><span class="nur">Wird geladen</span>${'<p><i></i><span></span><b></b></p>'.repeat(4)}</div>`;
+  /* Block „hat 9 Titel eingetragen“: Ein Tipp öffnet darunter eine Reihe zum Wischen (ab Update 82). S.fz merkt sich, was offen ist,
+     je Person und Stunde, bis zum nächsten Start. Mehr als 20 Titel liefert die Datenbank nicht, der Rest steht auf der Seite der Person. */
+  const fzKey = (e) => e.from + '|' + e.at.slice(0, 13);
+  const feedRow = (e, i) =>
+    `<div class="fdr" id="fdr${i}" role="group" aria-label="${e.n} Titel">${e.xs
+      .map(({ x, r, k }, j) => `<button data-a="${k && S.items[k] ? 'go' : 'open'}" data-v="${k && S.items[k] ? 't-' + esc(k) : `feed:${i}:${j}`}" aria-label="${tt(x)}">${cover(x)}${r ? stars(r) : ''}</button>`)
+      .join('')}${e.n > e.xs.length ? `<button class="fdm" data-a="${e.me ? 'go' : 'friend'}" data-v="${e.me ? 'regal' : esc(e.from)}" aria-label="Alle ansehen"><span class="num">+${e.n - e.xs.length}</span></button>` : ''}</div>`;
   const feedView = () => {
     const l = S.feed;
     if (!l) return S.err.feed ? `<p class="note">${esc(TX(S.err.feed))}</p>` : skel();
@@ -3361,8 +3383,10 @@
           t = e.x && tt(e.x),
           re = e.x && e.rn != null,
           hs = !e.me && e.x && e.likes != null && !re,
-          own = e.me && e.x && S.items[e.key];
-        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb" data-a="${own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq">${zit(e.t)}</span>` : ''}${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}</span>${e.x ? cover(e.x) : ''}</button>${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
+          own = e.me && e.x && S.items[e.key],
+          bl = e.xs?.length ? fzKey(e) : '',
+          auf = bl && S.fz[bl];
+        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb${bl ? ' fdz' : ''}"${bl ? ` aria-expanded="${!!auf}"` : ''} data-a="${bl ? 'fdz' : own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${bl ? esc(bl) : own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq">${zit(e.t)}</span>` : ''}${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}</span>${e.x ? cover(e.x) : bl ? ico('next') : ''}</button>${auf ? feedRow(e, i) : ''}${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
       })
       .join('')}${m.length > (S.fdn || 20) ? '<p style="margin-top:20px"><button class="btn s w" data-a="fdmore">Mehr anzeigen</button></p>' : ''}`;
   };
@@ -3505,8 +3529,16 @@
   const chatView = (id) => {
     const n = chatName(id);
     if (S.chats === null || (S.friends && S.chats && !n)) return null;
-    return `<div class="cha" id="cha"><div class="chk"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button>${n ? `<button class="chp" data-a="chfr" data-v="${esc(id)}" aria-label="Seite von ${esc(n)}">${avatar(n)}<h1>${esc(n)}</h1></button>` : ''}</div><div class="chl" id="chl" role="log" aria-label="Nachrichten"></div><form id="chf" class="ein"><button type="button" class="rund" data-a="chtit" aria-label="Titel schicken">${ico('plus')}</button><textarea id="cht" rows="1" maxlength="2000" placeholder="Nachricht" aria-label="Nachricht"></textarea><button class="rund sw" aria-label="Senden">${ico('send')}</button></form></div>`;
+    return `<div class="cha" id="cha"><div class="chk"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button>${n ? `<button class="chp" data-a="chfr" data-v="${esc(id)}" aria-label="Seite von ${esc(n)}">${avatar(n)}<h1>${esc(n)}</h1></button>` : ''}</div><div class="chl" id="chl" role="log" aria-label="Nachrichten"></div><div id="chr"></div><form id="chf" class="ein"><button type="button" class="rund" data-a="chtit" aria-label="Titel schicken">${ico('plus')}</button><textarea id="cht" rows="1" maxlength="2000" placeholder="Nachricht" aria-label="Nachricht"></textarea><button class="rund sw" aria-label="Senden">${ico('send')}</button></form></div>`;
   };
+  /* angehängter Titel über dem Eingabefeld. Er wird einzeln gezeichnet, damit die Hülle gleich bleibt und die Tastatur offen. */
+  function chAn() {
+    const e = $('#chr'),
+      x = S.ca[chatId()];
+    if (!e) return;
+    e.innerHTML = x ? HTML(`<div class="chr">${cover(x)}<span><span class="mut sm">Antwort auf die Empfehlung</span><strong>${tt(x)}</strong></span><button data-a="chrx" aria-label="Titel entfernen">${ico('x')}</button></div>`) : '';
+    chFit();
+  }
   const chGet = (id) => (S.tk[id] ??= { list: null, more: false, stamp: '', out: [] });
   /* lk: Hat die Nachricht ein Herz vom anderen? undefined heißt: Das SQL zu Update 75 fehlt, dann gibt es keine Herzen. */
   const chMsg = (m) => ({ lk: 'like' in m ? m.like === true : undefined, id: String(m.id), me: m.me === true, t: rvClean(String(m.text || '')), at: String(m.at), x: m.card?.title ? { ...safeCard(m.card), rating: Math.max(0, Math.min(5, +m.card.rating || 0)) } : null });
@@ -3637,7 +3669,12 @@
     f.value = '';
     delete S.cd[id];
     grown(f);
-    chSend(id, chNeu(t));
+    const x = S.ca[id];
+    delete S.ca[id];
+    if (!x) return chSend(id, chNeu(t));
+    chAn();
+    const c = cardOf(x);
+    chSend(id, chNeu(t, { ...safeCard(c), rating: 0 }, c));
   }
   /* Titel aus dem eigenen Regal schicken */
   const cardOf = (x) => {
@@ -3857,7 +3894,21 @@
                   }
                 : {}),
               ...(r.kind === 'many'
-                ? {}
+                ? {
+                    /* Titel des Blocks (ab SQL zu Update 82): x Karte, r Sterne, k Kennung bei eigenen */
+                    ...(Array.isArray(r.items) && r.items.length
+                      ? {
+                          xs: r.items
+                            .filter((c) => c?.title)
+                            .slice(0, 20)
+                            .map((c) => ({
+                              x: strip2({ ...safeCard(c), isbn: /^[\dX]{10,13}$/.test(c.isbn || '') ? c.isbn : undefined }),
+                              r: Math.max(0, Math.min(5, +c.rating || 0)),
+                              ...(r.me === true && c.key ? { k: String(c.key) } : {}),
+                            })),
+                        }
+                      : {}),
+                  }
                 : {
                     x: strip2({ ...safeCard(r.card), isbn: /^[\dX]{10,13}$/.test(r.card.isbn || '') ? r.card.isbn : undefined }),
                     rating: Math.max(0, Math.min(5, +r.card.rating || 0)),
@@ -5316,7 +5367,7 @@
         (ae.id
           ? '#' + CSS.escape(ae.id)
           : ae.dataset?.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`),
-      rowx = cur === r ? [...app.querySelectorAll('.row,.chips,.rcs,.fro,.nowr')].map((e) => [e.id, e.scrollLeft]) : [];
+      rowx = cur === r ? [...app.querySelectorAll('.row,.chips,.rcs,.fro,.nowr,.fdr')].map((e) => [e.id, e.scrollLeft]) : [];
     const first = cur !== r;
     /* nach dem Wischen steht die Seite schon da: ihre Elemente übernehmen, ohne Einblenden und Hochzählen */
     /* War das Regal seit dem Start schon zu sehen, steht es beim Zurückkommen einfach da (ab Update 81) */
@@ -5352,7 +5403,7 @@
     else barSet(barOff);
     lastY = scrollY;
     /* Reihen behalten ihre Position, nur neue ähnliche Titel beginnen links */
-    app.querySelectorAll('.row,.chips,.rcs,.fro,.nowr').forEach((e, i) => {
+    app.querySelectorAll('.row,.chips,.rcs,.fro,.nowr,.fdr').forEach((e, i) => {
       if (rowx[i]?.[1] && rowx[i][0] === e.id && !(simNew && e.id === 'simr')) e.scrollLeft = rowx[i][1];
     });
     if (/^chat-/.test(r)) {
@@ -5360,6 +5411,7 @@
       if (S.chats === undefined) loadChats();
       $('#cht').value = S.cd[chatId()] || '';
       grown($('#cht'));
+      chAn();
       chPaint('ende');
       chFit();
       chLoad();
@@ -6204,6 +6256,7 @@
           l
             .map((r) => ({
               id: r.id,
+              from: String(r.from || ''),
               name: String(r.name || '').slice(0, 40),
               note: String(r.note || '').slice(0, 200),
               card: safeCard(r.card),
@@ -6716,7 +6769,8 @@
       up(v);
     },
     open(v) {
-      const [s, i] = v.split(':'),
+      const [s, i0, j0] = v.split(':'),
+        i = j0 ?? i0,
         { x } = curItem();
       const l = {
         res: S.res,
@@ -6724,7 +6778,7 @@
         ch: chart()?.list,
         fnow: S.friends?.find((f) => f.id === S.fr)?.now,
         fdone: S.friends?.find((f) => f.id === S.fr)?.done,
-        feed: S.feed?.map((e) => e.x),
+        feed: j0 ? S.feed?.[i0]?.xs?.map((e) => e.x) : S.feed?.map((e) => e.x),
         fall: S.fa && S.fl[S.fr + S.fa.kind]?.list,
         fsh: s === 'fsh' ? friendBooks(S.friends.find((f) => f.id === S.fr)) : 0,
         next: s === 'next' ? nextParts(S.kind) : 0,
@@ -6733,7 +6787,7 @@
         per: S.per[route()]?.list,
       }[s];
       if (l?.[i]) {
-        const who = s === 'feed' ? S.feed[i].from : S.fr,
+        const who = s === 'feed' ? S.feed[i0].from : S.fr,
           r = s[0] === 'f' && S.rvs?.find((r) => r.from === who && rvFits(l[i], r))?.k;
         open(s[0] === 'f' ? mineFrom(l[i]) : l[i]);
         /* go() zeichnet erst mit dem Wechsel der Adresse, bis dahin steht hier schon, wessen Text zuerst kommt */
@@ -7801,6 +7855,29 @@
       fx = 1;
       render();
     },
+    fdz(v) {
+      const auf = !S.fz[v],
+        reihe = () => document.querySelector(`[data-a="fdz"][data-v="${CSS.escape(v)}"]`)?.parentElement.querySelector('.fdr'),
+        gleit = (e, zu) => {
+          const h = e.offsetHeight + 'px',
+            a = { height: 0, marginTop: 0, opacity: 0 },
+            b = { height: h, opacity: 1 };
+          return e.animate(zu ? [b, a] : [a, b], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        },
+        ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches;
+      if (auf) {
+        S.fz[v] = 1;
+        render();
+        if (reihe() && !ruhig) gleit(reihe());
+        return;
+      }
+      delete S.fz[v];
+      const e = reihe();
+      if (!e || ruhig) return render();
+      e.previousElementSibling.setAttribute('aria-expanded', 'false');
+      const g = gleit(e, true);
+      g.onfinish = g.oncancel = () => render(true);
+    },
     fdmore() {
       S.fdn = (S.fdn || 20) + 30;
       render();
@@ -7835,6 +7912,17 @@
     rcopen(v) {
       const g = recGroups().find((q) => q.by.some((r) => r.id === v));
       if (g) open({ ...g.x });
+    },
+    rcto(v) {
+      const e = S.recIn?.find((r) => r.id === v);
+      if (!e) return;
+      S.ca[e.from] = e.card;
+      go('chat-' + e.from);
+    },
+    chrx() {
+      delete S.ca[chatId()];
+      chAn();
+      $('#cht')?.focus();
     },
     recyes(v) {
       /* auf der Seite des Titels: dort bleiben, der Titel kommt auf den Merkzettel */
@@ -9966,6 +10054,8 @@
     S.re = false;
     S.tk = {};
     S.cd = {};
+    S.ca = {};
+    S.fz = {};
     S.wr = {};
     S.aw = null;
     S.find = null;
