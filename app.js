@@ -313,7 +313,7 @@
     /* wen ich blockiert habe. null heißt: das SQL dazu fehlt, dann gibt es Melden und Blockieren nicht */
     bl: null,
     per: {},
-    ch: { book: 'sold', film: 'top', series: 'tops' },
+    ch: { book: 'pop', film: 'top', series: 'tops' },
     cg: '',
     charts: {},
     goals: {},
@@ -335,13 +335,23 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '31.12.2026, 00:15 Uhr';
+  const VERSION = '31.12.2026, 09:16 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 77,
+      d: '2026-12-31',
+      l: [
+        ['rank', 'Neu und gefragt', 'Neue Bücher viel gelesener Autoren, unter „Entdecken“, „Bestenliste“.'],
+        ['book', 'Regal auf Englisch', 'Auf den Buchrücken stand „undefined“, das ist behoben.', 'klein'],
+        ['star', 'Dein Jahr 2026 im Rückblick', 'Im Januar zeigt Stapel noch das alte Jahr.', 'klein'],
+        ['find', '„Neu für dich“ genauer', 'Neuerscheinungen kommen jetzt von der Deutschen Nationalbibliothek.', 'klein'],
+      ],
+    },
     { n: 76, d: '2026-12-31', l: [['books', 'Jahre am Regal', 'Die Schilder überdecken sich nicht mehr.', 'klein']] },
     {
       n: 75,
@@ -1537,14 +1547,14 @@
       put(
         t,
         (at) =>
-          `${y && (jp[rows.length - 1] ||= []).push({ at, y }) ? '\u0001' : ''}<button class="sp" ${o.fr ? `data-a="fsp" data-v="${i}" aria-label="${tt(x)}, ${esc(x.author)}"` : tid(x)} style="--t:${k.ink};--i:${Math.min(n++, 26)};width:${t}px;height:${h}px;padding-top:${k.pt}px;background:${rkCss(k, t, h)}"><b lang="${LG ? 'en' : 'de'}" style="font:${k.w} ${k.fs.toFixed(1)}px/${k.lh} '${k.f}','Hanken Grotesk',sans-serif;letter-spacing:0;white-space:nowrap${/[\u2e80-\u9fff\uac00-\ud7ff\uff00-\uffef]/.test(k.z.join('')) ? '' : ';text-orientation:sideways'}">${k.z.map(esc).join('<br>')}</b></button>`,
+          `${y && (jp[rows.length - 1] ||= []).push({ at, y }) ? '\u0005' : ''}<button class="sp" ${o.fr ? `data-a="fsp" data-v="${i}" aria-label="${tt(x)}, ${esc(x.author)}"` : tid(x)} style="--t:${k.ink};--i:${Math.min(n++, 26)};width:${t}px;height:${h}px;padding-top:${k.pt}px;background:${rkCss(k, t, h)}"><b lang="${LG ? 'en' : 'de'}" style="font:${k.w} ${k.fs.toFixed(1)}px/${k.lh} '${k.f}','Hanken Grotesk',sans-serif;letter-spacing:0;white-space:nowrap${/[\u2e80-\u9fff\uac00-\ud7ff\uff00-\uffef]/.test(k.z.join('')) ? '' : ';text-orientation:sideways'}">${k.z.map(esc).join('<br>')}</b></button>`,
       );
     });
     if (l.length === (o.all ?? l.length)) deko(l.length);
     return `<div class="wood h${w}${big > 1 ? ' gr' : ''}">${rows
       .map((r, i) => {
         const s = jp[i] ? schilder(jp[i], ein - 3, ein + W + 10) : [];
-        return `<div class="hr">${r.join('').replace(/\u0001/g, () => s.shift())}</div>`;
+        return `<div class="hr">${r.join('').replace(/\u0005/g, () => s.shift())}</div>`;
       })
       .join('')}</div>`;
   }
@@ -1592,6 +1602,11 @@
   }
   const bisM = (m) => (LG ? 'to ' : 'bis ') + MON[m - 1];
   const stSatz = (l) => `${l.length === 1 ? '1 Buch' : `${nf(l.length)} Bücher`}, ${nf(l.reduce((a, x) => a + pgs(x), 0))} Seiten`;
+  /* Neues Jahr, noch nichts beendet: mit einem Tipp zum letzten Jahr */
+  const altJ = () => {
+    const j = String(S.year - 1);
+    return S.year === String(GY()) && list().some((x) => x.type === 'book' && x.status === 'done' && x.finished?.startsWith(j)) ? `<br><button class="btn s" data-a="year" data-v="${j}">${j} ansehen</button>` : '';
+  };
   function stView() {
     rkLoad();
     liegVor = -1;
@@ -1604,7 +1619,7 @@
       mehr = l.length - zeig.length,
       n = Math.min(zeig.length, STN);
     if (!l.length)
-      return `<div class="empty">${S.year === 'all' ? 'Dein Stapel ist noch leer.' : `Dein Stapel ${S.year} ist noch leer.`}<br><button class="btn" data-a="newt">Buch hinzufügen</button></div>`;
+      return `<div class="empty">${S.year === 'all' ? 'Dein Stapel ist noch leer.' : `Dein Stapel ${S.year} ist noch leer.`}<br><button class="btn" data-a="newt">Buch hinzufügen</button>${altJ()}</div>`;
     let ms = '';
     if (!mehr) for (let c = 0; c <= z + 4; c += 5) if (f > 4 || !(c % 10)) ms += `<i class="${c % (f > 4 ? 10 : 20) ? '' : 'zehn'}" style="bottom:${(c * f).toFixed(1)}px"></i>${c % (f > 4 ? 10 : 20) || !c ? '' : `<em style="bottom:${(c * f).toFixed(1)}px">${c}</em>`}`;
     const s = Math.min(70, 800 / n);
@@ -2004,20 +2019,30 @@
     const [g0, ...g1] = favs(k);
     if (g0) l.splice(3, 0, g0);
     l.push(...g1);
-    return l.filter((e) => (k === 'book' && m[e.key]?.v !== 2) || !(Date.now() - (m[e.key]?.at || 0) < 6 * 864e5));
+    return l.filter((e) => (k === 'book' && m[e.key]?.v !== 3) || !(Date.now() - (m[e.key]?.at || 0) < 6 * 864e5));
+  };
+  /* Erscheinen: dm heißt nur der Monat ist bekannt, dj nur das Jahr */
+  const wann = (y) => {
+    const d = y.date || '',
+      t = today();
+    if (y.dj) return d.slice(0, 4) > t.slice(0, 4) ? (LG ? 'announced for ' : 'angekündigt für ') + d.slice(0, 4) : (LG ? 'published in ' : 'erschienen ') + d.slice(0, 4);
+    if (!y.dm) return (d > t ? 'ab ' : 'seit ') + dd(d);
+    const w = MON[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4),
+      a = d.slice(0, 7),
+      b = t.slice(0, 7);
+    return LG ? (a > b ? 'from ' : a < b ? 'since ' : 'in ') + w : (a > b ? 'ab ' : a < b ? 'seit ' : 'im ') + w;
   };
   function news(k) {
     const m = newsAll(),
       from = Api.inDays(-210),
-      t = today(),
-      when = (d) => (d > t ? 'ab ' : 'seit ') + dd(d),
+      when = (d) => wann({ date: d }),
       own = k === 'book' ? list().flatMap((x) => (x.type === k ? [x.title] : [])) : [],
       out = [];
     for (const e of liked(k))
       for (const y of m[e.key]?.l || []) {
         if (!(y.date > from) || (k === 'book' && (Api.foreign(y.title) || Api.bundle(y.title, own)))) continue;
         if (k !== 'series') {
-          if (!has(y) && !Api.study(y)) out.push({ ...y, reason: KEEP(y.author) + ', ' + when(y.date) });
+          if (!has(y) && !Api.study(y)) out.push({ ...y, reason: KEEP(y.author) + ', ' + wann(y) });
           continue;
         }
         const x = e.x,
@@ -2041,7 +2066,7 @@
       ),
       mehr = [];
     for (let i = 0; i < 14; i++)
-      for (const g of gs) if (g[i]) mehr.push({ ...g[i], reason: KEEP(g[i].author || TX(g[i].genre)) + ', ' + when(g[i].date) });
+      for (const g of gs) if (g[i]) mehr.push({ ...g[i], reason: KEEP(g[i].author || TX(g[i].genre)) + ', ' + wann(g[i]) });
     return [...out.sort((a, b) => gap(a) - gap(b)).slice(0, 15), ...mehr].filter((y) => {
       const q = kt(y.title);
       return !seen.has(q) && seen.add(q);
@@ -2132,7 +2157,7 @@
     'Daten und Bilder von <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Diese App nutzt die TMDB-Schnittstelle, wird von TMDB aber weder unterstützt noch geprüft.';
 
   const CH = {
-    book: [...(Store.cloud ? [['sold', 'Meistgekauft']] : []), ['pop', 'Gerade beliebt'], ['sp', 'SPIEGEL']],
+    book: [['pop', 'Gerade beliebt'], ['neu', 'Neu und gefragt'], ['sp', 'SPIEGEL']],
     film: [['top', 'Top 250']],
     series: [['tops', 'Top 250']],
   };
@@ -2713,7 +2738,8 @@
     const l = KS.filter((k) => f.year?.[k] || f.goals?.[k]).map((k) =>
       f.goals?.[k] ? `${f.year?.[k] || 0} von ${f.goals[k]} ${knd(k)}` : `${f.year[k]} ${kn(k, f.year[k])}`,
     );
-    return l.length ? `${l.join(', ')} in ${GY()}` : `${GY()} noch nichts beendet`;
+    const y = S.frJ || GY();
+    return l.length ? `${l.join(', ')} in ${y}` : `${y} noch nichts beendet`;
   };
   /* Avatar: farbiger Kreis mit Anfangsbuchstabe, die Farbe ergibt sich aus dem Namen */
   const AVC = ['#a9d3ff', '#ffc4d2', '#aee6bd', '#ffe9a3', '#ffc9a8', '#a5e5df', '#d8c8ff', '#c3d0ff', '#f7c6ea', '#d3e6a4'];
@@ -4113,7 +4139,7 @@
     )
     .join('')}</div>
   ${hint ? `<p class="mut sm" style="margin-top:12px">${hint}</p>` : ''}
-  ${!all && P.length ? `<button class="wrap" data-a="recap"><span>Dein Jahr ${S.year} im Rückblick</span>${ico('next')}</button>` : ''}
+  ${((j) => (j ? `<button class="wrap" data-a="recap" data-v="${j}"><span>Dein Jahr ${j} im Rückblick</span>${ico('next')}</button>` : ''))(+S.year === Y && rueckJ() !== S.year ? rueckJ() : !all && P.length ? S.year : '')}
   ${zg}
   <div class="cols"><section class="sec"><h2>Auf einen Blick</h2><div class="tiles num">${[
     [bk, 'book'],
@@ -4187,7 +4213,7 @@
       return auf
         ? `<button class="${c}" data-a="kmon" data-v="${ym}" aria-label="${n} ${S.year}, ${m.length} ${kn('book', m.length)}">${in_}</button>`
         : `<div class="${c}">${in_}</div>`;
-    }).join('')}</div><p class="mut" style="margin-top:24px">${J.length ? `${J.length} ${kn('book', J.length)} beendet. Tippe auf einen Monat, um die Tage zu sehen.` : `${S.year} noch kein Buch beendet.`}</p>${ohne ? `<p class="mut sm" style="margin-top:8px">${ohne === 1 ? '1 Buch ohne Datum fehlt hier.' : `${ohne} Bücher ohne Datum fehlen hier.`}</p>` : ''}`;
+    }).join('')}</div><p class="mut" style="margin-top:24px">${J.length ? `${J.length} ${kn('book', J.length)} beendet. Tippe auf einen Monat, um die Tage zu sehen.` : `${S.year} noch kein Buch beendet.`}</p>${J.length || !altJ() ? '' : `<p style="margin-top:14px">${altJ().replace('<br>', '')}</p>`}${ohne ? `<p class="mut sm" style="margin-top:8px">${ohne === 1 ? '1 Buch ohne Datum fehlt hier.' : `${ohne} Bücher ohne Datum fehlen hier.`}</p>` : ''}`;
   }
   function kalMonat(l) {
     const ym = S.kam,
@@ -4251,8 +4277,14 @@
   }`;
   }
 
+  /* Welches Jahr der Rückblick von selbst zeigt: im Januar das alte, danach das laufende, solange dort schon etwas steht */
+  const rueckJ = () => {
+    const y = GY(),
+      hat = (j) => list().some((x) => x.status === 'done' && x.finished?.startsWith(String(j)));
+    return String(hat(y - 1) && (new Date().getMonth() === 0 || !hat(y)) ? y - 1 : y);
+  };
   const recap = (open) => {
-    const y = S.ry || String(GY()),
+    const y = S.ry || rueckJ(),
       P = list()
         .filter((x) => x.status === 'done' && x.finished?.startsWith(y) && !(open && x.hidden))
         .sort((a, b) => (b.rating || 0) - (a.rating || 0)),
@@ -4426,7 +4458,7 @@
       row = (v, t, b = '', a = 'go') =>
         `<button class="kv mn" data-a="${a}" data-v="${v}"><span>${t}</span><b class="num">${b}</b>${ico('next')}</button>`;
     return `<div class="top"><button class="ic" data-a="up" data-v="${S.tab || 'regal'}" aria-label="Zurück">${ico('back')}</button><h1>Mehr</h1></div><div style="max-width:600px">
-  <div class="mg">${row('', 'Jahresrückblick', GY(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
+  <div class="mg">${row('', 'Jahresrückblick', rueckJ(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
   <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-letterboxd', 'Letterboxd importieren')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}${symOld() ? row('m-symbol', 'Neues Symbol holen') : ''}</div>
   <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('regal', 'Rundgang', '', 'tour')}${row('m-neues', 'Was ist neu')}${S.fb ? row('m-feedback', 'Feedback senden') : ''}${S.fb?.owner ? row('m-eingang', 'Feedback lesen', fbOpen().length || '') : ''}${row('m-quellen', 'Quellen')}${row('m-regeln', 'Regeln')}${row('m-kontakt', 'Kontakt und Datenschutz')}</div>
@@ -5378,6 +5410,18 @@
       .catch(() => {});
   }
   setTimeout(popAhead, 9000);
+  /* „Neu und gefragt“ (ab Update 77, Ersatz für „Meistgekauft“ von Apple): drei Tage gemerkt, je Gerät */
+  const neuKey = 'stapel-gefragt',
+    neuRead = () => {
+      try {
+        const m = JSON.parse(localStorage.getItem(neuKey) || 'null');
+        return m?.l?.length > 9 && Date.now() - m.at < 3 * 864e5 ? m : null;
+      } catch {
+        return null;
+      }
+    },
+    neuSrc = 'Neue und angekündigte Bücher viel gelesener Autorinnen und Autoren, keine Verkaufszahlen. Titel von der <a href="https://www.dnb.de" target="_blank" rel="noopener">Deutschen Nationalbibliothek</a>, Reihenfolge nach Aufrufen in der <a href="https://de.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>',
+    mitZeit = (x) => ({ ...x, reason: wann(x) });
   function loadChart() {
     if (popNeu && S.kind === 'book') {
       const l = popNeu;
@@ -5404,16 +5448,17 @@
       'cha',
       'x',
       async () => {
-        if (d === 'sold') {
-          const t = await Store.appleTop();
-          return {
-            list: Api.soldBooks(t.results),
-            stand: t.at,
-            src:
-              'Meistgekaufte E-Books bei ' +
-              a('https://books.apple.com/de/charts', 'Apple Books') +
-              ' in Deutschland, laufend aktualisiert',
-          };
+        if (d === 'neu') {
+          const m = neuRead();
+          if (m) return { list: m.l.map(mitZeit), src: neuSrc };
+          const l = await Api.newTop((l) => {
+            S.charts.neu = { list: l.map(mitZeit), src: neuSrc, at: Date.now() };
+            soft();
+          });
+          try {
+            if (l.length > 9) localStorage.setItem(neuKey, JSON.stringify({ at: Date.now(), l }));
+          } catch {}
+          return { list: l.map(mitZeit), src: neuSrc };
         }
         if (d === 'pop') {
           /* noch nichts gemerkt: erst ein Teil, der Rest kommt darunter dazu */
@@ -5785,7 +5830,7 @@
   function frSave() {
     if (!S.ready || !Store.user || !S.friends || !S.feed) return;
     try {
-      const t = JSON.stringify({ at: Date.now(), f: S.friends, n: S.feed });
+      const t = JSON.stringify({ at: Date.now(), j: S.frJ, f: S.friends, n: S.feed });
       t.length < 4e5 ? localStorage.setItem(frKey(), t) : localStorage.removeItem(frKey());
     } catch {}
   }
@@ -5795,6 +5840,7 @@
       const c = JSON.parse(localStorage.getItem(frKey()) || 'null');
       if (!c || !(Date.now() - c.at < 6048e5) || !Array.isArray(c.f) || !Array.isArray(c.n)) return;
       S.friends = c.f;
+      S.frJ = c.j || new Date(c.at).getUTCFullYear();
       S.feed = c.n;
       if (c.n.some((e) => e.rn != null)) S.re = true;
       const g = JSON.parse(localStorage.getItem(frKey() + ':r') || 'null');
@@ -5875,6 +5921,7 @@
       },
       (l) => {
         S.friends = l;
+        S.frJ = new Date().getUTCFullYear();
         if (S.fr && !l.some((f) => f.id === S.fr)) S.fr = null;
         frSave();
       },
@@ -6634,8 +6681,8 @@
       $('#gzh').hidden = v !== 'pages';
       $('#g-' + v).focus();
     },
-    recap() {
-      S.ry = S.year !== 'all' && route() === 'statistik' ? S.year : String(GY());
+    recap(v) {
+      S.ry = v || (S.year !== 'all' && route() === 'statistik' ? S.year : rueckJ());
       go('rueckblick');
     },
     slide(v) {
@@ -11261,29 +11308,12 @@
   }, 5000);
   /* Neu für dich: ein Autor, Regisseur oder eine Serie nach dem anderen, jeder etwa einmal pro Woche */
   let newsAt = Date.now() + 12000;
-  const newsOff = {};
   let newsRun = false;
-  /* schon geprüfte Neuerscheinungen je Genre, damit kurze Besuche zusammen weiterkommen */
-  const gwRead = () => {
-      try {
-        const v = JSON.parse(localStorage.getItem('stapel-genre')) || {};
-        return Date.now() - v.at < 6 * 864e5 ? v.g || {} : {};
-      } catch {
-        return {};
-      }
-    },
-    gwWrite = (g, v) => {
-      const a = gwRead();
-      v ? (a[g] = v) : delete a[g];
-      try {
-        localStorage.setItem('stapel-genre', JSON.stringify({ at: Date.now(), g: a }));
-      } catch {}
-    };
   setInterval(async () => {
     if (newsRun || none() || !S.ready || document.hidden || S.imp || S.edit || S.busy.gen || S.busy.add || Date.now() < newsAt || moving())
       return;
     const see = route() === 'entdecken' && S.disc === 'me',
-      ks = [S.kind, ...KS.filter((k) => k !== S.kind)].filter((k) => !newsOff[k] && (k === 'book' ? Api.apple : Api.keys.tmdb));
+      ks = [S.kind, ...KS.filter((k) => k !== S.kind)].filter((k) => (k === 'book' || Api.keys.tmdb));
     let e, k;
     for (k of ks) if ((e = newsDue(k).find((q) => !S.auto['n' + q.key]))) break;
     newsAt = Date.now() + (e ? 6e4 : 3e4);
@@ -11291,40 +11321,34 @@
     S.auto['n' + e.key] = 1;
     newsRun = true;
     try {
+      if (k === 'book' && !e.genre) {
+        const es = [e, ...newsDue(k).filter((q) => !q.genre && q !== e && q.key !== e.key && !S.auto['n' + q.key] && !q.comics === !e.comics)].slice(0, 12);
+        for (const q of es) S.auto['n' + q.key] = 1;
+        const l = await Api.newBooks(es.map((q) => q.name), e.comics),
+          m = newsAll();
+        for (const q of es) m[q.key] = { at: Date.now(), l: l.filter((y) => y.author === q.name), v: 3 };
+        Store.setMeta('neu', { ...m });
+        if (l.length && route() === 'entdecken') soft();
+        newsAt = Date.now() + 5000;
+        newsRun = false;
+        return;
+      }
       const l = await (e.genre
           ? k === 'book'
             ? Api.newGenre(e.genre, {
                 skip: new Set(list().flatMap((x) => (x.type === k && x.author ? [Api.fold(x.author.split(',')[0])] : []))),
-                like: list()
-                  .filter((x) => x.type === k && x.genre === e.genre && x.rating >= 4 && x.summary)
-                  .slice(0, 12)
-                  .map((x) => x.summary)
-                  .join(' '),
-                busy: () => S.find != null || !!S.busy.add || document.hidden,
-                memo: gwRead()[e.genre] || {},
-                keep: (v) => gwWrite(e.genre, v),
-                /* Zwischenstand sofort zeigen. at bleibt 0, damit ein abgebrochener Lauf beim nächsten Mal von vorn beginnt. */
-                hit: (l) => {
-                  if (!S.ready || none()) return;
-                  Store.setMeta('neu', { ...newsAll(), [e.key]: { at: 0, l, v: 2 } });
-                  if (route() === 'entdecken') soft();
-                },
               })
             : Api.newScreens(k, e.genre)
-          : k === 'book'
-          ? Api.newBooks(e.name, e.comics)
           : k === 'film'
             ? Api.newFilms(e.name, e.x)
             : Api.newSeason(e.x)),
-        m = { ...newsAll(), [e.key]: { at: Date.now(), l, ...(k === 'book' ? { v: 2 } : {}) } },
+        m = { ...newsAll(), [e.key]: { at: Date.now(), l, ...(k === 'book' ? { v: 3 } : {}) } },
         old = Object.keys(m).sort((a, b) => m[a].at - m[b].at);
       while (old.length > 150) delete m[old.shift()];
       Store.setMeta('neu', m);
-      if (e.genre) gwWrite(e.genre);
       if (l.length && route() === 'entdecken') soft();
-      newsAt = Date.now() + (k === 'book' ? (Api.viaRelay ? 9000 : 6000) : 3000) * (see && k === S.kind ? 1 : 4);
+      newsAt = Date.now() + (k === 'book' ? 5000 : 3000) * (see && k === S.kind ? 1 : 4);
     } catch (err) {
-      if (err.code === 'no_sql') newsOff[k] = 1;
       newsAt = Date.now() + 45000;
     }
     newsRun = false;

@@ -22,6 +22,17 @@ Sieh, was deine Freunde lesen und schauen, schreib ihnen und lest zusammen. Hier
 Deine Zahlen, dein Stapel in Zentimetern und der Lesekalender mit allen Covern. => Your numbers, your stack in centimetres and the reading calendar with all covers.
 Als Stapel => As a stack
 cm => cm
+Neu und gefragt => New and popular
+Neue Bücher viel gelesener Autoren, unter „Entdecken“, „Bestenliste“. => New books by widely read authors, under “Discover”, “Best of”.
+Regal auf Englisch => Shelf in English
+Auf den Buchrücken stand „undefined“, das ist behoben. => The spines said “undefined”, this is fixed.
+Im Januar zeigt Stapel noch das alte Jahr. => In January, Stapel still shows the past year.
+„Neu für dich“ genauer => “New for you” is more precise
+Neuerscheinungen kommen jetzt von der Deutschen Nationalbibliothek. => New releases now come from the German National Library.
+Neue und angekündigte Bücher viel gelesener Autorinnen und Autoren, keine Verkaufszahlen. Titel von der => New and announced books by widely read authors, not sales figures. Titles from the
+Deutschen Nationalbibliothek => German National Library
+, Reihenfolge nach Aufrufen in der => , ordered by views on
+# ansehen => View #
 Jahre am Regal => Years on the shelf
 Die Schilder überdecken sich nicht mehr. => The year labels no longer overlap.
 Herz für Nachrichten => Hearts for messages

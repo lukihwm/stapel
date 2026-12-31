@@ -766,12 +766,6 @@ window.Api = (() => {
   const apart = (a, b) => a.type === 'book' && !!a.genre && !!b.genre && NONFIC.includes(a.genre) !== NONFIC.includes(b.genre);
   const NONFIC = ['Biografie', 'Sachbuch', 'Geschichte und Politik', 'Wissenschaft und Technik', 'Wirtschaft', 'Psychologie und Ratgeber'];
   const thumb = u => u?.replace(/\/\d+x\d+bb/, '/400x400bb');
-  /* Meistgekauft bei Apple Books in Deutschland, die Liste kommt über die Zwischenstelle */
-  function soldBooks(rows) {
-    const seen = new Set();
-    return (rows || []).filter(d => d.trackName && d.artistName && !JUNK.test(d.trackName)).map(d => drop({ type: 'book', title: shopTitle(d.trackName), titleEn: '', author: d.artistName.split(/\s*,\s*|\s+&\s+/)[0], genre: appleGenre(d.genres), year: +(d.releaseDate || '').slice(0, 4) || undefined, img: thumb(d.artworkUrl100) }))
-      .filter(x => { const k = fold(x.title) + '|' + lastName(x.author); return !seen.has(k) && seen.add(k); });
-  }
   /* ---- Neu für dich ---- was höchstens sieben Monate alt ist oder angekündigt wurde */
   const inDays = n => { const d = TODAY(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const BUNDLE = /bundle|sammelband|leseprobe|gesamtausgabe|schuber|trilogie|\b\d ?in ?1\b|kommentierte|schmuckausgabe|einfacher sprache|b[äa]nde? \d+ ?(-|–|bis|und|&) ?\d+/i;
@@ -779,49 +773,109 @@ window.Api = (() => {
   const PART = /^(ein |der |die |das )?(\S+-?)?(band|teil|buch|roman|thriller|krimi|kriminalroman|novelle|fall|folge|staffel)\b/i;
   const bundle = (t, others = []) => { const p = String(t || '').replace(/^[^:]{3,40}:\s*/, '').split(/\s+[-–—+|\/]\s+/).filter(v => v.length > 3 && !PART.test(v)), k = ' ' + fold(t) + ' '; return BUNDLE.test(t) || p.length > 2 || new Set(others.map(o => fold(headOf(o))).filter(o => o.length > 4 && o !== fold(headOf(t)) && k.includes(' ' + o + ' '))).size > 1; };
   const MANY = /sammelband|\b\d ?-? ?in ?-? ?(1|einem)\b|(zwei|drei|vier|fünf|beiden|alle|\d) (\S+ )?(romane|bücher|bände|krimis|thriller|fälle|teile) (der reihe )?in einem/i;
-  async function newBooks(name, comics) {
-    if (!APPLE && !relayNew) throw Object.assign(new Error('Zwischenstelle fehlt'), { code: 'no_sql' });
-    const b = APPLE ? await get(`https://itunes.apple.com/search?country=de&media=ebook&limit=200&term=${encodeURIComponent(name)}`, { timeout: 15000 }) : await relayNew(name);
-    const last = lastName(name), first = fold(name).split(' ')[0], from = inDays(-210), to = inDays(450), seen = new Set(), out = [];
-    const me = n => { const f = fold(n).split(' '); return f.at(-1) === last && (f.length < 2 || f[0][0] === first[0]); };
-    const all = (b.results || []).filter(d => d.trackName && d.artistName && me(d.artistName.split(/\s*,\s*|\s+&\s+/)[0])).map(d => shopTitle(d.trackName));
-    const rows = (b.results || []).filter(d => d.trackName && d.artistName && d.releaseDate > from && d.releaseDate < to && me(d.artistName.split(/\s*,\s*|\s+&\s+/)[0]) && deutsch(plain(d.description)) && !foreign(d.trackName) && !bundle(d.trackName, all) && !MANY.test(plain(d.description).slice(0, 600)) && !study({ title: d.trackName, author: name }, d.description) && (comics || appleGenre(d.genres) !== 'Comic und Manga')).sort((p, q) => q.releaseDate.localeCompare(p.releaseDate));
-    for (const d of rows) {
-      const title = shopTitle(d.trackName), head = headOf(title), k = fold(head), y = +d.releaseDate.slice(0, 4); if (!k || seen.has(k) || seen.size > 5) continue; seen.add(k);
-      /* Neuauflagen erkennt die Nationalbibliothek: Dann gibt es den Titel schon mit einem früheren Jahr */
-      const old = (await dnb([...raws(head).map(v => 'tit=' + v), 'per=' + raws(name).pop()].join(' and '), 40)).some(e => fold(headOf(e.title)) === k && e.year < y - 1);
-      if (!old) out.push(drop({ type: 'book', title, titleEn: '', author: name, genre: appleGenre(d.genres), year: y, img: thumb(d.artworkUrl100), date: d.releaseDate.slice(0, 10) }));
-      if (out.length > 2) break;
-    }
-    return out;
+  /* Neuerscheinungen (ab Update 77) kommen von der Deutschen Nationalbibliothek: Titeldaten sind frei (CC0), Angekündigtes steht dort
+     Monate vorher. Nach Genre liefert sie Tausende Treffer mit viel Selbstverlegtem, deshalb geht es immer über Namen. LESE nennt viel
+     gelesene Autorinnen und Autoren je Genre, die Reihenfolge ergibt sich aus den Aufrufen ihrer Artikel in der Wikipedia. */
+  const LESE = Object.fromEntries(Object.entries({
+    'Krimi und Thriller': 'Sebastian Fitzek|Freida McFadden|Nele Neuhaus|Charlotte Link|Andreas Gruber|Arno Strobel|Volker Klüpfel|Rita Falk|Klaus-Peter Wolf|Jussi Adler-Olsen|Donna Leon|Jean-Luc Bannalec|Ursula Poznanski|Marc Elsberg|Simon Beckett|Karin Slaughter|Jo Nesbø|Lucy Foley|Richard Osman|John Grisham|Dan Brown|Lee Child|Michael Connelly|Martin Walker|Romy Hausmann|Melanie Raabe|Karsten Dusse|Bernhard Aichner|Camilla Läckberg|Viveca Sten|Jörg Maurer|Alex Beer|Robert Galbraith|Harlan Coben|Anthony Horowitz|Volker Kutscher|Cay Rademacher|Tess Gerritsen|Val McDermid|Chris Carter|Andreas Winkelmann|Eva Almstädt|Ragnar Jónasson|Nicola Förg|Friedrich Ani',
+    Roman: 'Daniel Kehlmann|Juli Zeh|Dörte Hansen|Benedict Wells|Ewald Arenz|Caroline Wahl|Martin Suter|Mariana Leky|Joachim Meyerhoff|Heinz Strunk|Christian Kracht|Bernhard Schlink|Haruki Murakami|Elena Ferrante|Sally Rooney|Ian McEwan|Isabel Allende|Jojo Moyes|Takis Würger|Alina Bronsky|Judith Hermann|Robert Seethaler|Wolf Haas|Susanne Abel|Kristine Bilkau|Alena Schröder|Daniel Glattauer|Ferdinand von Schirach|Michel Houellebecq|Jonas Jonasson|Fredrik Backman|Matt Haig|Jonathan Franzen|Margaret Atwood|Salman Rushdie|Colson Whitehead|Shida Bazyar|Saša Stanišić|Marc-Uwe Kling|Wladimir Kaminer|Elke Heidenreich|Monika Helfer|Sven Regener|Elizabeth Strout|Claire Keegan|Han Kang|Annie Ernaux|Leïla Slimani|Karl Ove Knausgård|Clemens Meyer|Jenny Erpenbeck|Ildikó von Kürthy',
+    Fantasy: 'Sarah J. Maas|Rebecca Yarros|Cornelia Funke|Kai Meyer|Walter Moers|Brandon Sanderson|Joe Abercrombie|Leigh Bardugo|Holly Black|Bernhard Hennen|Markus Heitz|Christopher Paolini|V. E. Schwab|Jay Kristoff|Jennifer L. Armentrout|Kerstin Gier|Robin Hobb|George R. R. Martin|Andrzej Sapkowski|Samantha Shannon|Laura Kneidl|Marah Woolf',
+    'Science-Fiction': 'Andreas Eschbach|Andreas Brandhorst|Andy Weir|Cixin Liu|John Scalzi|Adrian Tchaikovsky|Frank Schätzing|Phillip P. Peterson|Blake Crouch|Suzanne Collins|Neal Stephenson|Theresa Hannig|Becky Chambers|Pierce Brown|Martha Wells',
+    Horror: 'Stephen King|Joe Hill|Wolfgang Hohlbein|Grady Hendrix|Dean Koontz|Stephen Graham Jones|Paul Tremblay|Thomas Olde Heuvelt',
+    Liebesroman: 'Colleen Hoover|Mona Kasten|Emily Henry|Ana Huang|Ali Hazelwood|Nicholas Sparks|Lilly Lucas|Sarah Sprinz|Elle Kennedy|Abby Jimenez|Cecelia Ahern|Bianca Iosivoni|Kira Mohn|Carley Fortune|Jenny Colgan|Petra Hülsmann|Lucy Score|Hannah Grace',
+    'Historischer Roman': 'Ken Follett|Rebecca Gablé|Iny Lorentz|Carmen Korn|Peter Prange|Daniel Wolf|Sabine Ebert|Jeffrey Archer|Miriam Georg|Kristin Hannah|Petra Durst-Benning|Robert Harris|Bernard Cornwell|Corina Bomann|Anne Jacobs|Ulf Schiewe|Charlotte Roth',
+    Jugendbuch: 'Karen M. McManus|Holly Jackson|Adam Silvera|John Green|Alice Oseman|Kirsten Boie|Rainbow Rowell|Angie Thomas|Cassandra Clare|Rick Riordan|Tamara Bach|Lynette Noni',
+    Kinderbuch: 'Jeff Kinney|Margit Auer|Paul Maar|Sabine Bohlmann|Katja Brandis|Alice Pantermüller|Andreas Steinhöfel|Erhard Dietl|Ingo Siegner|Joanne K. Rowling|Julia Donaldson|Dav Pilkey|Liz Pichon|Sven Nordqvist',
+    Biografie: 'Walter Isaacson|Hape Kerkeling|Christian Berkel|Volker Weidermann|Florian Illies|Édouard Louis|Didier Eribon|Joachim Sartorius',
+    Sachbuch: 'Bas Kast|Richard David Precht|Rutger Bregman|Axel Hacke|Dirk Oschmann|Peter Wohlleben|Bill Bryson|Malcolm Gladwell|Carolin Emcke|Nele Pollatschek|Jan Weiler|Hanno Sauer',
+    'Geschichte und Politik': 'Yuval Noah Harari|Timothy Snyder|Anne Applebaum|Ilko-Sascha Kowalczuk|Harald Jähner|Herfried Münkler|Christopher Clark|Heinrich August Winkler|Volker Ullrich|Carlo Masala|Peter Frankopan|Mary Beard|Steffen Mau',
+    'Wissenschaft und Technik': 'Harald Lesch|Mai Thi Nguyen-Kim|Carlo Rovelli|Brian Greene|Stefan Klein|Merlin Sheldrake|Siddhartha Mukherjee|Giulia Enders|Dirk Brockmann|Michio Kaku|Hannah Ritchie',
+    Wirtschaft: 'Gerd Kommer|Maja Göpel|Ulrike Herrmann|Michael Lewis|Nassim Nicholas Taleb|Daniel Stelter|Thomas Piketty|Morgan Housel|Ray Dalio|Marcel Fratzscher|Simon Sinek',
+    'Psychologie und Ratgeber': 'Stefanie Stahl|Eckart von Hirschhausen|James Clear|Leon Windscheid|Brené Brown|Rolf Dobelli|John Strelecky|Ryan Holiday|Cal Newport|Robert Greene|Franca Cerutti',
+  }).map(([g, l]) => [g, l.split('|')]));
+  async function sru(query, schema, n = 100, ab = 1) {
+    const u = `https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=${schema}&maximumRecords=${n}&startRecord=${ab}&query=` + encodeURIComponent(query);
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+    try { const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return new DOMParser().parseFromString(await r.text(), 'text/xml'); } finally { clearTimeout(timer); }
   }
-  /* Neuerscheinungen eines Genres. Apples Katalog ist voll von Selbstverlegtem, deshalb zählt nur, wessen andere Bücher schon viele
-     bewertet haben. Das kostet je Person eine Abfrage, also langsam im Hintergrund. hit bekommt jeden Zwischenstand. */
-  async function newGenre(genre, { skip = new Set(), like = '', hit, memo = {}, keep, busy = () => false, pause = APPLE ? 8000 : 9000, votes = 40, max = 12 } = {}) {
-    const w = WORD[genre]; if (!w || (!APPLE && !relayNew)) return [];
-    /* Die Zwischenstelle lässt für alle zusammen 18 Abfragen je Minute zu. Wer gerade sucht, hat Vorrang. */
-    const nap = async n => { await new Promise(r => setTimeout(r, pause * n)); while (busy()) await new Promise(r => setTimeout(r, 3000)); }, y = TODAY().getFullYear(), from = inDays(-150), to = inDays(300), rows = [];
-    for (const v of [y, y + 1]) { const b = APPLE ? await get(`https://itunes.apple.com/search?country=de&media=ebook&limit=200&term=${encodeURIComponent(w + ' ' + v)}`, { timeout: 15000 }) : await relayNew(w + ' ' + v); rows.push(...(b.results || []).map((d, i) => ({ ...d, i }))); await nap(1); }
-    const bag = t => new Set(fold(plain(t)).split(' ').filter(v => v.length > 4 && !STOP.has(v)).map(v => v.slice(0, 7))), own = bag(like), who = d => d.artistName.split(/\s*,\s*|\s+&\s+/)[0].trim(), name = new Set(), title = new Set();
-    const l = rows.filter(d => d.trackName && d.artistName && d.artworkUrl100 && d.releaseDate > from && d.releaseDate < to && appleGenre(d.genres) === genre && who(d).split(' ').length > 1 && !skip.has(fold(who(d))) && deutsch(plain(d.description)) && !foreign(d.trackName) && !JUNK.test(d.trackName) && !bundle(d.trackName) && !MANY.test(plain(d.description)) && !study({ title: d.trackName, author: who(d) }, d.description))
-      .map(d => { const b = bag(d.description); let n = 0; for (const t of b) if (own.has(t)) n++; return { d, who: who(d), t: shopTitle(d.trackName), s: n / Math.sqrt(b.size || 1) * 2 - d.i / 60 + (/bestseller/i.test(d.description) ? 1 : 0) }; })
-      .sort((p, q) => q.s - p.s).filter(e => { const a = fold(e.who), k = fold(headOf(e.t)); return k && !name.has(a) && !title.has(k) && name.add(a) && title.add(k); }).slice(0, 30);
-    const out = [];
-    for (const e of l) {
-      if (out.length >= max) break;
-      const id = fold(e.who) + '|' + fold(headOf(e.t)), add = () => { out.push(drop({ type: 'book', title: e.t, titleEn: '', author: e.who, genre, year: +e.d.releaseDate.slice(0, 4), img: thumb(e.d.artworkUrl100), date: e.d.releaseDate.slice(0, 10) })); hit?.(out.slice()); };
-      /* beim letzten Öffnen schon geprüft: keine neue Abfrage */
-      if (id in memo) { if (memo[id]) add(); continue; }
-      let b; try { b = await shopOnce(e.who); } catch { await nap(4); continue; }
-      const mine = (b.results || []).filter(d => d.trackName && d.artistName && fold(who(d)) === fold(e.who)), k = fold(headOf(e.t));
-      /* denselben Titel gab es schon: Neuauflage */
-      const again = mine.some(d => fold(headOf(shopTitle(d.trackName))) === k && d.releaseDate < from);
-      const good = !again && mine.reduce((n, d) => n + (d.userRatingCount || 0), 0) >= votes;
-      memo[id] = good ? 1 : 0; keep?.(memo);
-      if (good) add();
-      await nap(1);
+  /* zwei Abfragen gleichzeitig, der Reihe nach, damit die Bibliothek nicht überrannt wird */
+  async function zuZweit(l, f) { const out = [], q = l.map((e, i) => [e, i]); await Promise.all([0, 1].map(async () => { for (let e; (e = q.shift());) out[e[1]] = await f(e[0]); })); return out; }
+  const teile = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
+  /* Sondersachen, die kein neues Buch sind */
+  const BEIWERK = /ab klasse|textausgabe|theater der gegenwart|graphic novel|schmuckausgabe|jubil[äa]ums|sonderausgabe|sammleredition|malbuch|notizbuch|eintragbuch|puzzlebuch|adventskalender|\bschuber|gro(ß|ss)druck|einfache[rn]? sprache|leichte[rn]? sprache|h[öo]rspiel|escape[- ]?(room|buch|spiel)|r[äa]tsel(buch|heft|block|spa(ß|ss))|quizbox|kartenset|postkarten|tagebuch zum/i;
+  const SELBST = /books on demand|\bbod\b|epubli|tredition|independently|neobooks|bookmundo|nova md/i;
+  const flipName = s => s.split(',').map(t => t.trim()).filter(t => t && !/^\d{3,4}/.test(t)).reverse().join(' ');
+  function neuZeilen(xml) {
+    return [...xml.getElementsByTagName('dc')].map(d => {
+      const all = k => [...d.getElementsByTagName('dc:' + k)].map(e => e.textContent.trim()), raw = all('title')[0] || '', orig = /^\[([^\]]+)\]\s*;\s*/.exec(raw);
+      const title = headOf(tidy(raw.slice(orig ? orig[0].length : 0).split(' / ')[0].split(' | ')[0].split(' : ')[0].split(' ; ')[0]).replace(/\s*[-–—]\s+[^-–—]*[.!?]$/, ''));
+      return { raw, title, who: all('creator').filter(c => c.includes('[Verfasser]')).map(c => flipName(c.replace(/\s*\[.*$/, ''))), year: +/\d{4}/.exec(all('date')[0])?.[0] || 0, idn: all('identifier').find(t => /^\d{8,9}[\dX]$/.test(t)), isbn: all('identifier').map(t => /^97[89][-\d]{10,14}/.exec(t)?.[0].replace(/-/g, '')).find(t => t?.length === 13), pages: +/(\d+)\s*(Seiten|S\.)/.exec(all('format')[0])?.[1] || 0, haus: all('publisher').join(' '), comic: all('subject').some(s => /^741\.5/.test(s)) };
+    }).filter(e => e.title && e.who.length && e.year);
+  }
+  /* derselbe Mensch: gleicher Nachname, gleicher erster Buchstabe */
+  const gleich = (a, b) => { const p = fold(a).split(' '), q = fold(b).split(' '); return p.at(-1) === q.at(-1) && p[0][0] === q[0][0]; };
+  const perVon = n => { const w = raws(n).filter(v => v.length > 2); return '(' + (w.length ? w : raws(n)).map(v => 'per=' + v).join(' and ') + ')'; };
+  /* neue und angekündigte Bücher dieser Menschen, ohne Neuauflagen. Die Namen gehen in Gruppen zur Bibliothek. */
+  async function neuVon(names, { comics = false, fern = 450, alt = 210, je = 3, selbst = true } = {}) {
+    const from = inDays(-alt), to = inDays(fern), y0 = +from.slice(0, 4), y1 = +to.slice(0, 4), by = new Map();
+    const rows = (await zuZweit(teile(names, 10), async g => {
+      const q = `(${g.map(perVon).join(' or ')}) and jhr>=${y0} and jhr<=${y1} and mat=books and spr=ger`, a = await sru(q, 'oai_dc');
+      /* mehr als hundert Treffer: die zweite Seite dazu, sonst fehlt das gerade Erschienene */
+      return a.getElementsByTagName('dc').length < 100 ? neuZeilen(a) : [...neuZeilen(a), ...neuZeilen(await sru(q, 'oai_dc', 100, 101))];
+    })).flat();
+    for (const e of rows) {
+      const name = names.find(n => e.who.slice(0, 2).some(w => gleich(w, n))); if (!name || JUNK.test(e.raw) || BEIWERK.test(e.raw) || BUNDLE.test(e.title) || foreign(e.title) || (e.comic && !comics) || (!selbst && SELBST.test(e.haus))) continue;
+      const k = fold(name) + '|' + fold(e.title), o = by.get(k);
+      /* mehrere Ausgaben: die früheste zählt, das Taschenbuch danach ist nichts Neues */
+      if (!o || e.year < o.year) by.set(k, { ...e, name, idns: [e.idn, ...(o?.idns || [])] }); else o.idns.push(e.idn);
     }
-    return out;
+    /* Neuauflagen: Gab es denselben Titel schon in einem früheren Jahr? */
+    const l = [...by.values()], alte = new Set();
+    await zuZweit(teile(l, 6), async g => {
+      const b = await sru(`(${g.map(e => '(' + [...raws(e.title).slice(0, 5).map(v => 'tit=' + v), perVon(e.name)].join(' and ') + ')').join(' or ')}) and jhr<${Math.max(...g.map(e => e.year))} and mat=books and spr=ger`, 'oai_dc');
+      for (const z of neuZeilen(b)) for (const e of g) if (z.year < e.year && fold(z.title) === fold(e.title) && z.who.some(w => gleich(w, e.name))) alte.add(e);
+    });
+    const neu = l.filter(e => !alte.has(e)), tage = await neuTage(neu.map(e => e.idn));
+    const out = neu.map(e => {
+      const t = tage.get(e.idn) || {}, date = t.date || `${e.year}-07-01`;
+      return drop({ type: 'book', title: e.title, titleEn: '', author: e.name, genre: sorte(t.genre, e.name), year: +date.slice(0, 4), pages: e.pages > 20 ? e.pages : undefined, isbn: e.isbn, date, dm: t.date ? 1 : undefined, dj: t.date ? undefined : 1 });
+    }).filter(e => e.date > from && e.date < to && (comics || e.genre !== 'Comic und Manga')), nah = e => { const t = new Date(e.date) - TODAY(); return t > 0 ? t * 2 : -t; }, n = {};
+    return out.sort((p, q) => nah(p) - nah(q)).filter(e => (n[e.author] = (n[e.author] || 0) + 1) <= je);
+  }
+  /* „Gegenwartsliteratur“ sagt wenig, bei Liebesromanen und Jugendbüchern weiß es die Namensliste besser */
+  const sorte = (g, name) => { const l = Object.keys(LESE).find(k => LESE[k].includes(name)); return g && !(g === 'Roman' && /^(Liebesroman|Jugendbuch)$/.test(l || '')) ? g : l || g; };
+  /* Monat und Warengruppe stehen nur im ausführlichen Datensatz. Ohne ihn bleibt das Jahr. */
+  const MONATE = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'];
+  const WARE = [[/Comic|Manga/, 'Comic und Manga'], [/Krimi|Thriller|Spannung/, 'Krimi und Thriller'], [/Historische Romane/, 'Historischer Roman'], [/\/Fantasy/, 'Fantasy'], [/Science Fiction/, 'Science-Fiction'], [/Horror/, 'Horror'], [/Jugendbücher/, 'Jugendbuch'], [/Kinderbücher|Bilderbücher|Erstlese/, 'Kinderbuch'], [/Biogra/, 'Biografie'], [/Gegenwartsliteratur/, 'Roman']];
+  async function neuTage(idns) {
+    const m = new Map();
+    await zuZweit(teile(idns.filter(Boolean), 12), async g => {
+      const xml = await sru('(' + g.map(i => 'idn=' + i).join(' or ') + ')', 'MARC21-xml', g.length).catch(() => null); if (!xml) return;
+      for (const r of xml.getElementsByTagNameNS('*', 'recordData')) {
+        const f = [...r.getElementsByTagNameNS('*', 'datafield')], of = (n, c) => f.filter(e => e.getAttribute('tag') === n).map(e => [...e.children].find(v => v.getAttribute('code') === c)?.textContent || '');
+        const id = [...r.getElementsByTagNameNS('*', 'controlfield')].find(e => e.getAttribute('tag') === '001')?.textContent, an = /^(20\d\d)(0[1-9]|1[0-2])$/.exec(of('263', 'a')[0] || ''), da = of('264', 'c').join(' '), j = /20\d\d/.exec(da)?.[0], w = MONATE.findIndex(v => fold(da).split(' ').some(t => t.startsWith(v)));
+        const wn = of('653', 'a').find(v => v.startsWith('(VLB-WN)')) || '';
+        m.set(id, drop({ date: j && w >= 0 ? `${j}-${String(w + 1).padStart(2, '0')}-01` : an ? `${an[1]}-${an[2]}-01` : undefined, genre: WARE.find(([re]) => re.test(wn))?.[1] }));
+      }
+    });
+    return m;
+  }
+  const newBooks = (names, comics) => neuVon(names, { comics });
+  const nachRuhm = async names => { const m = await wikiMeta(names); return names.map(n => [n, m.get(n)?.v || 0]).sort((p, q) => q[1] - p[1]); };
+  /* Neues eines Genres: von viel gelesenen Namen, ohne die, die ohnehin im Regal stehen */
+  async function newGenre(genre, { skip = new Set(), max = 12 } = {}) {
+    const names = (LESE[genre] || []).filter(n => !skip.has(fold(n))); if (!names.length) return [];
+    const ruhm = await nachRuhm(names), rang = new Map(ruhm.map(([n], i) => [n, i]));
+    return (await neuVon(names, { fern: 300, alt: 150, je: 1, selbst: false })).sort((p, q) => rang.get(p.author) - rang.get(q.author)).slice(0, max);
+  }
+  /* „Neu und gefragt“: die bekanntesten Namen aller Genres. Erst die vordersten, damit schnell etwas dasteht, dann der Rest. */
+  async function newTop(hit) {
+    const ruhm = (await nachRuhm(uniq(Object.values(LESE).flat()))).slice(0, 108), v = new Map(ruhm), monat = 30 * DAY;
+    /* gerade erschienen zählt am meisten, weit Angekündigtes weniger */
+    const wert = e => { const t = (new Date(e.date) - TODAY()) / monat; return (v.get(e.author) + 200) * (t > 1 ? .45 : t > 0 ? .8 : t > -4 ? 1 : .7); };
+    const ordne = l => l.slice().sort((p, q) => wert(q) - wert(p)).slice(0, 60), opt = { fern: 130, alt: 210, je: 2, selbst: false };
+    const eins = await neuVon(ruhm.slice(0, 36).map(e => e[0]), opt); if (eins.length > 4) hit?.(ordne(eins));
+    return ordne([...eins, ...await neuVon(ruhm.slice(36).map(e => e[0]), opt)]);
   }
   /* neue Filme und neu gestartete Serien eines Genres, die beliebtesten zuerst */
   async function newScreens(type, genre) {
@@ -1097,7 +1151,7 @@ window.Api = (() => {
     apart, similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
     best: bestScreen, streams, englishText,
-    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, soldBooks, genreFor, newsFor: g => !!WORD[g], newBooks, newGenre, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, isShop, isGoogle, pic, picNow, picKey, isbnIn, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
+    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, needRelay: !APPLE, setRelay: (f, g) => { relay = f; relayNew = g; }, genreFor, newsFor: g => !!LESE[g], newBooks, newGenre, newTop, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, isShop, isGoogle, pic, picNow, picKey, isbnIn, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/^(https:\/\/books\.google\.com\/.*&zoom=2)(&w=\d+)?$/, '$1&w=800'),
   };

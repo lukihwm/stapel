@@ -194,7 +194,6 @@ window.Store = (() => {
     },
     /* beides gibt es erst nach dem SQL zu Update 17 */
     async appleNew(q) { return ask17('apple_new', { q }); },
-    async appleTop() { return ask17('apple_charts'); },
     /* Feedback gibt es erst nach dem SQL zu Update 21. null heißt: noch nicht vorhanden. */
     async inbox() {
       if (!cloud || !user) return null;
