@@ -33,6 +33,15 @@ Neue und angekündigte Bücher viel gelesener Autorinnen und Autoren, keine Verk
 Deutschen Nationalbibliothek => German National Library
 , Reihenfolge nach Aufrufen in der => , ordered by views on
 # ansehen => View #
+Cover besser erkannt => Better cover recognition
+Beim Einlesen von Bildschirmfotos wird jedes Cover einzeln gelesen. => When reading screenshots, every cover is now read on its own.
+Cover # von # wird gelesen => Reading cover # of #
+Bild # von #, Cover # von # wird gelesen => Image # of #, reading cover # of #
+Buch # von # => Book # of #
+Cover nicht erkannt => Cover not recognised
+Cover nicht erkannt, Buch suchen => Cover not recognised, search for the book
+antippen und suchen => tap to search
+Cover aus deinem Bild => Cover from your picture
 Auf Empfehlungen antworten => Reply to recommendations
 Die Sprechblase an einer Empfehlung öffnet das Gespräch, der Titel hängt schon dran. => The speech bubble on a recommendation opens the chat with the title already attached.
 Alle Titel im Block => All titles in a group

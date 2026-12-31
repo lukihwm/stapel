@@ -337,13 +337,18 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '31.12.2026, 14:40 Uhr';
+  const VERSION = '31.12.2026, 16:05 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 83,
+      d: '2026-12-31',
+      l: [['cover', 'Cover besser erkannt', 'Beim Einlesen von Bildschirmfotos wird jedes Cover einzeln gelesen.', 'klein']],
+    },
     {
       n: 82,
       d: '2026-12-31',
@@ -4750,8 +4755,8 @@
   const liRow = (e, i) => {
     const h = e.x && !e.neu && has(e.x),
       on = !!e.x && !h && !e.aus;
-    return `<div class="lz"><button class="lzo" data-a="lialt" data-v="${i}" aria-label="${e.x ? tt(e.x) + ', anderes Buch wählen' : esc(e.q) + ', Buch suchen'}">${e.x ? cover(e.x) : '<i class="lzq" aria-hidden="true">?</i>'}<span><b>${e.x ? tt(e.x) : zit(e.q)}</b><span class="mut sm">${
-      e.x ? `${esc(e.x.author)}${h ? '<br><em>steht schon in deinem Regal</em>' : e.sure ? '' : '<br><em>Stimmt das? Sonst antippen</em>'}` : 'nicht gefunden, antippen und suchen'
+    return `<div class="lz"><button class="lzo" data-a="lialt" data-v="${i}" aria-label="${e.x ? tt(e.x) + ', anderes Buch wählen' : e.bild ? 'Cover nicht erkannt, Buch suchen' : esc(e.q) + ', Buch suchen'}">${e.x ? cover(e.x) : e.bild ? `<img class="lzq" src="${e.bild}" alt="">` : '<i class="lzq" aria-hidden="true">?</i>'}<span><b>${e.x ? tt(e.x) : e.bild ? 'Cover nicht erkannt' : zit(e.q)}</b><span class="mut sm">${
+      e.x ? `${esc(e.x.author)}${h ? '<br><em>steht schon in deinem Regal</em>' : e.sure ? '' : '<br><em>Stimmt das? Sonst antippen</em>'}` : e.bild ? 'antippen und suchen' : 'nicht gefunden, antippen und suchen'
     }${e.rt && e.x && !h ? stars(e.rt) : ''}</span></span></button>${h || !e.x ? '<span></span>' : `<button class="plus${on ? ' ok' : ''}" data-a="lion" data-v="${i}" role="checkbox" aria-checked="${on}" aria-label="${tt(e.x)} übernehmen">${on ? ico('ok') : ''}</button>`}</div>`;
   };
   const liN = () => S.li.l.filter((e) => e.x && !e.aus && !has(e.x)).length;
@@ -4804,9 +4809,10 @@
     try {
       const l = await Api.listBooks(blocks, {
         stop: () => !hier() || L.halt,
+        namen: [...new Set(list().filter((x) => x.type === 'book' && x.author).map((x) => x.author.split(',')[0]))],
         hit(l, n, a) {
           if (!hier()) return;
-          L.run = `Zeile ${Math.min(n, a)} von ${a}`;
+          L.run = `${blocks.some((b) => b.cover) ? 'Buch' : 'Zeile'} ${Math.min(n, a)} von ${a}`;
           zeig(l);
         },
       });
@@ -4838,6 +4844,143 @@
     }
     return b.map((q) => q.map((e) => e.t));
   };
+  /* Cover im Bild finden (ab Update 83): Der Hintergrund ist die häufigste Farbe. Leere Zeilen und Spalten teilen das Bild auf,
+     übrig bleiben die Kacheln. Fehlt im Raster eine, etwa ein weißes Cover auf weißem Grund, wird sie ergänzt. Lagen von 0 bis 1. */
+  function kacheln(d, W, H) {
+    const z = new Map();
+    for (let i = 0; i < d.length; i += 28) {
+      const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+      z.set(k, (z.get(k) || 0) + 1);
+    }
+    const [k] = [...z].sort((a, b) => b[1] - a[1])[0],
+      g = [((k >> 10) << 3) + 4, (((k >> 5) & 31) << 3) + 4, ((k & 31) << 3) + 4],
+      voll = new Uint8Array(W * H);
+    for (let i = 0, p = 0; p < voll.length; i += 4, p++) voll[p] = Math.abs(d[i] - g[0]) > 14 || Math.abs(d[i + 1] - g[1]) > 14 || Math.abs(d[i + 2] - g[2]) > 14 ? 1 : 0;
+    /* Streifen zwischen leeren Zeilen (quer) oder Spalten */
+    const teile = ([x0, y0, x1, y1], quer) => {
+      const o = [],
+        n = quer ? y1 - y0 : x1 - x0,
+        m = quer ? x1 - x0 : y1 - y0;
+      let an = -1,
+        leer = 0;
+      for (let i = 0; i <= n; i++) {
+        let s = 0;
+        if (i < n) for (let j = 0; j < m; j++) s += quer ? voll[(y0 + i) * W + x0 + j] : voll[(y0 + j) * W + x0 + i];
+        const inhalt = i < n && s > m * 0.012;
+        if (inhalt) {
+          if (an < 0) an = i;
+          leer = 0;
+        } else if (an >= 0 && (++leer >= 3 || i === n)) {
+          const e = i - leer + 1;
+          o.push(quer ? [x0, y0 + an, x1, y0 + e] : [x0 + an, y0, x0 + e, y1]);
+          an = -1;
+          leer = 0;
+        }
+      }
+      return o;
+    };
+    const blatt = [],
+      geh = (q, t) => {
+        const a = teile(q, true);
+        for (const r of a) {
+          const b = teile(r, false);
+          if (t < 4 && (a.length > 1 || b.length > 1)) b.forEach((c) => geh(c, t + 1));
+          else blatt.push(...b);
+        }
+      };
+    geh([0, 0, W, H], 0);
+    const breit = (q) => q[2] - q[0],
+      hoch = (q) => q[3] - q[1],
+      gut = blatt.filter((q) => breit(q) > W * 0.13 && breit(q) / hoch(q) > 0.55 && breit(q) / hoch(q) < 0.82);
+    if (!gut.length) return [];
+    const mitte = gut.map(breit).sort((a, b) => a - b)[gut.length >> 1],
+      /* angeschnittene am Rand zählen, solange der größte Teil zu sehen ist */
+      l = [...gut.filter((q) => Math.abs(breit(q) - mitte) < mitte * 0.2), ...blatt.filter((q) => !gut.includes(q) && Math.abs(breit(q) - mitte) < mitte * 0.06 && hoch(q) > mitte * 0.85 && hoch(q) < mitte * 1.9)],
+      gruppe = (f, s) => {
+        const o = [];
+        for (const q of [...l].sort((a, b) => f(a) - f(b))) {
+          const u = o.at(-1);
+          if (u && Math.abs(f(u[0]) - f(q)) < s) u.push(q);
+          else o.push([q]);
+        }
+        return o;
+      };
+    const sp = gruppe((q) => (q[0] + q[2]) / 2, mitte * 0.3),
+      rh = gruppe((q) => (q[1] + q[3]) / 2, mitte * 0.35);
+    if (l.length > 2)
+      for (const r of rh)
+        for (const c of sp) {
+          const q = [Math.min(...c.map((e) => e[0])), Math.min(...r.map((e) => e[1])), Math.max(...c.map((e) => e[2])), Math.max(...r.map((e) => e[3]))];
+          if (l.some((e) => Math.min(e[2], q[2]) - Math.max(e[0], q[0]) > mitte * 0.4 && Math.min(e[3], q[3]) - Math.max(e[1], q[1]) > mitte * 0.4)) continue;
+          let s = 0;
+          for (let y = q[1]; y < q[3]; y++) for (let x = q[0]; x < q[2]; x++) s += voll[y * W + x];
+          if (s > breit(q) * hoch(q) * 0.03) l.push(q);
+        }
+    return l.sort((a, b) => (Math.abs(a[1] - b[1]) < mitte * 0.5 ? a[0] - b[0] : a[1] - b[1])).map((q) => [q[0] / W, q[1] / H, q[2] / W, q[3] / H]);
+  }
+  /* ein Bild lesen: Stehen Titel als Text neben oder unter den Covern, zählt der. Sonst wird jedes Cover ausgeschnitten, vergrößert und einzeln gelesen. */
+  async function liBild(f, sag, stop) {
+    const ganz = await self.STAPEL_TEXT(f);
+    let im, l;
+    try {
+      const u = URL.createObjectURL(f);
+      im = new Image();
+      im.src = u;
+      await im.decode();
+      URL.revokeObjectURL(u);
+      const c = document.createElement('canvas'),
+        k = Math.min(1, 400 / im.width);
+      c.width = Math.round(im.width * k);
+      c.height = Math.round(im.height * k);
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(im, 0, 0, c.width, c.height);
+      l = kacheln(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+    } catch {
+      l = [];
+    }
+    if (!l.length) return liBlocks(ganz);
+    const frei = ganz.filter((e) => !l.some((q) => e.x + e.w / 2 > q[0] && e.x + e.w / 2 < q[2] && e.y + e.h / 2 > q[1] && e.y + e.h / 2 < q[3])),
+      /* Text direkt unter oder rechts neben einem Cover */
+      text = (q) =>
+        frei.filter((e) => {
+          const x = e.x + e.w / 2,
+            y = e.y + e.h / 2,
+            b = q[2] - q[0],
+            h = q[3] - q[1];
+          return (x > q[0] && x < q[2] && y > q[3] && y < q[3] + h * 0.45) || (b < 0.34 && e.x > q[2] && y > q[1] - h * 0.05 && y < q[3] + h * 0.05 && !l.some((o) => o[0] > q[2] && o[1] < q[3] && o[3] > q[1]));
+        });
+    const o = [];
+    for (const [n, q] of l.entries()) {
+      if (stop()) break;
+      sag(n + 1, l.length);
+      const w = (q[2] - q[0]) * im.width,
+        h = (q[3] - q[1]) * im.height,
+        k = Math.min(3, Math.max(1, 1000 / w)),
+        c = document.createElement('canvas');
+      c.width = Math.round(w * k);
+      c.height = Math.round(h * k);
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(im, q[0] * im.width, q[1] * im.height, w, h, 0, 0, c.width, c.height);
+      const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92)),
+        z = await self.STAPEL_TEXT(b).catch(() => []);
+      /* zwei Durchgänge ergänzen sich: Was nur im ganzen Bild lesbar war, kommt dazu */
+      const alt = ganz.filter((e) => e.x + e.w / 2 > q[0] && e.x + e.w / 2 < q[2] && e.y + e.h / 2 > q[1] && e.y + e.h / 2 < q[3]).map((e) => ({ ...e, y: (e.y - q[1]) / (q[3] - q[1]), h: e.h / (q[3] - q[1]) }));
+      const zeilen = z.length ? z : alt;
+            const da = text(q).sort((a, b) => a.y - b.y || a.x - b.x),
+        gross = Math.max(0.05, ...zeilen.map((e) => e.h)),
+        dazu = da.filter((e) => Api.zeile(e.t).s);
+      const k2 = 138 / w,
+        m = document.createElement('canvas');
+      m.width = 138;
+      m.height = Math.round(h * k2);
+      const mx = m.getContext('2d');
+      mx.imageSmoothingQuality = 'high';
+      mx.drawImage(im, q[0] * im.width, q[1] * im.height, w, h, 0, 0, m.width, m.height);
+      if (zeilen.length || dazu.length || l.length > 2) o.push({ bild: m.toDataURL('image/jpeg', 0.8), cover: [...zeilen.sort((a, b) => a.y - b.y || a.x - b.x).map((e) => ({ t: e.t, h: e.h })), ...dazu.map((e) => ({ t: Api.zeile(e.t).s, h: gross }))], text: da.map((e) => e.t) });
+    }
+    return o;
+  }
   /* anderes Buch wählen oder selbst suchen */
   function liSheet(i) {
     const e = S.li?.l?.[i];
@@ -4845,7 +4988,7 @@
     let l = e.alt || [],
       lauf = 0;
     sheet(
-      `<h2>Welches Buch ist es?</h2><p class="mut sm" style="margin:4px 0 14px">${zit(e.q)}</p><form id="lif" role="search"><input id="lifq" type="search" enterkeyhint="search" autocomplete="off" aria-label="Titel oder Autor" placeholder="Titel oder Autor" value="${esc(e.x ? '' : e.q)}"></form><div id="lifl" class="rows" style="margin-top:12px"></div>`,
+      `<h2>Welches Buch ist es?</h2>${e.bild ? `<img class="lzbig" src="${e.bild}" alt="Cover aus deinem Bild">` : `<p class="mut sm" style="margin:4px 0 14px">${zit(e.q)}</p>`}<form id="lif" role="search"><input id="lifq" type="search" enterkeyhint="search" autocomplete="off" aria-label="Titel oder Autor" placeholder="Titel oder Autor" value="${esc(e.x ? '' : e.q)}"></form><div id="lifl" class="rows" style="margin-top:12px"></div>`,
     );
     const box = $('#lifl'),
       zeig = (t = '') => {
@@ -10619,7 +10762,11 @@
           soft();
         }
         try {
-          b.push(...liBlocks(await self.STAPEL_TEXT(g)));
+          b.push(...(await liBild(g, (n, a) => {
+            if (S.li !== L) return;
+            L.run = `${f.length > 1 ? `Bild ${i + 1} von ${f.length}, ` : ''}Cover ${n} von ${a} wird gelesen`;
+            soft();
+          }, () => S.li !== L || L.halt)));
         } catch (err) {
           console.warn('Bild', err?.message || err);
         }

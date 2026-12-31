@@ -814,8 +814,62 @@ window.Api = (() => {
     }
     return out.slice(0, 3);
   }
-  /* findet die Bücher zu Blöcken von Zeilen. hit(liste, fertig, alle) meldet den Zwischenstand. */
-  async function listBooks(blocks, { hit, stop = () => false } = {}) {
+  /* ---- Cover erkennen (ab Update 83) ---- z: Zeilen {t, h} aus einem Cover, so wie sie dort stehen: Titel über mehrere Zeilen, Namen
+     getrennt, dazu Verlag, „Roman“ und Werbung. Deshalb wird nichts zerlegt, sondern umgekehrt geprüft: Welches Buch aus den Katalogen
+     passt am besten zu allen Wörtern auf dem Cover? */
+  const STAUB = new Set('roman romane thriller krimi kriminalroman psychothriller novelle erzahlung erzahlungen geschichten sachbuch biografie autobiografie spiegel bestseller bestsellerautor bestsellerautorin beststeller platz nummer autor autorin autoren verlag band teil fall ausgabe taschenbuch buch bucher horbuch neu new york times sunday number one author novel novels book books winner sieger preis prize international erfolg weltbestseller millionen verfilmt film kino netflix gelesen ubersetzt deutsch englischen amerikanischen mit nachwort vorwort originalausgabe diogenes piper rowohlt suhrkamp heyne goldmann fischer ullstein hanser dtv lubbe droemer knaur penguin btb insel dumont beck klett cotta aufbau galiani kiepenheuer witsch dva reclam rororo blanvalet limes kampa atb kiwi luchterhand carlsen arena loewe tor edition jahres'.split(' '));
+  /* „DERANSCHLAG“ ist meist „Der Anschlag“. Diese Wörter fangen nur zufällig so an. */
+  const ART = new Set('derselbe dieselbe dasselbe dieser dieses diesmal dienstag diener diebstahl diebin dealer denken denkmal einsam einsamkeit einfach einmal eindringling einhorn einstein einstellung theater theorie theresa theodor therapie dennoch dennis demokratie dementia demian einander eintritt eingang'.split(' '));
+  async function coverBuch(z, { de, ol, namen }) {
+    /* zusammengeklebte Wörter trennen („GiselePelicot“, „im20.Jahrhundert“) */
+    const Z = z.map(e => ({ h: e.h || 1, t: String(e.t).replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').replace(/(\p{L})(\d)/gu, '$1 $2').replace(/(^|\s)(der|die|das|den|dem|eine|ein|the)(\p{L}{5,})/giu, (m, v, a, b) => ART.has(fold(a + b)) || !/^\p{Lu}+$|^\p{Lu}\p{L}*$/u.test(a + b) || /^(der|die|das|den|dem|ein)[^\p{L}]*$/iu.test(b) ? m : `${v}${a}${b} ${b}`) })).filter(e => /\p{L}{2}|\d/u.test(e.t)); if (!Z.length) return null;
+    const alle = fold(Z.map(e => e.t).join(' ')), eng = alle.replace(/ /g, ''), gross = Math.max(...Z.map(e => e.h)), worte = alle.split(' ');
+    /* über zwei Zeilen getrennte Wörter und Namen gehören auch dazu */
+    const text = alle + ' ' + worte.slice(1).map((w, i) => worte[i] + w).join(' ');
+    const da = w => { w = fold(w); return !w ? 0 : Math.max(near(w, text.split(' ')), w.length > 4 && eng.includes(w) ? .95 : 0, w.length === 3 && worte.some(v => v.length < 9 && (v.startsWith(w) || v.endsWith(w))) ? .8 : 0); };
+    const deckt = l => { const n = l.reduce((s, w) => s + heavy(fold(w)), 0); return n ? l.reduce((s, w) => s + da(w) * heavy(fold(w)), 0) / n : 0; };
+    /* Die Nationalbibliothek findet „Würger“ nicht unter „wurger“: gesucht wird mit der Schreibweise vom Cover */
+    const roh = new Map(); for (const e of Z) for (const w of raws(e.t)) roh.set(fold(w), w);
+    const wie = w => roh.get(w) || w;
+    /* Gewicht der Wörter: Großes zählt mehr */
+    const W = new Map(); for (const e of Z) for (const w of fold(e.t).split(' ')) if (w.length > 2 && !FILL.has(w) && !STAUB.has(w)) W.set(w, Math.max(W.get(w) || 0, (e.h / gross) ** .8));
+    const stark = [...W].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+    /* wer es geschrieben hat: bekannte Namen, sonst alles, was wie ein Name aussieht */
+    const wer = [], dazu = p => { const l = p.map(v => v.toLowerCase()).filter(v => v.length > 1); if (l.length && !wer.some(q => fold(q.at(-1)) === fold(l.at(-1)))) wer.push(l); };
+    for (const n of namen) { const l = raws(n).filter(v => v.length > 1 && !KLEIN.test(v)); if (l.length > 1 && l.every(v => da(v) >= .75) && da(l.at(-1)) >= (l.at(-1).length > 5 ? .75 : .95)) dazu(l); }
+    const bekannt = wer.length, namig = s => { const w = s.trim().split(/\s+/), k = w.map(fold); return w.length > 1 && w.length < 5 && !/\d/.test(s) && w.every(v => /^\p{Lu}[\p{L}'’.\-]*$/u.test(v)) && !k.some(v => STAUB.has(v) || (FILL.has(v) && !KLEIN.test(v))) ? w.filter(v => !KLEIN.test(v)) : null; };
+    if (!bekannt) for (const [i, e] of Z.entries()) { const a = namig(e.t); if (a) dazu(a); else if (!/\s/.test(e.t.trim()) && Z[i + 1] && !/\s/.test(Z[i + 1].t.trim())) { const b = namig(`${e.t.trim()} ${Z[i + 1].t.trim()}`); if (b) dazu(b); } }
+    const note = x => {
+      const titel = [x.title, headOf(x.title), x.titleEn, x.orig].filter(Boolean), T = Math.max(...titel.map(t => deckt(raws(t)))), l = raws(x.author.split(',')[0]).filter(v => v.length > 1), A = l.length ? da(l.at(-1)) : 0, V = l.length > 1 ? Math.max(...l.slice(0, -1).map(da)) : A;
+      const kennt = fold(titel.join(' ') + ' ' + x.author).split(' '); let s = 0, n = 0; for (const [w, g] of W) { n += g; s += g * (near(w, kennt) || (kennt.some(k => k.length > 3 && w.includes(k)) ? .8 : 0)); }
+      const E = n ? s / n : 0; return { x, T, A, V, E, s: T * .45 + (A >= .75 ? .24 : 0) + (V >= .75 ? .06 : 0) + E * .25 + Math.min(.03, Math.log2(1 + (x.eds || 0) + (x.log || 0) / 9) * .006) };
+    };
+    const gut = e => (e.A >= .75 && e.T >= .7) || (e.T >= .92 && (e.E >= .55 || (e.V >= .75 && e.E >= .3)) && raws(e.x.title).some(w => w.length > 3 && !FILL.has(fold(w))));
+    /* Name steht da, vom Titel ist aber nur ein Teil lesbar: als Vorschlag zum Prüfen */
+    const knapp = e => e.A >= .75 && e.V >= .75 && e.T >= .4 && e.E >= .3;
+    let l = [], best = [], fast = []; const werte = n => { for (const x of n) if (!l.some(y => fold(y.title) === fold(x.title) && lastName(y.author) === lastName(x.author) && (y.from === 'dnb') === (x.from === 'dnb'))) l.push(x); const m = joinBooks([], l.filter(x => x.from === 'dnb'), l.filter(x => x.from !== 'dnb')); const n0 = m.map(note).sort((a, b) => b.s - a.s); best = n0.filter(gut); fast = n0.filter(knapp); return best[0]?.s >= .8; };
+    const frei = p => stark.filter(w => !p.some(n => lev(fold(n), w, 1) <= 1)).slice(0, 7).map(wie), zahl = worte.filter(w => /^\d{1,4}$/.test(w)).slice(0, 2);
+    for (const p of wer.slice(0, 4)) {
+      const w = [...frei(p), ...zahl]; if (!w.length) continue;
+      if (werte(await de(`per=${p.at(-1)}${p.length > 1 && bekannt ? ' and per=' + p[0] : ''} and (${w.map(v => 'woe=' + v).join(' or ')})`))) break;
+      /* nichts dabei, etwa weil Titelwörter zusammenkleben: alles von dieser Person */
+      if (!best.length && p.length > 1 && werte(await de(p.map(v => 'per=' + v).join(' and ')))) break;
+    }
+    if (!best.length && stark.length === 1) werte((await Promise.all([de('tit=' + wie(stark[0])), ol(stark[0])])).flat());
+    if (!(best[0]?.s >= .8) && stark.length > 1) {
+      /* kein Name gefunden oder nichts dazu: die größten Wörter, und Open Library für Titel auf Englisch */
+      const k = stark.slice(0, 4).map(wie), paare = [[k[0], k[1]], [k[0], k[2]], [k[1], k[2]]].filter(p => p[0] && p[1]);
+      werte((await Promise.all([de(paare.map(p => `(woe=${p[0]} and woe=${p[1]})`).join(' or ')), ol(stark.slice(0, 4).join(' ')), wer[0] ? ol([wer[0].at(-1), ...frei(wer[0]).slice(0, 2)].join(' ')) : []])).flat());
+    }
+    if (!(best[0]?.s >= .75) && keys.google) werte(await Promise.race([googleSearch(stark.slice(0, 7).join(' ')).catch(() => []), new Promise(ok => setTimeout(ok, 7000, []))]));
+    const q = Z.filter(e => !fold(e.t).split(' ').every(w => STAUB.has(w) || FILL.has(w))).sort((a, b) => b.h - a.h).slice(0, 3).map(e => e.t).join(' ').slice(0, 80);
+    if (!best.length && fast.length && !(fast[1] && fast[0].s - fast[1].s < .08)) return { q, f: { x: fast[0].x, alt: fast.slice(0, 6).map(e => e.x), sure: false } };
+    if (!best.length) return { q, f: null };
+    const [a, b] = best; return { q, f: { x: a.x, alt: best.slice(0, 6).map(e => e.x), sure: a.A >= .75 && a.T >= .9 && a.E >= .45 && !(b && a.s - b.s < .06) } };
+  }
+  /* findet die Bücher zu Blöcken von Zeilen. {cover: Zeilen} ist ein Cover aus einem Bild. hit(liste, fertig, alle) meldet den Zwischenstand. */
+  async function listBooks(blocks, { hit, stop = () => false, namen = [] } = {}) {
+    const kenne = uniq([...namen, ...Object.values(LESE).flat()]);
     const merk = new Map(), einmal = (k, f) => { if (!merk.has(k)) merk.set(k, f()); return merk.get(k); };
     let fehler = 0, gut = 0, olZug = Promise.resolve();
     /* Open Library lehnt gleichzeitige Abfragen ab, deshalb eine nach der anderen */
@@ -836,12 +890,17 @@ window.Api = (() => {
       const r = ordne([...d, ...o], t).filter(x => titel(x, t, .9, .9)), namen = new Set(r.slice(0, 6).map(x => lastName(x.author)));
       return r.length ? { x: r[0], alt: r.slice(0, 6), sure: namen.size < 2 && fold(headOf(r[0].title)) === fold(t) } : null;
     };
-    const out = [], neu = (i, q, f, z) => { out.push({ i, q, rt: z.rt || 0, tag: z.tag || '', ...(f || { x: null, alt: [], sure: false }) }); };
-    let fertig = 0; const alle = blocks.reduce((n, b) => n + (b.fest ? 1 : b.length), 0);
+    const out = [], neu = (i, q, f, z) => { out.push({ i, q, rt: z.rt || 0, tag: z.tag || '', bild: z.bild, ...(f || { x: null, alt: [], sure: false }) }); };
+    let fertig = 0; const alle = blocks.reduce((n, b) => n + (b.fest || b.cover ? 1 : b.length), 0);
     const zeigen = () => hit?.(liste(), fertig, alle);
     /* dasselbe Buch zweimal (Cover und Text im Bild) nur einmal, Zeilen ohne Fund bleiben stehen */
-    const liste = () => { const seen = new Map(), l = []; for (const e of out.slice().sort((a, b) => a.i - b.i)) { const k = e.x ? fold(headOf(e.x.title)) + '|' + lastName(e.x.author) : '?' + fold(e.q), v = seen.get(k); if (v) { v.rt ||= e.rt; v.tag ||= e.tag; if (!v.sure && e.sure) Object.assign(v, { x: e.x, alt: e.alt, sure: true }); continue; } const c = { ...e }; seen.set(k, c); l.push(c); } return l; };
+    const liste = () => { const seen = new Map(), l = []; for (const e of out.slice().sort((a, b) => a.i - b.i)) { const k = e.x ? fold(headOf(e.x.title)) + '|' + lastName(e.x.author) : '?' + (e.bild ? e.i : fold(e.q)), v = seen.get(k); if (v) { v.rt ||= e.rt; v.tag ||= e.tag; if (!v.sure && e.sure) Object.assign(v, { x: e.x, alt: e.alt, sure: true }); continue; } const c = { ...e }; seen.set(k, c); l.push(c); } return l; };
     async function block(b, nr) {
+      if (b.cover) {
+        const c = await coverBuch(b.cover, { de, ol, namen: kenne }).catch(() => null), z = { rt: 0, tag: '', bild: b.bild };
+        for (const t of b.text || []) { const e = zeile(t); z.rt ||= e.rt; z.tag ||= e.tag; }
+        neu(nr, c?.q || '', c?.f, z); fertig++; return zeigen();
+      }
       if (b.fest) { const [t, w] = b.fest, f = (w && await paar(headOf(t).replace(/\s*\([^()]*\)\s*$/, ''), umName(w.split(/[,;&]/).length > 2 ? w.split(/[,;&]/)[0] : w))) || await allein(headOf(t)); neu(nr, w ? `${t}, ${w}` : t, f, b); fertig++; return zeigen(); }
       /* gesäuberte Zeilen. Sterne oder Datum allein in einer Zeile gehören zum Titel darüber. */
       const L = []; for (const r of b) { const z = zeile(r); if (z.s) L.push(z); else { if (L.length) { L.at(-1).rt ||= z.rt; L.at(-1).tag ||= z.tag; } fertig++; } }
@@ -861,11 +920,11 @@ window.Api = (() => {
       }
     }
     /* steht in den meisten Zeilen beides, ist jede Zeile für sich */
-    const einzeln = blocks.flatMap(b => !b.fest && b.length > 3 && b.filter(l => trenne(zeile(l).s).length).length > b.length * .6 ? b.map(l => [l]) : [b]);
+    const einzeln = blocks.flatMap(b => !b.fest && !b.cover && b.length > 3 && b.filter(l => trenne(zeile(l).s).length).length > b.length * .6 ? b.map(l => [l]) : [b]);
     const q = einzeln.map((b, i) => [b, i]); await Promise.all([0, 1, 2].map(async () => { for (let e; !stop() && (e = q.shift());) await block(...e); }));
     if (!gut && fehler) throw new Error('Keine Quelle erreichbar');
     /* zuletzt mit der großen Suche (Tippfehler, andere Schreibweisen), was wie ein Buch aussieht */
-    const rest = out.filter(e => !e.x && raws(e.q).length > 1).slice(0, 10);
+    const rest = out.filter(e => !e.x && !blocks[e.i]?.cover && raws(e.q).length > 1).slice(0, 10);
     for (const e of rest) { if (stop()) break; const l = await Promise.race([searchBooks(e.q, null, {}).catch(() => []), new Promise(ok => setTimeout(ok, 15000, []))]), t = trenne(e.q)[0], r = l.filter(x => covers(kern(headOf(x.title)), e.q) >= .8 && (!t || wer(x, t[1]))); if (r.length) { Object.assign(e, { x: r[0], alt: l.slice(0, 6), sure: false }); zeigen(); } }
     return liste();
   }
@@ -1253,7 +1312,7 @@ window.Api = (() => {
     apart, similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
     best: bestScreen, streams, englishText,
-    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, get needRelay() { return !APPLE && !self.STAPEL_OHNE_SHOP; }, setRelay: (f, g) => { relay = f; relayNew = g; }, genreFor, newsFor: g => !!LESE[g], newBooks, newGenre, newTop, listBlocks, listBooks, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, isShop, isGoogle, pic, picNow, picKey, isbnIn, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
+    trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, get needRelay() { return !APPLE && !self.STAPEL_OHNE_SHOP; }, setRelay: (f, g) => { relay = f; relayNew = g; }, genreFor, newsFor: g => !!LESE[g], newBooks, newGenre, newTop, listBlocks, listBooks, zeile, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, isShop, isGoogle, pic, picNow, picKey, isbnIn, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
     /* große Bilder für die Titelseite */
     large: u => String(u || '').replace(/-M\.jpg$/, '-L.jpg').replace('/t/p/w342/', '/t/p/w500/').replace(/^(https:\/\/books\.google\.com\/.*&zoom=2)(&w=\d+)?$/, '$1&w=800'),
   };
