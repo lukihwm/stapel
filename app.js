@@ -337,13 +337,18 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '01.01.2027, 13:30 Uhr';
+  const VERSION = '01.01.2027, 16:00 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 86,
+      d: '2027-01-01',
+      l: [['lock', 'Neue Konten privater', '„Meine Freunde zeigen“ ist dort anfangs aus.', 'klein']],
+    },
     {
       n: 85,
       d: '2027-01-01',

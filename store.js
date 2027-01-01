@@ -138,7 +138,11 @@ window.Store = (() => {
   addEventListener('focus', () => sync()); addEventListener('pageshow', () => sync());
   setInterval(() => { if (!document.hidden) sync(); }, 20000);
 
-  const watch = fn => sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_OUT' && user) { write(); user = null; epoch++; fn({ signedOut: true }); } if (ev === 'PASSWORD_RECOVERY') fn({ recovery: true }); });
+  /* Meldet sich in einem anderen Tab jemand anderes an, gilt die neue Anmeldung auch hier. Dann neu laden, sonst steht hier das falsche Konto.
+     Ungesendetes bleibt auf dem Gerät, jedes Konto hat seinen eigenen Platz. */
+  const wechsel = id => { if (user && id && id !== user.id && !wechsel.an) { wechsel.an = true; write(); location.reload(); } };
+  if (cloud) addEventListener('storage', e => { if (e.key && e.key === sb.auth.storageKey && e.newValue) try { wechsel(JSON.parse(e.newValue)?.user?.id); } catch {} });
+  const watch = fn => sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN') wechsel(s?.user?.id); if (ev === 'SIGNED_OUT' && user) { write(); user = null; epoch++; fn({ signedOut: true }); } if (ev === 'PASSWORD_RECOVERY') fn({ recovery: true }); });
   /* gespeicherte Anmeldung lesen, ohne sie zu erneuern. Nur wenn schon Titel auf dem Gerät liegen und kein Link aus einer Mail offen ist. */
   function known() {
     if (recovery || /[#&](access_token|error|type)=|[?&]code=/.test(location.href)) return null;
@@ -174,7 +178,10 @@ window.Store = (() => {
     async signUp(email, password, name) {
       const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name } } }); if (error) fail(error);
       if (!data.session) return false;
-      await sb.from('profiles').upsert({ user_id: data.user.id, name }); await start(data.user); return true;
+      await sb.from('profiles').upsert({ user_id: data.user.id, name });
+      /* neue Konten sind für Freunde von Freunden erst einmal unsichtbar (ab Update 86, das SQL dazu gilt auch für Konten mit Bestätigung per Mail) */
+      try { await sb.rpc('friend_privacy', { show: false }); } catch {}
+      await start(data.user); return true;
     },
     /* Passwort vergessen: Code per Mail, danach neues Passwort. checked merkt sich den eingelösten Code, falls nur das Passwort abgelehnt wird. */
     get recovery() { return recovery; }, recovered() { recovery = false; },

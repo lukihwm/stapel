@@ -6121,3 +6121,8 @@ img.lzq { height: auto; aspect-ratio: auto; background: none; }
   place-items: center;
   color: var(--mut);
 }
+
+/* Link zum Impressum unter „Kontakt“, nur wenn es eine Anschrift gibt (ab Update 83) */
+#stapel:not(:has(.imp:not([hidden]))) .impl {
+  display: none;
+}
