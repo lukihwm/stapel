@@ -337,13 +337,18 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '01.01.2027, 12:45 Uhr';
+  const VERSION = '01.01.2027, 13:30 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 85,
+      d: '2027-01-01',
+      l: [['cover', 'Cover', 'Falsche Cover bei neuen Büchern behoben, Kacheln und Bestenlisten laden früher.', 'klein']],
+    },
     {
       n: 84,
       d: '2027-01-01',
@@ -1107,7 +1112,7 @@
     };
   function picVor() {
     if (document.hidden || navigator.onLine === false || moving() || picBusy > 2) return;
-    for (const x of S.vor || []) {
+    for (const x of vorList()) {
       if (vorAn > 2) return;
       const u = picOf(x),
         k = u ? '' : picPend(x);
@@ -1122,6 +1127,23 @@
           .then(() => vorAn--);
       }
     }
+  }
+  /* im Regal die ersten Kacheln, in der Bestenliste die nächsten Titel, danach „Neu für dich“ */
+  let kach = null;
+  function vorList() {
+    const r = route();
+    if (r === 'entdecken') return (S.disc === 'ch' ? chart()?.list?.slice(0, 50) : S.vor) || [];
+    if (r !== 'regal') return S.vor || [];
+    const k = S.kind + Object.keys(S.items).length;
+    if (kach?.k !== k)
+      kach = {
+        k,
+        l: list()
+          .filter((x) => x.type === S.kind && x.status === 'done')
+          .sort((a, b) => (b.finished || '').localeCompare(a.finished || ''))
+          .slice(0, 18),
+      };
+    return S.vor ? [...kach.l, ...S.vor] : kach.l;
   }
   const vorSeite = (l, na) => [...l.slice(na, na + 3 * NW), ...(na + 3 * NW > l.length ? l.slice(0, NW) : [])];
   setInterval(() => {
@@ -2341,6 +2363,7 @@
       nw = me ? news(k) : [],
       na = (S.nwp[k] || 0) < nw.length ? S.nwp[k] || 0 : 0,
       _vor = nw.length && (S.vor = vorSeite(nw, na)),
+      _top = me && k !== 'book' && setTimeout(topAhead, 1200),
       /* ohne eine einzige Bewertung gibt es nichts zu vergleichen */
       raw0 = !r?.list?.length && !S.busy.rec && !taste(k).length;
     return `<div class="top">${kindTabs()}</div><div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:26px;font-size:15px">${[
@@ -3434,7 +3457,7 @@
           own = e.me && e.x && S.items[e.key],
           bl = e.xs?.length ? fzKey(e) : '',
           auf = bl && S.fz[bl];
-        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb${bl ? ' fdz' : ''}"${bl ? ` aria-expanded="${!!auf}"` : ''} data-a="${bl ? 'fdz' : own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${bl ? esc(bl) : own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq">${zit(e.t)}</span>` : ''}${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}</span>${e.x ? cover(e.x) : bl ? ico('next') : ''}</button>${auf ? feedRow(e, i) : ''}${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
+        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb${bl ? ' fdz' : ''}"${bl ? ` aria-expanded="${!!auf}"` : ''} data-a="${bl ? 'fdz' : own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${bl ? esc(bl) : own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq">${zit(e.t)}</span>` : ''}${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}</span>${e.x ? cover(own || e.x) : bl ? ico('next') : ''}</button>${auf ? feedRow(e, i) : ''}${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
       })
       .join('')}${m.length > (S.fdn || 20) ? '<p style="margin-top:20px"><button class="btn s w" data-a="fdmore">Mehr anzeigen</button></p>' : ''}`;
   };
@@ -4331,7 +4354,7 @@
   )
     .map(([k, l]) => `<button data-a="gk" data-v="${k}" aria-pressed="${S.gk === k}">${l}</button>`)
     .join('')}</div>
-  <div class="cols"><div><h2>${gs.length ? `Am liebsten ${esc(TX(gs[0].g))}` : 'Genres'}</h2><p class="mut" style="margin:4px 0 18px">${gs.length ? (gb && gb.g !== gs[0].g ? `Am besten bewertest du ${esc(TX(gb.g))} (im Schnitt ${nf(gb.r, 1)})` : gb ? `Auch am besten bewertet, im Schnitt ${nf(gb.r, 1)}` : 'Mit mehr Bewertungen wird das genauer.') : 'Noch keine Genres in diesem Zeitraum.'}</p>
+  <div class="cols"><div><h2>${gs.length ? `Am liebsten ${esc(TX(gs[0].g))}` : 'Genres'}</h2><p class="mut" style="margin:4px 0 18px">${gs.length ? (gb && gb.g !== gs[0].g ? `Beste Note im Schnitt: ${esc(TX(gb.g))} (${nf(gb.r, 1)})` : gb ? `Auch am besten bewertet, im Schnitt ${nf(gb.r, 1)}` : 'Mit mehr Bewertungen wird das genauer.') : 'Noch keine Genres in diesem Zeitraum.'}</p>
   ${gs
     .slice(0, 8)
     .map(
@@ -4852,6 +4875,7 @@
     try {
       const l = await Api.listBooks(blocks, {
         stop: () => !hier() || L.halt,
+        eigene: list().filter((x) => x.type === 'book' && x.title && x.author),
         namen: [...new Set(list().filter((x) => x.type === 'book' && x.author).map((x) => x.author.split(',')[0]))],
         hit(l, n, a) {
           if (!hier()) return;
@@ -5991,6 +6015,18 @@
         else S.err.cha = 'Dazu gibt es gerade keine Liste.';
       },
     );
+  }
+  /* Top 250 schon holen, während „Für dich“ zu sehen ist */
+  async function topAhead() {
+    const k = S.kind,
+      c = ckey();
+    if (k === 'book' || S.cg || route() !== 'entdecken' || S.disc !== 'me' || topAhead.an || (S.charts[c] && Date.now() - S.charts[c].at < 36e5 * 6)) return;
+    topAhead.an = true;
+    try {
+      const l = await Api.best(k, { year: 'all', genre: '' });
+      if (l.length && !S.charts[c]) S.charts[c] = { list: l, src: 'Bewertungen von <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>', at: Date.now() };
+    } catch {}
+    topAhead.an = false;
   }
   const kt = Api.kt;
   const same = (a, b) => {

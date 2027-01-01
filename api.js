@@ -174,6 +174,9 @@ window.Api = (() => {
     });
   }
   /* Deutsche Nationalbibliothek: alle deutschen Ausgaben mit Originaltitel, Seitenzahl und Übersetzer */
+  /* steht ein Titel in zwei Sprachen da, zählt der deutsche */
+  const DT = /(^|\s)(der|die|das|den|dem|des|ein|eine|einer|und|im|am|vom|zum|zur|nicht|von|mit)(\s|$)/i;
+  const einTitel = t => { const l = String(t).split(/\s+=\s+/); return l.length < 2 || l.some(v => v.length < 4) ? t : l.find(v => DT.test(v)) || l[0]; };
   async function dnb(query, n = 100, all0 = false) {
     const u = 'https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=' + n + '&query=' + encodeURIComponent(`(${query})${all0 ? '' : ' and mat=books'} and spr=ger`);
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
@@ -181,7 +184,7 @@ window.Api = (() => {
     const by = new Map(), flip = s => s.split(',').map(t => t.trim()).filter(t => t && !/^\d{3,4}/.test(t)).reverse().join(' ');
     for (const d of xml.getElementsByTagName('dc')) {
       const all = k => [...d.getElementsByTagName('dc:' + k)].map(e => e.textContent.trim()), raw = all('title')[0]; if (!raw) continue;
-      const orig = /^\[([^\]]+)\]\s*;\s*/.exec(raw), title = tidy(raw.slice(orig ? orig[0].length : 0).split(' / ')[0].split(' | ')[0].split(' : ')[0].split(' ; ')[0]);
+      const orig = /^\[([^\]]+)\]\s*;\s*/.exec(raw), title = tidy(einTitel(raw.slice(orig ? orig[0].length : 0).split(' / ')[0].split(' | ')[0].split(' : ')[0].split(' ; ')[0]));
       const who = all('creator'), pick = r => who.filter(c => c.includes('[' + r + ']')).map(c => flip(c.replace(/\s*\[.*$/, ''))), names = pick('Verfasser');
       if (!title || !names.length || JUNK.test(raw)) continue;
       const key = fold(title) + '|' + lastName(names[0]), e = by.get(key) || { type: 'book', title, titleEn: '', author: names.slice(0, 2).join(', '), eds: 0, tr: [], isbns: [], from: 'dnb' };
@@ -387,7 +390,9 @@ window.Api = (() => {
   const isShop = u => /^https:\/\/is\d-ssl\.mzstatic\.com\//.test(u || '');
   const shopId = u => String(u).split('/v4/')[1]?.split('/')[3] || String(u), DAY = 864e5;
   let picMap = null, picSave = 0;
-  const pics = () => { if (!picMap) { try { picMap = new Map(JSON.parse(localStorage.getItem('stapel-cover') || '[]')); } catch { picMap = new Map(); } } return picMap; };
+  const pics = () => { if (!picMap) { try { picMap = new Map(JSON.parse(localStorage.getItem('stapel-cover') || '[]'));
+    /* bis Update 84 konnten Bilder von Open Library zu einem anderen Buch gehören, deshalb einmal neu suchen */
+    if (localStorage.getItem('stapel-cover-v') !== '2') { for (const [k, v] of [...picMap]) if (/openlibrary/.test(v[0])) picMap.delete(k); localStorage.setItem('stapel-cover', JSON.stringify([...picMap])); localStorage.setItem('stapel-cover-v', '2'); } } catch { picMap ??= new Map(); } } return picMap; };
   function keepPic(id, u) {
     const m = pics(); m.delete(id); m.set(id, [u, Math.floor(Date.now() / DAY)]);
     while (m.size > 900) m.delete(m.keys().next().value);
@@ -432,7 +437,7 @@ window.Api = (() => {
     })().catch(() => []);
     if (first) { const l = await goog; if (l[0]) return l; }
     const ol = (async () => {
-      const works = uniq([x.ol, ...(await olSearch(`${olq(x.title)} ${olq(last)}`, { limit: 3 }).catch(oops)).filter(y => fits(y.title) || kt(y.titleEn) === kt(x.titleEn || '-')).map(y => y.ol)]).slice(0, 2);
+      const works = uniq([x.ol, ...(await olSearch(`${olq(x.title)} ${olq(last)}`, { limit: 3 }).catch(oops)).filter(y => sameWho(y.author, x.author) && (fits(y.title) || (x.titleEn && kt(x.titleEn) && [y.title, y.titleEn].some(t => kt(t) === kt(x.titleEn))))).map(y => y.ol)]).slice(0, 2);
       const e = (await Promise.all(works.map(k => get(`${OL}${k}/editions.json?limit=80`).then(r => r.entries || []).catch(oops)))).flat().filter(v => v.covers?.[0] > 0);
       const de = v => v.languages?.some(l => /ger$/.test(l.key)) || [...(v.isbn_13 || []), ...(v.isbn_10 || [])].some(n => /^(978)?3\d{8}[\dX]$/.test(n));
       return uniq([...e.filter(de), ...e.filter(v => !de(v))].map(v => v.covers[0])).slice(0, 12).map(olCover);
@@ -820,7 +825,7 @@ window.Api = (() => {
   const STAUB = new Set('roman romane thriller krimi kriminalroman psychothriller novelle erzahlung erzahlungen geschichten sachbuch biografie autobiografie spiegel bestseller bestsellerautor bestsellerautorin beststeller platz nummer autor autorin autoren verlag band teil fall ausgabe taschenbuch buch bucher horbuch neu new york times sunday number one author novel novels book books winner sieger preis prize international erfolg weltbestseller millionen verfilmt film kino netflix gelesen ubersetzt deutsch englischen amerikanischen mit nachwort vorwort originalausgabe diogenes piper rowohlt suhrkamp heyne goldmann fischer ullstein hanser dtv lubbe droemer knaur penguin btb insel dumont beck klett cotta aufbau galiani kiepenheuer witsch dva reclam rororo blanvalet limes kampa atb kiwi luchterhand carlsen arena loewe tor edition jahres'.split(' '));
   /* „DERANSCHLAG“ ist meist „Der Anschlag“. Diese Wörter fangen nur zufällig so an. */
   const ART = new Set('derselbe dieselbe dasselbe dieser dieses diesmal dienstag diener diebstahl diebin dealer denken denkmal einsam einsamkeit einfach einmal eindringling einhorn einstein einstellung theater theorie theresa theodor therapie dennoch dennis demokratie dementia demian einander eintritt eingang'.split(' '));
-  async function coverBuch(z, { de, ol, namen }) {
+  async function coverBuch(z, { de, ol, namen, eigene = [] }) {
     /* zusammengeklebte Wörter trennen („GiselePelicot“, „im20.Jahrhundert“) */
     const Z = z.map(e => ({ h: e.h || 1, t: String(e.t).replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').replace(/(\p{L})(\d)/gu, '$1 $2').replace(/(^|\s)(der|die|das|den|dem|eine|ein|the)(\p{L}{5,})/giu, (m, v, a, b) => ART.has(fold(a + b)) || !/^\p{Lu}+$|^\p{Lu}\p{L}*$/u.test(a + b) || /^(der|die|das|den|dem|ein)[^\p{L}]*$/iu.test(b) ? m : `${v}${a}${b} ${b}`) })).filter(e => /\p{L}{2}|\d/u.test(e.t)); if (!Z.length) return null;
     const alle = fold(Z.map(e => e.t).join(' ')), eng = alle.replace(/ /g, ''), gross = Math.max(...Z.map(e => e.h)), worte = alle.split(' ');
@@ -847,6 +852,11 @@ window.Api = (() => {
     const gut = e => (e.A >= .75 && e.T >= .7) || (e.T >= .92 && (e.E >= .55 || (e.V >= .75 && e.E >= .3)) && raws(e.x.title).some(w => w.length > 3 && !FILL.has(fold(w))));
     /* Name steht da, vom Titel ist aber nur ein Teil lesbar: als Vorschlag zum Prüfen */
     const knapp = e => e.A >= .75 && e.V >= .75 && e.T >= .4 && e.E >= .3;
+    /* Steht es schon im eigenen Regal? Die Wörter des Titels müssen groß auf dem Cover stehen, sonst wäre „Der siebte Rath-Roman“ das Buch „Rath“.
+       Bei Doppelbänden zählt so der Titel, unter dem das Buch im Regal steht. */
+    const wucht = t => { const k = raws(headOf(t)).map(fold).filter(w => w.length > 2 && !FILL.has(w)); return k.length ? Math.min(...k.map(w => Math.max(0, ...[...W].map(([v, g]) => v === w || (w.length > 4 && (lev(v, w, 1) <= 1 || v.includes(w))) ? g : 0)))) : 0; };
+    const meins = eigene.map(note).filter(e => e.A >= .75 && e.V >= .75 && e.T >= .9 && Math.max(...[e.x.title, e.x.titleEn].filter(Boolean).map(wucht)) >= .4).sort((a, b) => b.s - a.s);
+    if (meins.length) return { q: meins[0].x.title, f: { x: meins[0].x, alt: meins.slice(0, 6).map(e => e.x), sure: true } };
     let l = [], best = [], fast = []; const werte = n => { for (const x of n) if (!l.some(y => fold(y.title) === fold(x.title) && lastName(y.author) === lastName(x.author) && (y.from === 'dnb') === (x.from === 'dnb'))) l.push(x); const m = joinBooks([], l.filter(x => x.from === 'dnb'), l.filter(x => x.from !== 'dnb')); const n0 = m.map(note).sort((a, b) => b.s - a.s); best = n0.filter(gut); fast = n0.filter(knapp); return best[0]?.s >= .8; };
     const frei = p => stark.filter(w => !p.some(n => lev(fold(n), w, 1) <= 1)).slice(0, 7).map(wie), zahl = worte.filter(w => /^\d{1,4}$/.test(w)).slice(0, 2);
     for (const p of wer.slice(0, 4)) {
@@ -869,7 +879,7 @@ window.Api = (() => {
       && !best.some(e => e !== a && a.s - e.s < .06 && !(e.A >= .75 && (fold(headOf(e.x.title)) === fold(headOf(a.x.title)) || fold(e.x.title).endsWith(' ' + fold(headOf(a.x.title)))))) } };
   }
   /* findet die Bücher zu Blöcken von Zeilen. {cover: Zeilen} ist ein Cover aus einem Bild. hit(liste, fertig, alle) meldet den Zwischenstand. */
-  async function listBooks(blocks, { hit, stop = () => false, namen = [] } = {}) {
+  async function listBooks(blocks, { hit, stop = () => false, namen = [], eigene = [] } = {}) {
     const kenne = uniq([...namen, ...Object.values(LESE).flat()]);
     const merk = new Map(), einmal = (k, f) => { if (!merk.has(k)) merk.set(k, f()); return merk.get(k); };
     let fehler = 0, gut = 0, olZug = Promise.resolve();
@@ -898,7 +908,7 @@ window.Api = (() => {
     const liste = () => { const seen = new Map(), l = []; for (const e of out.slice().sort((a, b) => a.i - b.i)) { const k = e.x ? fold(headOf(e.x.title)) + '|' + lastName(e.x.author) : '?' + (e.bild ? e.i : fold(e.q)), v = seen.get(k); if (v) { v.rt ||= e.rt; v.tag ||= e.tag; if (!v.sure && e.sure) Object.assign(v, { x: e.x, alt: e.alt, sure: true }); continue; } const c = { ...e }; seen.set(k, c); l.push(c); } return l; };
     async function block(b, nr) {
       if (b.cover) {
-        const c = await coverBuch(b.cover, { de, ol, namen: kenne }).catch(() => null), z = { rt: 0, tag: '', bild: b.bild };
+        const c = await coverBuch(b.cover, { de, ol, namen: kenne, eigene }).catch(() => null), z = { rt: 0, tag: '', bild: b.bild };
         for (const t of b.text || []) { const e = zeile(t); z.rt ||= e.rt; z.tag ||= e.tag; }
         neu(nr, c?.q || '', c?.f, z); fertig++; return zeigen();
       }
@@ -971,7 +981,7 @@ window.Api = (() => {
   function neuZeilen(xml) {
     return [...xml.getElementsByTagName('dc')].map(d => {
       const all = k => [...d.getElementsByTagName('dc:' + k)].map(e => e.textContent.trim()), raw = all('title')[0] || '', orig = /^\[([^\]]+)\]\s*;\s*/.exec(raw);
-      const title = headOf(tidy(raw.slice(orig ? orig[0].length : 0).split(' / ')[0].split(' | ')[0].split(' : ')[0].split(' ; ')[0]).replace(/\s*[-–—]\s+[^-–—]*[.!?]$/, ''));
+      const title = headOf(tidy(einTitel(raw.slice(orig ? orig[0].length : 0).split(' / ')[0].split(' | ')[0].split(' : ')[0].split(' ; ')[0])).replace(/\s*[-–—]\s+[^-–—]*[.!?]$/, ''));
       return { raw, title, who: all('creator').filter(c => c.includes('[Verfasser]')).map(c => flipName(c.replace(/\s*\[.*$/, ''))), year: +/\d{4}/.exec(all('date')[0])?.[0] || 0, idn: all('identifier').find(t => /^\d{8,9}[\dX]$/.test(t)), isbn: all('identifier').map(t => /^97[89][-\d]{10,14}/.exec(t)?.[0].replace(/-/g, '')).find(t => t?.length === 13), pages: +/(\d+)\s*(Seiten|S\.)/.exec(all('format')[0])?.[1] || 0, haus: all('publisher').join(' '), comic: all('subject').some(s => /^741\.5/.test(s)) };
     }).filter(e => e.title && e.who.length && e.year);
   }
