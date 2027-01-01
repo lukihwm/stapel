@@ -246,7 +246,7 @@
     find: null,
     limit: 120,
     tab: 'regal',
-    year: String(new Date().getFullYear()),
+    year: 'all',
     metric: 'pages',
     bar: null,
     /* Statistik: zahl, stapel oder kal, wird nicht gespeichert (jeder Start beginnt mit den Zahlen). kam: offener Monat, 2026-03.
@@ -337,13 +337,18 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '01.01.2027, 16:00 Uhr';
+  const VERSION = '01.01.2027, 16:30 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 87,
+      d: '2027-01-01',
+      l: [['cover', 'Neu für dich', 'Titel ohne Cover stehen jetzt am Ende.', 'klein'], ['list', 'Statistik', 'Öffnet jetzt mit „Gesamt“, dein Jahresziel steht auch dort.', 'klein']],
+    },
     {
       n: 86,
       d: '2027-01-01',
@@ -2076,9 +2081,11 @@
     knd = (k) => (k === 'pages' ? 'Seiten' : KD[k].dat);
   /* Balken in Grün (im Plan) oder Gelb (etwas hinterher), der Strich zeigt, wo man heute sein müsste */
   /* Im laufenden Jahr lässt sich schon das Ziel fürs nächste setzen */
-  const goalYear = () => (S.year === String(GY()) && S.gn === String(GY() + 1) ? S.gn : S.year);
+  /* „Gesamt“ zeigt das Ziel des laufenden Jahres (ab Update 87) */
+  const zielJ = () => (S.year === 'all' ? String(GY()) : S.year),
+    goalYear = () => (zielJ() === String(GY()) && S.gn === String(GY() + 1) ? S.gn : zielJ());
   const goalHead = (y) =>
-    `<h2>Jahresziel ${S.year === String(GY()) ? `<select id="gy" aria-label="Jahr des Ziels">${[GY(), GY() + 1].map((n) => `<option${String(n) === y ? ' selected' : ''}>${n}</option>`).join('')}</select>` : y}</h2>`;
+    `<h2>Jahresziel ${zielJ() === String(GY()) ? `<select id="gy" aria-label="Jahr des Ziels">${[GY(), GY() + 1].map((n) => `<option${String(n) === y ? ' selected' : ''}>${n}</option>`).join('')}</select>` : y}</h2>`;
   const goalBar = (y, k) => {
     const g = goal(y, k),
       n = inYear(y, k),
@@ -2193,6 +2200,16 @@
       b = t.slice(0, 7);
     return LG ? (a > b ? 'from ' : a < b ? 'since ' : 'in ') + w : (a > b ? 'ab ' : a < b ? 'seit ' : 'im ') + w;
   };
+  /* Titel ohne Cover stehen unter „Neu für dich“ ganz hinten (ab Update 87). Die Reihenfolge bleibt, solange man hinsieht:
+     Neu entschieden wird nur beim Öffnen von „Entdecken“ und beim Blättern für das, was noch nicht zu sehen war. */
+  const nwOhne = new Map(),
+    nwKey = (k, y) => k + ':' + kt(y.title),
+    ohneBild = (y) => {
+      const u = Api.picKey(y);
+      /* gesucht und nichts gefunden, auch wenn eine Quelle gerade nicht antwortet */
+      return u ? !Api.picNow(u) && (Api.picNow(u) === '' || picNo.has(u)) : !picOf(y);
+    },
+    nwSort = (k, l) => l.forEach((y) => nwOhne.set(nwKey(k, y), ohneBild(y)));
   function news(k) {
     const m = newsAll(),
       from = Api.inDays(-210),
@@ -2228,10 +2245,16 @@
       mehr = [];
     for (let i = 0; i < 14; i++)
       for (const g of gs) if (g[i]) mehr.push({ ...g[i], reason: KEEP(g[i].author || TX(g[i].genre)) + ', ' + wann(g[i]) });
-    return [...out.sort((a, b) => gap(a) - gap(b)).slice(0, 15), ...mehr].filter((y) => {
-      const q = kt(y.title);
-      return !seen.has(q) && seen.add(q);
-    });
+    const alle = [...out.sort((a, b) => gap(a) - gap(b)).slice(0, 15), ...mehr].filter((y) => {
+        const q = kt(y.title);
+        return !seen.has(q) && seen.add(q);
+      }),
+      hinten = (y) => {
+        const q = nwKey(k, y);
+        if (!nwOhne.has(q)) nwOhne.set(q, ohneBild(y));
+        return nwOhne.get(q);
+      };
+    return [...alle.filter((y) => !hinten(y)), ...alle.filter(hinten)];
   }
   /* Suche im Regal: oben die eigenen Titel, darunter alles Neue. Das Plus legt einen Titel direkt auf den Merkzettel. */
   const mineOf = (q) =>
@@ -4267,7 +4290,7 @@
         .filter((e) => e[1])
         .sort((a, b) => b[1] - a[1]),
       gy = goalYear(),
-      has2 = !all && GKS.some((k) => goal(gy, k)),
+      has2 = GKS.some((k) => goal(gy, k)),
       sz = !!goal(gy, 'pages');
     const kv = (l, v) => `<div class="kv"><span class="mut">${l}</span><b class="num">${v}</b></div>`,
       kl = (l, x, v) =>
@@ -4305,9 +4328,7 @@
       hl = (hv === 1 && one) || lab;
     const gl = genreTop(S.gk);
     const zg =
-    all
-      ? ''
-      : S.ge
+      S.ge
         ? `<section class="sec">${goalHead(gy)}<form id="gf" class="fl" style="gap:14px"><div><span class="lab" id="gzl">Beim Lesen zählen</span><div class="seg" role="group" aria-labelledby="gzl">${[['book', 'Bücher'], ['pages', 'Seiten']].map(([k, t]) => `<button type="button" data-a="gz" data-v="${k}" aria-pressed="${(k === 'pages') === sz}">${t}</button>`).join('')}</div></div><div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))">${GKS.map((k) => `<div${k === (sz ? 'book' : 'pages') ? ' hidden' : ''}><label class="lab" for="g-${k}">${k === 'pages' ? 'Seiten' : KD[k].many}</label><input id="g-${k}" type="number" inputmode="numeric" min="0" max="${k === 'pages' ? 99999 : 999}" value="${goal(gy, k) || ''}"></div>`).join('')}</div><p class="mut sm" id="gzh"${sz ? '' : ' hidden'}>Es zählen die Seiten der Bücher, die du beendet hast.</p><button class="btn w">Ziel sichern</button></form></section>`
         : has2
           ? `<section class="sec">${goalHead(gy)}${GKS.filter((k) => goal(gy, k))
@@ -4342,7 +4363,7 @@
     )
     .join('')}</div>
   ${hint ? `<p class="mut sm" style="margin-top:12px">${hint}</p>` : ''}
-  ${((j) => (j ? `<button class="wrap" data-a="recap" data-v="${j}"><span>Dein Jahr ${j} im Rückblick</span>${ico('next')}</button>` : ''))(+S.year === Y && rueckJ() !== S.year ? rueckJ() : !all && P.length ? S.year : '')}
+  ${((j) => (j ? `<button class="wrap" data-a="recap" data-v="${j}"><span>Dein Jahr ${j} im Rückblick</span>${ico('next')}</button>` : ''))(all ? (done.some((x) => x.finished?.startsWith(rueckJ())) ? rueckJ() : '') : +S.year === Y && rueckJ() !== S.year ? rueckJ() : !all && P.length ? S.year : '')}
   ${zg}
   <div class="cols"><section class="sec"><h2>Auf einen Blick</h2><div class="tiles num">${[
     [bk, 'book'],
@@ -5499,6 +5520,7 @@
     flush();
     if ($('#tour')) S.view || !S.ready ? tourEnd() : requestAnimationFrame(tourPlace);
     if (cur !== r) {
+      if (r === 'entdecken' && !zur && S.ready) for (const k of ['book', 'film', 'series']) nwSort(k, news(k));
       for (const e of Object.values(S.wr)) e.hold = '';
       S.dkt = false;
       if (cur) unsheet();
@@ -7145,8 +7167,10 @@
     },
     nwmore() {
       const k = S.kind,
+        l = news(k),
         n = (S.nwp[k] || 0) + NW;
-      S.nwp[k] = n < news(k).length ? n : 0;
+      S.nwp[k] = n < l.length ? n : 0;
+      nwSort(k, l.slice(S.nwp[k]));
       render();
       if ($('#nwr')) $('#nwr').scrollLeft = 0;
     },
