@@ -337,13 +337,18 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '31.12.2026, 16:05 Uhr';
+  const VERSION = '01.01.2027, 12:45 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 84,
+      d: '2027-01-01',
+      l: [['list', 'Liste einlesen', 'Bücher mit Untertitel werden jetzt als vorhanden erkannt.', 'klein'], ['cover', 'Neu für dich', 'Die Cover der nächsten Seiten laden im Voraus.', 'klein']],
+    },
     {
       n: 83,
       d: '2026-12-31',
@@ -1089,7 +1094,44 @@
       if (picBusy > 5) return;
     }
   }
-  setInterval(picLook, 250);
+  /* Cover im Voraus (ab Update 84): Was unter „Neu für dich“ steht und auf den nächsten beiden Seiten kommt, wird schon gesucht und geladen,
+     bevor jemand „Andere zeigen“ tippt. Sichtbares hat Vorrang. */
+  let vorAn = 0;
+  const vorDa = new Set(),
+    vorBild = (u) => {
+      const i = new Image();
+      if (cors(u)) i.crossOrigin = 'anonymous';
+      vorAn++;
+      i.onload = i.onerror = () => vorAn--;
+      i.src = u;
+    };
+  function picVor() {
+    if (document.hidden || navigator.onLine === false || moving() || picBusy > 2) return;
+    for (const x of S.vor || []) {
+      if (vorAn > 2) return;
+      const u = picOf(x),
+        k = u ? '' : picPend(x);
+      if (u && !vorDa.has(u)) {
+        vorDa.add(u);
+        vorBild(u);
+      } else if (k && !vorDa.has(k) && picWait.get(k) !== 1) {
+        vorDa.add(k);
+        vorAn++;
+        Api.pic(x)
+          .catch(() => picNo.set(k, Date.now() + 6e4))
+          .then(() => vorAn--);
+      }
+    }
+  }
+  const vorSeite = (l, na) => [...l.slice(na, na + 3 * NW), ...(na + 3 * NW > l.length ? l.slice(0, NW) : [])];
+  setInterval(() => {
+    picLook();
+    picVor();
+  }, 250);
+  /* kurz nach dem Start schon die ersten Seiten, damit sie beim Öffnen von „Entdecken“ dastehen */
+  setTimeout(() => {
+    if (!S.vor) S.vor = vorSeite(news('book'), 0);
+  }, 7000);
   /* Bild, das sich weiterverarbeiten lässt (Farbe des Buchrückens, Bild zum Teilen). Google erlaubt das einer Webseite nicht:
      In der App holt es das iPhone (STAPEL_BILD), im Browser die Zwischenstelle in Supabase, sobald es das SQL zu Update 65 gibt. */
   async function pixels(u, big) {
@@ -2298,6 +2340,7 @@
       nx = me ? nextParts(k) : [],
       nw = me ? news(k) : [],
       na = (S.nwp[k] || 0) < nw.length ? S.nwp[k] || 0 : 0,
+      _vor = nw.length && (S.vor = vorSeite(nw, na)),
       /* ohne eine einzige Bewertung gibt es nichts zu vergleichen */
       raw0 = !r?.list?.length && !S.busy.rec && !taste(k).length;
     return `<div class="top">${kindTabs()}</div><div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:26px;font-size:15px">${[
@@ -5956,7 +5999,30 @@
     if (a.ol && b.ol && a.ol === b.ol) return true;
     if (a.type !== 'book' && a.year && b.year && Math.abs(a.year - b.year) > 1) return false;
     const A = [kt(a.title), kt(a.titleEn)].filter(Boolean);
-    return [kt(b.title), kt(b.titleEn)].some((t) => t && A.includes(t));
+    return [kt(b.title), kt(b.titleEn)].some((t) => t && A.includes(t)) || (a.type === 'book' && nahe(a, b));
+  };
+  /* Dasselbe Buch, nur anders geschrieben: gleiche ISBN, „Pogacar“ und „Pogačar“ oder einer hat den Untertitel dabei.
+     Bei Erzähltem ist der Untertitel oft der Band einer Reihe, dort zählt er nicht. */
+  const kopf = new Map();
+  const teil = (t) => {
+    let k = kopf.get(t);
+    if (!k) {
+      if (kopf.size > 20000) kopf.clear();
+      const u = /^(.*?)(?::\s|[?!.]\s|\s[-–—]\s|\s\()(.*)$/.exec(t);
+      kopf.set(t, (k = { v: rvTitle(t), h: u && !/\b(band|bd|teil|buch|vol|volume|book|part)\b\.?\s*\d/i.test(u[2]) ? rvTitle(u[1]) : '' }));
+    }
+    return k;
+  };
+  const nahe = (a, b) => {
+    const i = rvIsbn(a.isbn);
+    if (i && i === rvIsbn(b.isbn)) return true;
+    const T = (x) => [x.title, x.titleEn].filter(Boolean).map(teil),
+      P = T(a),
+      Q = T(b),
+      ganz = P.some((p) => p.v && Q.some((q) => q.v === p.v)),
+      kurz = !ganz && P.some((p) => Q.some((q) => (p.h.length > 3 && p.h === q.v) || (q.h.length > 3 && q.h === p.v)));
+    if (!(ganz || kurz) || !Api.sameWho(a.author, b.author)) return false;
+    return ganz || ![a, b].some((x) => x.series || (x.genre && !RVFACT.test(x.genre)));
   };
   const has = (x) => list().find((y) => same(x, y));
   /* Inhalt, Cover, Reihe, Anbieter und fehlende Angaben */

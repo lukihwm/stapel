@@ -865,7 +865,8 @@ window.Api = (() => {
     const q = Z.filter(e => !fold(e.t).split(' ').every(w => STAUB.has(w) || FILL.has(w))).sort((a, b) => b.h - a.h).slice(0, 3).map(e => e.t).join(' ').slice(0, 80);
     if (!best.length && fast.length && !(fast[1] && fast[0].s - fast[1].s < .08)) return { q, f: { x: fast[0].x, alt: fast.slice(0, 6).map(e => e.x), sure: false } };
     if (!best.length) return { q, f: null };
-    const [a, b] = best; return { q, f: { x: a.x, alt: best.slice(0, 6).map(e => e.x), sure: a.A >= .75 && a.T >= .9 && a.E >= .45 && !(b && a.s - b.s < .06) } };
+    const [a] = best; return { q, f: { x: a.x, alt: best.slice(0, 6).map(e => e.x), sure: a.A >= .75 && a.T >= .9 && (a.E >= .45 || (a.V >= .75 && raws(headOf(a.x.title)).some(w => w.length > 3 && !FILL.has(fold(w)))))
+      && !best.some(e => e !== a && a.s - e.s < .06 && !(e.A >= .75 && (fold(headOf(e.x.title)) === fold(headOf(a.x.title)) || fold(e.x.title).endsWith(' ' + fold(headOf(a.x.title)))))) } };
   }
   /* findet die Bücher zu Blöcken von Zeilen. {cover: Zeilen} ist ein Cover aus einem Bild. hit(liste, fertig, alle) meldet den Zwischenstand. */
   async function listBooks(blocks, { hit, stop = () => false, namen = [] } = {}) {

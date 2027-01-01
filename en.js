@@ -33,6 +33,8 @@ Neue und angekündigte Bücher viel gelesener Autorinnen und Autoren, keine Verk
 Deutschen Nationalbibliothek => German National Library
 , Reihenfolge nach Aufrufen in der => , ordered by views on
 # ansehen => View #
+Bücher mit Untertitel werden jetzt als vorhanden erkannt. => Books with subtitles are now recognised as already on your shelf.
+Die Cover der nächsten Seiten laden im Voraus. => Covers for the next pages now load ahead of time.
 Cover besser erkannt => Better cover recognition
 Beim Einlesen von Bildschirmfotos wird jedes Cover einzeln gelesen. => When reading screenshots, every cover is now read on its own.
 Cover # von # wird gelesen => Reading cover # of #
