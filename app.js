@@ -345,7 +345,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '02.01.2027, 16:00 Uhr';
+  const VERSION = '02.01.2027, 17:00 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
@@ -355,6 +355,11 @@
     ...(self.STAPEL_PUSH
       ? [{ n: 90, d: '2027-01-02', l: [['bell', 'Mitteilungen', 'Dein iPhone sagt Bescheid, wenn dir jemand schreibt, etwas empfiehlt oder antwortet.']] }]
       : []),
+    {
+      n: 94,
+      d: '2027-01-02',
+      l: [['people', 'Profilbild', 'Die Auswahl eines Fotos geht nicht mehr verloren und sagt, was gerade passiert.', 'klein']],
+    },
     {
       n: 93,
       d: '2027-01-02',
@@ -5531,8 +5536,10 @@
       },
       { passive: true, capture: true },
     );
+  let dat = null;
+  addEventListener('pointerdown', () => (dat = null), true);
   function soft() {
-    if (D) {
+    if (D || dat) {
       late = true;
       return;
     }
@@ -6960,7 +6967,7 @@
       l = picHab();
     return `<div class="top"><button class="ic" data-a="up" data-v="m-konto" aria-label="Zurück">${ico('back')}</button><h1>Profilbild</h1></div><div style="max-width:600px">${
       S.pic
-        ? `<div class="pgr">${avatar(S.name || 'Du', '', 'me')}</div><div class="two"><label class="btn" style="cursor:pointer">${m || !v ? 'Foto wählen' : 'Anderes Foto'}<input id="pfo" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="btn s" data-a="pweg"${v ? '' : ' disabled'}>Nur Buchstabe</button></div><p class="mut sm" style="margin-top:14px">Dein Bild sehen nur deine Freunde.</p>${
+        ? `<div class="pgr">${avatar(S.name || 'Du', '', 'me')}</div><div class="two"><label class="btn" style="cursor:pointer">${m || !v ? 'Foto wählen' : 'Anderes Foto'}<input id="pfo" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="btn s" data-a="pweg"${v ? '' : ' disabled'}>Nur Buchstabe</button></div><p class="mut sm" id="pfs" role="status" style="margin-top:14px">Dein Bild sehen nur deine Freunde.</p>${
             m
               ? `<section class="sec"><h2>Farbe</h2><div class="pfa" role="group" aria-label="Farbe">${AVC.map((c, i) => `<button data-a="pfarb" data-v="${i}" style="--c:${c}" aria-pressed="${+m[2] === i}" aria-label="Farbe ${i + 1}"></button>`).join('')}</div></section>`
               : ''
@@ -6972,13 +6979,19 @@
   };
   /* Foto zuschneiden: schieben mit dem Finger, Größe mit dem Regler */
   let pz = null;
+  const pfoSag = (t) => {
+    const e = $('#pfs');
+    if (e) e.textContent = TX(t);
+  };
   async function picCut(f) {
+    pfoSag('Foto wird geöffnet …');
     try {
+      if (!f.size) throw 0;
       const u = URL.createObjectURL(f),
         im = new Image();
       im.src = u;
       await im.decode();
-      const k = Math.min(1, 1400 / Math.min(im.width, im.height)),
+      const k = Math.min(1, 1024 / Math.min(im.width, im.height)),
         c = document.createElement('canvas');
       c.width = Math.round(im.width * k);
       c.height = Math.round(im.height * k);
@@ -7010,8 +7023,9 @@
         picMal();
       });
       picMal();
+      pfoSag('Dein Bild sehen nur deine Freunde.');
     } catch {
-      toast('Das Bild konnte nicht verwendet werden. Versuche es mit JPG oder PNG.');
+      pfoSag('Dieses Foto lässt sich nicht öffnen. Mach in der Fotos-App ein Bildschirmfoto davon und nimm das.');
     }
   }
   const picSeite = () => Math.min(pz.c.width, pz.c.height) / pz.z;
@@ -11430,7 +11444,33 @@
       itemOf = '';
     }
   }
-  app.addEventListener('change', async (e) => {
+  /* Dateiauswahl: Das iPhone braucht für Fotos aus iCloud oft lange. Bis etwas kommt, bleibt die Seite stehen (soft),
+     und kommt das Foto doch erst nach einem Neuzeichnen, hört das Feld selbst noch zu. */
+  app.addEventListener(
+    'click',
+    (e) => {
+      const t = e.target;
+      if (t.type !== 'file') return;
+      dat = t;
+      if (!t._h) {
+        t._h = 1;
+        t.addEventListener('change', (v) => {
+          dat = null;
+          if (!t.isConnected) geaendert(v);
+          else if (late) setTimeout(soft, 400);
+        });
+        t.addEventListener('cancel', () => {
+          dat = null;
+          if (t.id === 'pfo') pfoSag('Es ist kein Foto angekommen. Ältere Fotos liegen oft nur in iCloud: Öffne das Foto kurz in der Fotos-App, bis es scharf ist, und wähle es dann noch einmal.');
+          if (late) soft();
+        });
+      }
+      if (t.id === 'pfo') pfoSag('Dein Foto wird geholt. Liegt es nur in iCloud, lädt es dein Gerät zuerst herunter, das kann dauern.');
+    },
+    true,
+  );
+  app.addEventListener('change', geaendert);
+  async function geaendert(e) {
     const t = e.target;
     if (/^[td]-/.test(t._r || '') && t._r !== route()) return spaet(t);
     if (t.id === 'sort') {
@@ -11582,7 +11622,7 @@
     if (t.id === 'csv' && t.files[0]) {
       takeText(await t.files[0].text());
     }
-  });
+  }
   async function setCover(f) {
     const { id, draft, x } = curItem();
     if (draft || !x) return;
