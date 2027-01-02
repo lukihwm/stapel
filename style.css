@@ -6126,3 +6126,47 @@ img.lzq { height: auto; aspect-ratio: auto; background: none; }
 #stapel:not(:has(.imp:not([hidden]))) .impl {
   display: none;
 }
+/* Plus bei „Lese ich gerade“ (ab Update 88) */
+.nown {
+  flex: none;
+  align-self: flex-start;
+  width: 64px;
+  color: var(--mut);
+}
+.nown.leer {
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.nowk {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 96px;
+  border-radius: 6px;
+  background: var(--field);
+}
+.nowf {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  margin: 14px 0 20px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--mut);
+}
+.nowm {
+  margin: 0 0 10px;
+}
+.nowg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.nowg button {
+  align-self: start;
+}

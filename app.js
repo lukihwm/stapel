@@ -337,13 +337,18 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '01.01.2027, 16:30 Uhr';
+  const VERSION = '02.01.2027, 11:50 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    {
+      n: 88,
+      d: '2027-01-02',
+      l: [['plus', 'Lese ich gerade', 'Über das Plus trägst du ein neues Buch direkt ein.', 'klein']],
+    },
     {
       n: 87,
       d: '2027-01-01',
@@ -1987,6 +1992,14 @@
       ? `<div class="chips jc" id="jc" role="group" aria-label="Zu einem Jahr springen">${k.map((y) => `<button class="chip s num" data-a="jahr" data-v="${y}">${y}</button>`).join('')}</div>`
       : '';
   };
+  /* Plus am Ende von „Lese ich gerade“ (ab Update 88), auch wenn gerade nichts läuft. Für Filme gibt es den Stand nicht. */
+  const nowPlus = (leer) =>
+    `<button class="nown${leer ? ' leer' : ''}" data-a="nowadd"${leer ? '' : ` aria-label="${nowFrage()}"`}><span class="nowk">${ico('plus')}</span>${leer ? `<span class="mut">${nowFrage()}</span>` : ''}</button>`;
+  const nowFrage = () => (S.kind === 'book' ? 'Was liest du gerade?' : 'Was schaust du gerade?');
+  const wantNeu = () =>
+    list()
+      .filter((x) => x.type === S.kind && x.status === 'want')
+      .sort((a, b) => (b.added || '').localeCompare(a.added || ''));
   /* Ansichten */
   const V = {};
   V.regal = () => {
@@ -2011,13 +2024,13 @@
         ? `<form id="ff" role="search"><input id="find" type="search" enterkeyhint="search" autocomplete="off" placeholder="${{ book: 'Titel, Autor oder ISBN', film: 'Filmtitel', series: 'Serientitel' }[S.kind]}" aria-label="Suchen" value="${esc(S.find)}"></form><div id="fres">${findRes()}</div>`
         : `
   ${
-    now.length
+    now.length || (S.kind !== 'film' && !beg && all.length)
       ? `<section class="nowl"><h2>${S.kind === 'book' ? 'Lese ich gerade' : 'Schaue ich gerade'}</h2><div class="nowr">${now
           .map(
             (x) =>
               `<button class="now" data-a="go" data-v="t-${x.id}" aria-label="${tt(x)}, ${posText(x)}">${cover(x)}<span class="bar"><i style="width:${pct(x)}%;background:${KD[x.type].c}"></i></span></button>`,
           )
-          .join('')}</div></section>`
+          .join('')}${nowPlus(!now.length)}</div></section>`
       : ''
   }${goalLine(S.kind)}
   ${beg ? '' : `<div class="chz"><div class="chips">${ST[S.kind]
@@ -2272,7 +2285,7 @@
       src = `<p class="mut sm src" style="margin-top:22px">${k === 'book' ? (self.STAPEL_OHNE_SHOP ? 'Buchdaten von der Deutschen Nationalbibliothek, Cover von ' : 'Buchdaten von der Deutschen Nationalbibliothek und Apple Books, Cover von ') + '<a href="https://books.google.de" target="_blank" rel="noopener">Google Books</a> und <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.' : tmdbNote}</p>`,
       own = '<p style="margin-top:18px"><button class="btn s w" data-a="manual">Selbst eintragen</button></p>';
     if (!q)
-      return `<p class="mut" style="margin:18px 0 0">Findet Titel in deinem Regal und alles, was du neu eintragen willst.</p>${own}${k === 'book' ? '<p style="margin-top:10px"><button class="btn s w" data-a="gr">Goodreads-Liste mitnehmen</button></p>' : k === 'film' ? '<p style="margin-top:10px"><button class="btn s w" data-a="go" data-v="m-letterboxd">Letterboxd-Liste mitnehmen</button></p>' : ''}${src}`;
+      return `<p class="mut" style="margin:18px 0 0">${S.fnow ? nowFrage() + ' ' : ''}Findet Titel in deinem Regal und alles, was du neu eintragen willst.</p>${own}${S.fnow ? '' : k === 'book' ? '<p style="margin-top:10px"><button class="btn s w" data-a="gr">Goodreads-Liste mitnehmen</button></p>' : k === 'film' ? '<p style="margin-top:10px"><button class="btn s w" data-a="go" data-v="m-letterboxd">Letterboxd-Liste mitnehmen</button></p>' : ''}${src}`;
     const m = mineOf(q),
       /* was schon im Regal steht, steht oben. Gerade Gemerktes bleibt an seinem Platz und bekommt ein Häkchen. */
       l = (S.res || []).map((x, i) => ({ x, i, h: has(x) })).filter((e) => !e.h || S.wa[e.h.id]),
@@ -2283,11 +2296,11 @@
             .slice(0, S.fall ? 200 : 4)
             .map(
               (x) =>
-                `<button ${tid(x)}>${cover(x)}<span><b>${tt(x)}</b><span class="mut sm num">${esc([x.author, x.year].filter(Boolean).join(', '))}</span></span>${rat(x) ? stars(x.rating) : `<span class="mut sm">${label(x)}</span>`}</button>`,
+                `<button ${S.fnow && x.status === 'want' ? `data-a="nowset" data-v="${x.id}"` : tid(x)}>${cover(x)}<span><b>${tt(x)}</b><span class="mut sm num">${esc([x.author, x.year].filter(Boolean).join(', '))}</span></span>${rat(x) ? stars(x.rating) : `<span class="mut sm">${label(x)}</span>`}</button>`,
             )
             .join('')}</div>${m.length > 4 && !S.fall ? `<p style="margin-top:12px"><button class="btn s w" data-a="fmine">Alle ${m.length} anzeigen</button></p>` : ''}</section>`
         : ''
-    }<section class="fs"><h2>Zum Merkzettel hinzufügen</h2><div aria-live="polite">${
+    }<section class="fs"><h2>${S.fnow ? 'Neu eintragen' : 'Zum Merkzettel hinzufügen'}</h2><div aria-live="polite">${
       S.err.add
         ? `<p class="note" style="margin:12px 0 0">${esc(TX(S.err.add))}</p>`
         : S.res
@@ -2297,13 +2310,24 @@
                 ? `<button class="mut sm" data-a="tipq" style="${ul}">Meintest du „${esc(S.tip)}“?</button>`
                 : '') +
             (l.length
-              ? `<p class="mut sm" style="margin-top:4px">${k === 'book' ? 'Schon gelesen?' : 'Schon gesehen?'} Dann tippe auf den Titel.</p>${l.map(({ x, i, h }) => `<div class="fx">${item(x, i, 'res')}<button class="plus${h ? ' ok' : ''}" data-a="want" data-v="${i}" aria-label="${tt(x)}${h ? ', auf dem Merkzettel' : ' auf den Merkzettel'}">${h ? ico('ok') : '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'}</button></div>`).join('')}`
+              ? `<p class="mut sm" style="margin-top:4px">${S.fnow ? (k === 'book' ? 'Das Plus legt das Buch zu „Lese ich gerade“.' : 'Das Plus legt die Serie zu „Schaue ich gerade“.') : (k === 'book' ? 'Schon gelesen?' : 'Schon gesehen?') + ' Dann tippe auf den Titel.'}</p>${l.map(({ x, i, h }) => `<div class="fx">${item(x, i, 'res')}<button class="plus${h ? ' ok' : ''}" data-a="want" data-v="${i}" aria-label="${tt(x)}${h ? ', auf dem Merkzettel' : ' auf den Merkzettel'}">${h ? ico('ok') : '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'}</button></div>`).join('')}`
               : `<p class="mut" style="margin-top:12px">${S.res.length ? 'Alles Passende steht schon in deinem Regal.' : 'Dazu habe ich nichts Sicheres gefunden.'}</p>`)
           : S.busy.add || S.pend
             ? '<p class="load">Suche läuft</p>'
             : `<p style="margin-top:12px"><button class="btn s w" data-a="ask">Nach „${esc(q)}“ suchen</button></p>`
     }</div></section>${own}${src}`;
   };
+  /* Nach dem Eintragen: Suche zu, oben im Regal, das neue Cover im Bild */
+  function nowDa(id) {
+    S.find = null;
+    S.fnow = false;
+    findStop();
+    toTop = true;
+    render();
+    const e = $(`.now[data-v="t-${id}"]`),
+      r = e?.closest('.nowr');
+    if (r) r.scrollLeft = e.offsetLeft + e.offsetWidth + 100 - r.clientWidth;
+  }
   /* nur die Treffer austauschen. Das Eingabefeld bleibt stehen, sonst klappt das iPhone die Tastatur zu. */
   function findPaint() {
     const b = $('#fres'),
@@ -6967,6 +6991,7 @@
     },
     find() {
       S.find = S.find == null ? '' : null;
+      S.fnow = false;
       findStop();
       toTop = true;
       render();
@@ -6974,6 +6999,7 @@
     },
     /* „Titel hinzufügen“ von irgendwo: die Suche im Regal öffnen */
     newt() {
+      S.fnow = false;
       S.find = '';
       findStop();
       toTop = true;
@@ -6982,6 +7008,35 @@
       else go('regal');
       $('#find')?.focus();
       setTimeout(() => $('#find')?.focus(), 80);
+    },
+    /* „Lese ich gerade“: erst der Merkzettel, sonst gleich die Suche */
+    nowadd() {
+      const l = wantNeu();
+      if (!l.length) return A.nowfind();
+      sheet(
+        `<h2>${nowFrage()}</h2><button class="nowf" data-a="nowfind">${ico('find')}<span>${S.kind === 'book' ? 'Titel, Autor oder ISBN' : 'Serientitel'}</span></button><p class="mut sm nowm">Von deinem Merkzettel</p><div class="nowg">${l
+          .slice(0, 12)
+          .map((x) => `<button data-a="nowset" data-v="${x.id}" aria-label="${tt(x)}, ${esc(x.author)}">${cover(x)}</button>`)
+          .join('')}</div>${l.length > 12 ? '<button class="btn s w" data-a="nowall" style="margin-top:18px">Ganzen Merkzettel ansehen</button>' : ''}`,
+      );
+    },
+    nowall() {
+      unsheet();
+      S.shelf = 'want';
+      render();
+    },
+    nowfind() {
+      unsheet();
+      A.newt();
+      S.fnow = true;
+      findPaint();
+    },
+    nowset(v) {
+      const x = lib()[v];
+      if (!x) return;
+      unsheet();
+      save(v, strip({ ...x, status: 'now', started: x.type === 'book' ? x.started || today() : x.started, pos: x.pos ?? 0, quit: undefined, finished: '' }));
+      nowDa(v);
     },
     fmine() {
       S.fall = true;
@@ -6997,6 +7052,12 @@
       if (!x) return;
       if (h) return go('t-' + h.id);
       const n = nid();
+      if (S.fnow) {
+        S.auto[n] = 1;
+        save(n, strip({ ...x, format: x.type === 'book' ? 'read' : undefined, status: 'now', started: x.type === 'book' ? today() : '', pos: 0, finished: '', added: today() }));
+        nowDa(n);
+        return details(n, false, S.items[n], true);
+      }
       S.wa[n] = 1;
       S.auto[n] = 1;
       save(n, strip({ ...x, format: x.type === 'book' ? 'read' : undefined, status: 'want', finished: '', added: today() }));
