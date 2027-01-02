@@ -317,6 +317,8 @@
     rvo: {},
     /* angefangene Bemerkungen je Buch und die offene Zeile auf der Buchseite */
     mjt: {},
+    /* Vorschläge, auf die man gerade geantwortet hat: nein, kenn (Sterne offen), da:KENNUNG */
+    vx: {},
     mjo: '',
     /* wen ich blockiert habe. null heißt: das SQL dazu fehlt, dann gibt es Melden und Blockieren nicht */
     bl: null,
@@ -343,7 +345,7 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '02.01.2027, 14:00 Uhr';
+  const VERSION = '02.01.2027, 16:00 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
@@ -353,6 +355,22 @@
     ...(self.STAPEL_PUSH
       ? [{ n: 90, d: '2027-01-02', l: [['bell', 'Mitteilungen', 'Dein iPhone sagt Bescheid, wenn dir jemand schreibt, etwas empfiehlt oder antwortet.']] }]
       : []),
+    {
+      n: 93,
+      d: '2027-01-02',
+      l: [
+        ['people', 'Profilbild', 'Ein Foto oder ein Andenken aus deinem Regal, unter „Mehr“, „Dein Konto“.', 'klein'],
+        ['cover', 'Neu für dich', 'Kleiner, und Bücher mit Cover stehen schon beim ersten Öffnen vorn.', 'klein'],
+      ],
+    },
+    {
+      n: 92,
+      d: '2027-01-02',
+      l: [
+        ['find', 'Passendere Vorschläge', 'Alle deine Bewertungen und der Merkzettel zählen jetzt mit.', 'klein'],
+        ['ok', 'Auf Vorschläge antworten', 'Mit „Nichts für mich“ und „Kenne ich schon“ lernt Stapel deinen Geschmack.', 'klein'],
+      ],
+    },
     {
       n: 91,
       d: '2027-01-02',
@@ -998,6 +1016,8 @@
     delete y.log;
     delete y.en;
     delete y.score;
+    delete y.vs;
+    delete y.vq;
     for (const k in y) if (y[k] === undefined) delete y[k];
     return y;
   };
@@ -2236,14 +2256,25 @@
       b = t.slice(0, 7);
     return LG ? (a > b ? 'from ' : a < b ? 'since ' : 'in ') + w : (a > b ? 'ab ' : a < b ? 'seit ' : 'im ') + w;
   };
-  /* Titel ohne Cover stehen unter „Neu für dich“ ganz hinten (ab Update 87). Die Reihenfolge bleibt, solange man hinsieht:
+  /* dasselbe kurz, für die kleinen Kacheln: „13. Dez.“, „ab 8. Jan.“, „ab März“ */
+  const wannK = (y) => {
+    const d = y.date || '',
+      t = today(),
+      j = +d.slice(0, 4) - +t.slice(0, 4),
+      fern = Math.abs(new Date(d) - new Date(t)) > 300 * 864e5;
+    if (y.dj) return d.slice(0, 4);
+    const s = new Date((y.dm ? d.slice(0, 7) + '-01' : d) + 'T12:00').toLocaleDateString(LG ? 'en-GB' : 'de-DE', { ...(y.dm ? {} : { day: 'numeric' }), month: 'short', ...(j && fern ? { year: 'numeric' } : {}) });
+    return ((y.dm ? d.slice(0, 7) > t.slice(0, 7) : d > t) ? (LG ? 'from ' : 'ab ') : '') + s;
+  };
+  /* Titel ohne Cover stehen unter „Neu für dich“ ganz hinten (ab Update 87). Seit Update 93 stehen auch die weiter hinten, bei denen
+     noch niemand nachgesehen hat (1), sonst stünden beim ersten Öffnen Lücken vorn. Die Reihenfolge bleibt, solange man hinsieht:
      Neu entschieden wird nur beim Öffnen von „Entdecken“ und beim Blättern für das, was noch nicht zu sehen war. */
   const nwOhne = new Map(),
     nwKey = (k, y) => k + ':' + kt(y.title),
     ohneBild = (y) => {
       const u = Api.picKey(y);
       /* gesucht und nichts gefunden, auch wenn eine Quelle gerade nicht antwortet */
-      return u ? !Api.picNow(u) && (Api.picNow(u) === '' || picNo.has(u)) : !picOf(y);
+      return u ? (Api.picNow(u) ? 0 : Api.picNow(u) === '' || picNo.has(u) ? 2 : 1) : picOf(y) ? 0 : 2;
     },
     nwSort = (k, l) => l.forEach((y) => nwOhne.set(nwKey(k, y), ohneBild(y)));
   function news(k) {
@@ -2256,7 +2287,7 @@
       for (const y of m[e.key]?.l || []) {
         if (!(y.date > from) || (k === 'book' && (Api.foreign(y.title) || Api.bundle(y.title, own)))) continue;
         if (k !== 'series') {
-          if (!has(y) && !Api.study(y)) out.push({ ...y, reason: KEEP(y.author) + ', ' + wann(y) });
+          if (!has(y) && !neinHat(y) && !Api.study(y)) out.push({ ...y, kurz: wannK(y), reason: KEEP(y.author) + ', ' + wann(y) });
           continue;
         }
         const x = e.x,
@@ -2267,7 +2298,7 @@
           x.status === 'done' ? (x.finished || x.added || '') >= y.date : (x.pos || 0) < before || (known && (x.pos || 0) > known)
         )
           continue;
-        out.push({ ...x, date: y.date, reason: `Staffel ${y.n}, ${when(y.date)}` });
+        out.push({ ...x, date: y.date, kurz: `${LG ? 'S' : 'St. '}${y.n}, ${wannK({ date: y.date })}`, reason: `Staffel ${y.n}, ${when(y.date)}` });
       }
     const gap = (y) => Math.abs(new Date(y.date) - Date.now()),
       seen = new Set(),
@@ -2280,7 +2311,7 @@
       ),
       mehr = [];
     for (let i = 0; i < 14; i++)
-      for (const g of gs) if (g[i]) mehr.push({ ...g[i], reason: KEEP(g[i].author || TX(g[i].genre)) + ', ' + wann(g[i]) });
+      for (const g of gs) if (g[i]) mehr.push({ ...g[i], kurz: wannK(g[i]), reason: KEEP(g[i].author || TX(g[i].genre)) + ', ' + wann(g[i]) });
     const alle = [...out.sort((a, b) => gap(a) - gap(b)).slice(0, 15), ...mehr].filter((y) => {
         const q = kt(y.title);
         return !seen.has(q) && seen.add(q);
@@ -2290,7 +2321,7 @@
         if (!nwOhne.has(q)) nwOhne.set(q, ohneBild(y));
         return nwOhne.get(q);
       };
-    return [...alle.filter((y) => !hinten(y)), ...alle.filter(hinten)];
+    return alle.map((y, i) => [hinten(y), i, y]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((e) => e[2]);
   }
   /* Suche im Regal: oben die eigenen Titel, darunter alles Neue. Das Plus legt einen Titel direkt auf den Merkzettel. */
   const mineOf = (q) =>
@@ -2440,7 +2471,8 @@
       _vor = nw.length && (S.vor = vorSeite(nw, na)),
       _top = me && k !== 'book' && setTimeout(topAhead, 1200),
       /* ohne eine einzige Bewertung gibt es nichts zu vergleichen */
-      raw0 = !r?.list?.length && !S.busy.rec && !taste(k).length;
+      raw0 = !r?.list?.length && !S.busy.rec && !saat(k).some((e) => e.w > 0);
+    if (me) setTimeout(recAuto);
     return `<div class="top">${kindTabs()}</div><div class="seg" role="group" aria-label="Ansicht" style="margin-bottom:26px;font-size:15px">${[
       ['me', 'Für dich'],
       ['ch', 'Bestenliste'],
@@ -2449,16 +2481,18 @@
       .join('')}</div>
   ${
     me
-      ? `${nw.length ? `<section style="margin-bottom:30px"><h2 style="margin-bottom:14px">Neu für dich</h2><div class="row" id="nwr">${nw
+      ? `${nw.length ? `<section style="margin-bottom:30px"><div class="nwh"><h2>Neu für dich</h2>${nw.length > NW ? '<button data-a="nwmore">Andere zeigen</button>' : ''}</div><div class="row kl" id="nwr">${nw
           .slice(na, na + NW)
-          .map((y, i) => small(y, 'news:' + (na + i)))
-          .join('')}</div>${nw.length > NW ? '<button class="btn s" data-a="nwmore" style="margin-top:14px">Andere zeigen</button>' : ''}</section>` : ''}${nx.length ? `<section style="margin-bottom:30px"><h2 style="margin-bottom:14px">Weiter in der Reihe</h2><div class="row">${nx.map((y, i) => small(y, 'next:' + i)).join('')}</div></section>` : ''}
+          .map((y, i) => klein(y, 'news:' + (na + i)))
+          .join('')}</div></section>` : ''}${nx.length ? `<section style="margin-bottom:30px"><h2 style="margin-bottom:14px">Weiter in der Reihe</h2><div class="row">${nx.map((y, i) => small(y, 'next:' + i)).join('')}</div></section>` : ''}
   ${raw0 ? '' : `<form id="rf"><button class="btn w"${S.busy.rec ? ' disabled' : ''}>${r ? 'Neue Vorschläge' : 'Vorschläge holen'}</button></form>`}
   <div aria-live="polite">${S.busy.rec ? `<p class="load">Ich gehe deine Bewertungen durch</p>` : S.err.rec ? `<p class="note" style="margin:20px 0 0">${esc(TX(S.err.rec))}</p>` : ''}</div>
-  ${r?.list?.length ? `<div style="margin-top:14px">${r.list.map((x, i) => item(x, i, 'rec')).join('')}</div>` : S.busy.rec ? '' : raw0 ? `<div class="beg"><h2>Noch keine Vorschläge</h2><p class="mut">Bewerte ein paar ${KD[k].many}, dann findet Stapel hier, was dazu passt.</p>${firstBtn.replace('Ersten Titel suchen', 'Titel hinzufügen')}<button class="btn s w" data-a="tobest">In der Bestenliste stöbern</button></div>` : '<p class="empty">Die Vorschläge richten sich nach dem, was du gut und schlecht bewertet hast.</p>'}`
+  ${r?.list?.length ? `<div style="margin-top:14px">${recRows(r.list)}${neinL().some((e) => e.type === k) ? `<p style="margin-top:18px"><button class="mut sm vneinl" data-a="vliste">Abgelehnte Titel</button></p>` : ''}</div>` : S.busy.rec ? '' : raw0 ? `<div class="beg"><h2>Noch keine Vorschläge</h2><p class="mut">Bewerte ein paar ${KD[k].many}, dann findet Stapel hier, was dazu passt.</p>${firstBtn.replace('Ersten Titel suchen', 'Titel hinzufügen')}<button class="btn s w" data-a="tobest">In der Bestenliste stöbern</button></div>` : '<p class="empty">Die Vorschläge richten sich nach dem, was du gut und schlecht bewertet hast.</p>'}`
       : chartView()
   }`;
   };
+  const klein = (y, v) =>
+    `<button data-a="open" data-v="${v}" aria-label="${tt(y)}, ${esc(TX(y.reason || ''))}">${cover(has(y) || y)}<strong>${tt(y)}</strong><span class="mut">${esc(KEEP(y.kurz || ''))}</span></button>`;
   const small = (y, v) =>
     `<button data-a="open" data-v="${v}">${cover(has(y) || y)}<strong>${tt(y)}</strong><span class="mut sm" style="display:block;line-height:1.35">${esc(y.reason ? TX(y.reason) : y.author)}</span></button>`;
 
@@ -2976,9 +3010,31 @@
   };
   /* Avatar: farbiger Kreis mit Anfangsbuchstabe, die Farbe ergibt sich aus dem Namen */
   const AVC = ['#a9d3ff', '#ffc4d2', '#aee6bd', '#ffe9a3', '#ffc9a8', '#a5e5df', '#d8c8ff', '#c3d0ff', '#f7c6ea', '#d3e6a4'];
-  const avatar = (n, c = '') => {
+  /* Profilbild (ab Update 93). S.pic: je Person { v, at, u }, 'me' ist man selbst, null heißt SQL fehlt. v ist ein Andenken mit Farbe
+     („deko:katze:3“) oder ein kleines Foto als Text, u dessen Adresse im Arbeitsspeicher. Ohne Bild bleibt der Buchstabe. */
+  const PICD = /^deko:([a-z]{2,12}\d{0,2}):(\d)$/,
+    PICF = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/;
+  let picNr = 0;
+  const picDeko = (k, f) => {
+    const a = DKO && dkArt(k);
+    if (!a) return '';
+    const [w, h] = a,
+      z = (w > h ? 74 : 66) / Math.max(w, h);
+    return `<svg viewBox="0 0 100 100" style="background:${AVC[f % AVC.length]}"><g transform="translate(${(50 - (w * z) / 2).toFixed(1)} ${((w > h ? 78 : 83) - h * z).toFixed(1)}) scale(${z.toFixed(3)})">${a[2].replaceAll('§', 'p' + ++picNr + k).replace('{J}', k.slice(-2))}</g></svg>`;
+  };
+  /* id: Kennung der Person oder 'me' */
+  const avatar = (n, c = '', id = '') => {
+    const p = id && S.pic?.[id],
+      m = p && PICD.exec(p.v),
+      b = m ? picDeko(m[1], +m[2]) : p?.u ? `<img src="${p.u}" alt="">` : '';
+    if (b) return `<span class="av bild ${c}" aria-hidden="true">${b}</span>`;
     const k = AVC[hash(kt(n)) % AVC.length];
     return `<span class="av ${c}" style="background:${k};color:${fgOf(k)}" aria-hidden="true">${esc(([...String(n || '').trim()][0] || '?').toUpperCase())}</span>`;
+  };
+  /* wo nur der Name bekannt ist: das Bild, wenn genau ein Freund so heißt */
+  const picName = (n) => {
+    const l = (S.friends || []).filter((f) => f.name === n);
+    return l.length === 1 ? l[0].id : '';
   };
   /* Kurzrezensionen: eigener Text am Titel (rev: t Text, s Spoiler, d Tag), getrennt von der privaten Notiz.
      Die Texte der Freunde liegen nur im Arbeitsspeicher und kommen immer frisch aus der Datenbank. */
@@ -3067,7 +3123,7 @@
       .slice(0, n)
       .map(
         (r) =>
-          `<li>${avatar(r.name)}<div><p class="rvh"><strong>${esc(r.name)}</strong>${r.rating ? stars(r.rating) : r.status === 'quit' ? '<span class="mut sm">Abgebrochen</span>' : ''}${S.bl ? `<button class="rvd" data-a="meld" data-v="${esc(r.from)}|${esc(r.k)}" aria-label="${esc(r.name)}: Melden oder blockieren">${ico('dots')}</button>` : ''}</p>${r.s && !S.rvo[r.k] ? `<button class="rvz" data-a="rvopen" data-v="${esc(r.k)}">Enthält Spoiler, zum Lesen antippen</button>` : `<p class="rvt${r.t.length > 340 && !S.rvo['m' + r.k] ? ' cut' : ''}" tabindex="-1" id="rv-${esc(r.k)}">${esc(r.t)}</p>${r.t.length > 340 && !S.rvo['m' + r.k] ? `<button class="rvz" data-a="rvmore" data-v="${esc(r.k)}">Weiterlesen</button>` : ''}`}${S.re ? `<button class="rvz" data-a="antwr" data-v="${esc(r.k)}">Antworten</button>` : ''}</div></li>`,
+          `<li>${avatar(r.name, '', r.from)}<div><p class="rvh"><strong>${esc(r.name)}</strong>${r.rating ? stars(r.rating) : r.status === 'quit' ? '<span class="mut sm">Abgebrochen</span>' : ''}${S.bl ? `<button class="rvd" data-a="meld" data-v="${esc(r.from)}|${esc(r.k)}" aria-label="${esc(r.name)}: Melden oder blockieren">${ico('dots')}</button>` : ''}</p>${r.s && !S.rvo[r.k] ? `<button class="rvz" data-a="rvopen" data-v="${esc(r.k)}">Enthält Spoiler, zum Lesen antippen</button>` : `<p class="rvt${r.t.length > 340 && !S.rvo['m' + r.k] ? ' cut' : ''}" tabindex="-1" id="rv-${esc(r.k)}">${esc(r.t)}</p>${r.t.length > 340 && !S.rvo['m' + r.k] ? `<button class="rvz" data-a="rvmore" data-v="${esc(r.k)}">Weiterlesen</button>` : ''}`}${S.re ? `<button class="rvz" data-a="antwr" data-v="${esc(r.k)}">Antworten</button>` : ''}</div></li>`,
       )
       .join('')}</ul>${l.length > n ? '<button class="btn s" data-a="rvall" style="margin-top:14px">Alle anzeigen</button>' : ''}</section>`;
   };
@@ -3120,7 +3176,7 @@
       b = l.filter((f) => f.n.length),
       w = nur || (x.status === 'now' && a.length) ? a : b;
     if (!w.length) return '';
-    return `<button class="mit" data-a="mit" data-v="${esc(id)}"><span class="mia">${w.slice(0, 3).map((f) => avatar(f.name)).join('')}</span><span>${w === a ? `${mitNames(w)} ${w.length > 1 ? 'lesen' : 'liest'} mit` : `Bemerkungen von ${mitNames(w)}`}</span>${mitNew(l, nur) ? '<i role="img" aria-label="Neue Bemerkungen"></i>' : ''}${ico('next')}</button>`;
+    return `<button class="mit" data-a="mit" data-v="${esc(id)}"><span class="mia">${w.slice(0, 3).map((f) => avatar(f.name, '', f.from)).join('')}</span><span>${w === a ? `${mitNames(w)} ${w.length > 1 ? 'lesen' : 'liest'} mit` : `Bemerkungen von ${mitNames(w)}`}</span>${mitNew(l, nur) ? '<i role="img" aria-label="Neue Bemerkungen"></i>' : ''}${ico('next')}</button>`;
   };
   /* Bemerkungen direkt unter dem Lesestand (ab Update 91): Feld, die drei hintersten und was noch verdeckt ist. Den Rest und wer wie weit
      ist zeigt das Fenster. Nur bei laufenden Büchern und nur, wenn es Freunde gibt, die es lesen könnten. */
@@ -3142,7 +3198,7 @@
     return `${l
       .map(
         (n) =>
-          `<div class="mjk">${avatar(n.me ? S.name || 'Du' : n.name)}<div><p class="mjh"><b>${n.me ? 'Du' : esc(n.name)}</b><span class="mut num">${mitS(x, n.p)}</span>${n.me || S.bl ? `<button class="rvd" data-a="mjo" data-v="${esc(n.id)}" aria-expanded="${S.mjo === n.id}" aria-label="Mehr zur Bemerkung">${ico('dots')}</button>` : ''}</p><p class="rpt">${esc(n.t)}</p>${mitAct(n, S.mjo === n.id)}</div></div>`,
+          `<div class="mjk">${avatar(n.me ? S.name || 'Du' : n.name, '', n.me ? 'me' : n.from)}<div><p class="mjh"><b>${n.me ? 'Du' : esc(n.name)}</b><span class="mut num">${mitS(x, n.p)}</span>${n.me || S.bl ? `<button class="rvd" data-a="mjo" data-v="${esc(n.id)}" aria-expanded="${S.mjo === n.id}" aria-label="Mehr zur Bemerkung">${ico('dots')}</button>` : ''}</p><p class="rpt">${esc(n.t)}</p>${mitAct(n, S.mjo === n.id)}</div></div>`,
       )
       .join('')}${z ? `<p class="mut mjz">${ico('lock')}<span>${l.length ? (z > 1 ? `${nf(z)} weitere ${ab}` : `Eine weitere ${ab}`) : z > 1 ? `${nf(z)} Bemerkungen ${ab}` : `Eine Bemerkung ${ab}`}</span></p>` : ''}${auf.length > MJN ? `<button class="btn s w mja" data-a="mit" data-v="${esc(id)}">Alle Bemerkungen</button>` : ''}${mitRow(x, id, l.map((n) => n.id))}`;
   };
@@ -3289,11 +3345,11 @@
     for (let i = at.length - 2; i >= 0; i--) at[i] = Math.min(at[i], at[i + 1] - D);
     const { auf, zu } = mitAll(x, o.id);
     e.innerHTML = HTML(
-      `<div class="mis" role="group" aria-label="Wer wie weit ist"><i style="width:${(me * 100).toFixed(1)}%"></i>${k.map((f, i) => `<span style="left:${at[i].toFixed(1)}%" role="img" aria-label="${f.me ? 'Du' : esc(f.name)}, ${mitS(x, f.p)}">${avatar(f.name)}<small class="num">${mitS(x, f.p).replace('Seite ', '')}</small></span>`).join('')}</div>${
+      `<div class="mis" role="group" aria-label="Wer wie weit ist"><i style="width:${(me * 100).toFixed(1)}%"></i>${k.map((f, i) => `<span style="left:${at[i].toFixed(1)}%" role="img" aria-label="${f.me ? 'Du' : esc(f.name)}, ${mitS(x, f.p)}">${avatar(f.name, '', f.me ? 'me' : f.from)}<small class="num">${mitS(x, f.p).replace('Seite ', '')}</small></span>`).join('')}</div>${
         [...auf, ...zu]
           .map(
             (n) =>
-              `<div class="mik"><p>${avatar(n.me ? S.name || 'Du' : n.name)}<b>${n.me ? 'Du' : esc(n.name)}</b><span class="mut num">${mitS(x, n.p)}</span>${n.t && (n.me || S.bl) ? `<button class="rvd" data-a="mio" data-v="${esc(n.id)}" aria-expanded="${o.o === n.id}" aria-label="Mehr zur Bemerkung">${ico('dots')}</button>` : ''}</p>${n.t ? `<p class="rpt">${esc(n.t)}</p>` : `<p class="mut miz">${ico('lock')}<span>Öffnet sich ${n.p >= 0.99999 ? 'am Ende' : `${inPct(x) || !total(x) ? 'bei' : 'auf'} ${mitS(x, n.p)}`}</span></p>`}${mitAct(n, o.o === n.id)}</div>`,
+              `<div class="mik"><p>${avatar(n.me ? S.name || 'Du' : n.name, '', n.me ? 'me' : n.from)}<b>${n.me ? 'Du' : esc(n.name)}</b><span class="mut num">${mitS(x, n.p)}</span>${n.t && (n.me || S.bl) ? `<button class="rvd" data-a="mio" data-v="${esc(n.id)}" aria-expanded="${o.o === n.id}" aria-label="Mehr zur Bemerkung">${ico('dots')}</button>` : ''}</p>${n.t ? `<p class="rpt">${esc(n.t)}</p>` : `<p class="mut miz">${ico('lock')}<span>Öffnet sich ${n.p >= 0.99999 ? 'am Ende' : `${inPct(x) || !total(x) ? 'bei' : 'auf'} ${mitS(x, n.p)}`}</span></p>`}${mitAct(n, o.o === n.id)}</div>`,
           )
           .join('') || '<p class="mut" style="padding:6px 0 4px">Noch keine Bemerkungen. Was du schreibst, können Freunde erst lesen, wenn sie im Buch so weit sind.</p>'
       }`,
@@ -3328,7 +3384,7 @@
   const whoRow = (x) => {
     const e = x.title && S.wr[whoKey(x)];
     if (!e?.l?.length || e.hold === route()) return '';
-    return `<section class="who"><h2>${x.type === 'book' ? 'Schon gelesen' : 'Schon gesehen'}</h2><div class="fro" role="group" aria-label="Freunde, die den Titel kennen">${e.l.map((f) => `<button data-a="chfr" data-v="${esc(f.from)}">${avatar(f.name)}<span class="n">${esc(f.name)}</span>${f.rating ? `<span class="mut num" aria-label="${nf(f.rating, 2)} von 5 Sternen">★ ${nf(f.rating, 2)}</span>` : ''}</button>`).join('')}</div></section>`;
+    return `<section class="who"><h2>${x.type === 'book' ? 'Schon gelesen' : 'Schon gesehen'}</h2><div class="fro" role="group" aria-label="Freunde, die den Titel kennen">${e.l.map((f) => `<button data-a="chfr" data-v="${esc(f.from)}">${avatar(f.name, '', f.from)}<span class="n">${esc(f.name)}</span>${f.rating ? `<span class="mut num" aria-label="${nf(f.rating, 2)} von 5 Sternen">★ ${nf(f.rating, 2)}</span>` : ''}</button>`).join('')}</div></section>`;
   };
   async function autoWho() {
     const { x } = curItem(),
@@ -3418,7 +3474,7 @@
       n = S.fa.n || 100,
       v = l && [...l].map((x, i) => ({ x, i }));
     if (v && sort === 'best') v.sort((a, b) => (b.x.rating || 0) - (a.x.rating || 0) || a.i - b.i);
-    return `<div class="top"><button class="ic" data-a="fallx" aria-label="Zurück">${ico('back')}</button>${avatar(f.name, 'l')}<h1>${KD[kind].many}</h1></div>
+    return `<div class="top"><button class="ic" data-a="fallx" aria-label="Zurück">${ico('back')}</button>${avatar(f.name, 'l', f.id)}<h1>${KD[kind].many}</h1></div>
   ${v?.length ? `<div class="look"><label>${sort === 'best' ? 'Beste zuerst' : 'Neueste zuerst'} <span class="mut">▾</span><select id="fs" aria-label="Sortieren"><option value="new"${sort === 'new' ? ' selected' : ''}>Neueste zuerst</option><option value="best"${sort === 'best' ? ' selected' : ''}>Beste zuerst</option></select></label><span class="mut sm num">${nf(l.length)} ${kn(kind, l.length)}</span></div>` : ''}
   ${
     S.busy[k] || (!l && !S.err[k])
@@ -3446,7 +3502,7 @@
       ? `<section class="recs"><h2>${S.rq.length > 1 ? 'Freundschaftsanfragen' : 'Freundschaftsanfrage'}</h2>${S.rq
           .map(
             (r) =>
-              `<div class="rc rq">${avatar(r.name)}<div><strong>${esc(r.name)}</strong>${r.via.length ? `<span class="mut sm">Befreundet mit ${names(r.via.slice(0, 3))}</span>` : ''}<span class="rb"><button class="btn" data-a="fyes" data-v="${esc(r.id)}">Annehmen</button><button class="btn s" data-a="fno" data-v="${esc(r.id)}">Ablehnen</button></span>${meldLink(r.id)}</div></div>`,
+              `<div class="rc rq">${avatar(r.name, '', r.id)}<div><strong>${esc(r.name)}</strong>${r.via.length ? `<span class="mut sm">Befreundet mit ${names(r.via.slice(0, 3))}</span>` : ''}<span class="rb"><button class="btn" data-a="fyes" data-v="${esc(r.id)}">Annehmen</button><button class="btn s" data-a="fno" data-v="${esc(r.id)}">Ablehnen</button></span>${meldLink(r.id)}</div></div>`,
           )
           .join('')}</section>`
       : '';
@@ -3460,7 +3516,7 @@
     return l
       ? `<button class="fofr" data-a="fof"><span class="avs">${l
           .slice(0, 3)
-          .map((p) => avatar(p.name))
+          .map((p) => avatar(p.name, '', p.me ? 'me' : p.id))
           .join('')}</span><span>${l.length === 1 ? '1 Freund' : `${nf(l.length)} Freunde`}</span><span class="mut" aria-hidden="true">›</span></button>`
       : '';
   };
@@ -3485,7 +3541,7 @@
     freund: () => '<span class="mut sm">Befreundet</span>',
   };
   const fofView = (f) =>
-    `<div class="top"><button class="ic" data-a="fofx" aria-label="Zurück">${ico('back')}</button>${avatar(f.name, 'l')}<h1>Freunde von ${esc(f.name)}</h1></div>${(fofAll(f) || []).map((p) => `<div class="fr fof">${avatar(p.name)}<strong>${esc(p.name)}</strong>${p.me ? '<span class="mut sm">Du</span>' : (FST[p.state] || FST[''])(esc(p.id))}</div>`).join('') || '<p class="empty">Hier ist noch nichts zu sehen.</p>'}<p class="mut sm" style="margin-top:18px">Eure Titel seht ihr gegenseitig erst, wenn die Anfrage angenommen ist. Wer sich nicht zeigen möchte, fehlt in dieser Liste.</p>`;
+    `<div class="top"><button class="ic" data-a="fofx" aria-label="Zurück">${ico('back')}</button>${avatar(f.name, 'l', f.id)}<h1>Freunde von ${esc(f.name)}</h1></div>${(fofAll(f) || []).map((p) => `<div class="fr fof">${avatar(p.name, '', p.me ? 'me' : p.id)}<strong>${esc(p.name)}</strong>${p.me ? '<span class="mut sm">Du</span>' : (FST[p.state] || FST[''])(esc(p.id))}</div>`).join('') || '<p class="empty">Hier ist noch nichts zu sehen.</p>'}<p class="mut sm" style="margin-top:18px">Eure Titel seht ihr gegenseitig erst, wenn die Anfrage angenommen ist. Wer sich nicht zeigen möchte, fehlt in dieser Liste.</p>`;
   /* Neues von Freunden: wer was beendet, bewertet oder rezensiert hat. S.feed ist null, solange das SQL zu Update 39 fehlt,
      dann bleibt die Seite wie vorher. Die Texte liegen nur im Arbeitsspeicher. */
   const DONE = { book: 'hat zu Ende gelesen', film: 'hat gesehen', series: 'hat zu Ende geschaut' };
@@ -3515,7 +3571,7 @@
   const heartBy = (e) => {
     const [a, b, c] = e.by.map((n) => esc(n)),
       n = e.by.length;
-    return `<span class="fdl"><span class="avs">${e.by.slice(0, 3).map((x) => avatar(x)).join('')}</span><span>${n > 3 ? `${a}, ${b} und ${n - 2} weiteren gefällt das` : n > 2 ? `${a}, ${b} und ${c} gefällt das` : n > 1 ? `${a} und ${b} gefällt das` : `${a} gefällt das`}</span></span>`;
+    return `<span class="fdl"><span class="avs">${e.by.slice(0, 3).map((x) => avatar(x, '', picName(x))).join('')}</span><span>${n > 3 ? `${a}, ${b} und ${n - 2} weiteren gefällt das` : n > 2 ? `${a}, ${b} und ${c} gefällt das` : n > 1 ? `${a} und ${b} gefällt das` : `${a} gefällt das`}</span></span>`;
   };
   /* neue Herzen: Zeitpunkt des jüngsten, gemerkt je Konto und Gerät. Auf der Freundesseite gelten sie als gesehen. */
   const heartKey = () => 'stapel-herz:' + (Store.user?.id || '');
@@ -3577,7 +3633,7 @@
   /* Antworten (ab SQL zu Update 51): Sprechblase mit Zahl neben dem Herz, darunter die neueste. Beides öffnet das Fenster. */
   const replyRow = (e) => {
     const v = esc(heartId(e));
-    return `<div class="rei">${e.me ? '' : heartBtn(e)}<button class="hrt" data-a="antw" data-v="${v}" aria-label="${e.rn ? `Antworten, ${e.rn}` : 'Antworten'}">${ico('talk')}<span class="num">${e.rn || ''}</span></button></div>${e.last ? `<button class="vor" data-a="antw" data-v="${v}">${avatar(e.last.me ? S.name || e.last.name : e.last.name)}<span><b>${e.last.me ? 'Du' : esc(e.last.name)}</b> ${esc(e.last.t)}</span></button>` : ''}`;
+    return `<div class="rei">${e.me ? '' : heartBtn(e)}<button class="hrt" data-a="antw" data-v="${v}" aria-label="${e.rn ? `Antworten, ${e.rn}` : 'Antworten'}">${ico('talk')}<span class="num">${e.rn || ''}</span></button></div>${e.last ? `<button class="vor" data-a="antw" data-v="${v}">${avatar(e.last.me ? S.name || e.last.name : e.last.name, '', e.last.me ? 'me' : picName(e.last.name))}<span><b>${e.last.me ? 'Du' : esc(e.last.name)}</b> ${esc(e.last.t)}</span></button>` : ''}`;
   };
   /* Platzhalter in der Form der Seite, damit beim Laden nichts springt */
   const skel = () => `<div class="sk" role="status"><span class="nur">Wird geladen</span>${'<p><i></i><span></span><b></b></p>'.repeat(4)}</div>`;
@@ -3712,7 +3768,7 @@
           lt = e.t && !e.spoiler && !hs,
           weit = lt && S.fq[heartId(e)],
           fuss = `${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}`;
-        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb${bl ? ' fdz' : ''}"${bl ? ` aria-expanded="${!!auf}"` : ''} data-a="${bl ? 'fdz' : own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${bl ? esc(bl) : own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq${weit ? ' weit' : ''}">${zit(weit ? fdVoll(e) : e.t)}</span>` : ''}${lt ? '' : fuss}</span>${e.x ? cover(own || e.x) : bl ? ico('next') : ''}</button>${lt ? `<button class="fdv" data-a="fdv" data-v="${esc(heartId(e))}" aria-expanded="${!!weit}"${weit ? '' : ' hidden'}>${weit ? 'Weniger' : 'Weiterlesen'}</button>${fuss ? `<div class="fdu">${fuss}</div>` : ''}` : ''}${auf ? feedRow(e, i) : ''}${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
+        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name, '', 'me')}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name, '', e.from)}</button>`}<button class="fdb${bl ? ' fdz' : ''}"${bl ? ` aria-expanded="${!!auf}"` : ''} data-a="${bl ? 'fdz' : own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${bl ? esc(bl) : own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq${weit ? ' weit' : ''}">${zit(weit ? fdVoll(e) : e.t)}</span>` : ''}${lt ? '' : fuss}</span>${e.x ? cover(own || e.x) : bl ? ico('next') : ''}</button>${lt ? `<button class="fdv" data-a="fdv" data-v="${esc(heartId(e))}" aria-expanded="${!!weit}"${weit ? '' : ' hidden'}>${weit ? 'Weniger' : 'Weiterlesen'}</button>${fuss ? `<div class="fdu">${fuss}</div>` : ''}` : ''}${auf ? feedRow(e, i) : ''}${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
       })
       .join('')}${m.length > (S.fdn || 20) ? '<p style="margin-top:20px"><button class="btn s w" data-a="fdmore">Mehr anzeigen</button></p>' : ''}`;
   };
@@ -3746,7 +3802,7 @@
         : a.l
             .map(
               (r) =>
-                `<div class="rp">${avatar(r.me ? S.name || r.name : r.name)}<div><p><b>${r.me ? 'Du' : esc(r.name)}</b> <span class="mut sm">${agoT(r.at)}</span></p><p class="rpt">${esc(r.t)}</p>${a.o === r.id ? `<p class="rpa">${r.del ? `<button data-a="awdel" data-v="${esc(r.id)}">Löschen</button>` : ''}${r.me || !S.bl ? '' : `<button data-a="awmeld" data-v="${esc(r.id)}">Melden oder blockieren</button>`}</p>` : ''}</div>${r.del || S.bl ? `<button class="rvd" data-a="awo" data-v="${esc(r.id)}" aria-expanded="${a.o === r.id}" aria-label="Mehr zur Antwort von ${esc(r.name)}">${ico('dots')}</button>` : ''}</div>`,
+                `<div class="rp">${avatar(r.me ? S.name || r.name : r.name, '', r.me ? 'me' : r.from)}<div><p><b>${r.me ? 'Du' : esc(r.name)}</b> <span class="mut sm">${agoT(r.at)}</span></p><p class="rpt">${esc(r.t)}</p>${a.o === r.id ? `<p class="rpa">${r.del ? `<button data-a="awdel" data-v="${esc(r.id)}">Löschen</button>` : ''}${r.me || !S.bl ? '' : `<button data-a="awmeld" data-v="${esc(r.id)}">Melden oder blockieren</button>`}</p>` : ''}</div>${r.del || S.bl ? `<button class="rvd" data-a="awo" data-v="${esc(r.id)}" aria-expanded="${a.o === r.id}" aria-label="Mehr zur Antwort von ${esc(r.name)}">${ico('dots')}</button>` : ''}</div>`,
             )
             .join('') || '<p class="mut" style="padding:16px 0 4px">Noch keine Antworten.</p>',
     );
@@ -3846,7 +3902,7 @@
           ? `<p class="note">${esc(TX(S.err.chats))}</p>`
           : '<p class="load">Wird geladen</p>'
         : l.length
-          ? `<div class="zes">${l.map((c) => `<button class="ze${c.n ? ' neu' : ''}" data-a="go" data-v="chat-${esc(c.id)}">${avatar(c.name)}<span class="zet"><strong>${esc(c.name)}</strong><span>${c.me ? 'Du: ' : ''}${c.t ? esc(c.t) : `${zit(c.x)}`}</span></span><span class="zew mut">${chatWhen(c.at)}${c.n ? `<i role="img" aria-label="${c.n} neue"></i>` : ''}</span></button>`).join('')}</div>`
+          ? `<div class="zes">${l.map((c) => `<button class="ze${c.n ? ' neu' : ''}" data-a="go" data-v="chat-${esc(c.id)}">${avatar(c.name, '', c.id)}<span class="zet"><strong>${esc(c.name)}</strong><span>${c.me ? 'Du: ' : ''}${c.t ? esc(c.t) : `${zit(c.x)}`}</span></span><span class="zew mut">${chatWhen(c.at)}${c.n ? `<i role="img" aria-label="${c.n} neue"></i>` : ''}</span></button>`).join('')}</div>`
           : `<p class="empty" style="padding:24px 0">Noch keine Nachrichten. Schreib einem Freund oder schick ihm ein Buch, einen Film oder eine Serie.</p>${S.friends?.length ? '<button class="btn w" data-a="chneu">Neue Nachricht</button>' : ''}`
     }`;
   };
@@ -3855,7 +3911,7 @@
   const chatView = (id) => {
     const n = chatName(id);
     if (S.chats === null || (S.friends && S.chats && !n)) return null;
-    return `<div class="cha" id="cha"><div class="chk"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button>${n ? `<button class="chp" data-a="chfr" data-v="${esc(id)}" aria-label="Seite von ${esc(n)}">${avatar(n)}<h1>${esc(n)}</h1></button>` : ''}</div><div class="chl" id="chl" role="log" aria-label="Nachrichten"></div><div id="chr"></div><form id="chf" class="ein"><button type="button" class="rund" data-a="chtit" aria-label="Titel schicken">${ico('plus')}</button><textarea id="cht" rows="1" maxlength="2000" placeholder="Nachricht" aria-label="Nachricht"></textarea><button class="rund sw" aria-label="Senden">${ico('send')}</button></form></div>`;
+    return `<div class="cha" id="cha"><div class="chk"><button class="ic" data-a="back" aria-label="Zurück">${ico('back')}</button>${n ? `<button class="chp" data-a="chfr" data-v="${esc(id)}" aria-label="Seite von ${esc(n)}">${avatar(n, '', id)}<h1>${esc(n)}</h1></button>` : ''}</div><div class="chl" id="chl" role="log" aria-label="Nachrichten"></div><div id="chr"></div><form id="chf" class="ein"><button type="button" class="rund" data-a="chtit" aria-label="Titel schicken">${ico('plus')}</button><textarea id="cht" rows="1" maxlength="2000" placeholder="Nachricht" aria-label="Nachricht"></textarea><button class="rund sw" aria-label="Senden">${ico('send')}</button></form></div>`;
   };
   /* angehängter Titel über dem Eingabefeld. Er wird einzeln gezeichnet, damit die Hülle gleich bleibt und die Tastatur offen. */
   function chAn() {
@@ -4262,7 +4318,7 @@
   }
   /* Freunde nebeneinander, vorn das Plus zum Einladen */
   const friendRow = () =>
-    `<div class="fro" role="group" aria-label="Deine Freunde"><button data-a="go" data-v="freundesliste"><span class="pl">${ico('plus')}</span><span class="n mut">Einladen</span></button>${S.friends.map((f) => `<button data-a="friend" data-v="${esc(f.id)}">${avatar(f.name)}<span class="n">${esc(f.name)}</span></button>`).join('')}</div>`;
+    `<div class="fro" role="group" aria-label="Deine Freunde"><button data-a="go" data-v="freundesliste"><span class="pl">${ico('plus')}</span><span class="n mut">Einladen</span></button>${S.friends.map((f) => `<button data-a="friend" data-v="${esc(f.id)}">${avatar(f.name, '', f.id)}<span class="n">${esc(f.name)}</span></button>`).join('')}</div>`;
   /* einladen und Einladung einlösen, auf der eigenen Seite steht die erste Überschrift schon oben */
   const inviteBlock = (page) =>
     `<section${page ? '' : ' class="sec"'}>${page ? '' : '<h2>Freunde einladen</h2>'}<p style="margin:8px 0 16px">Wer den Link öffnet und sich anmeldet, ist mit dir befreundet. Der Link gilt 14 Tage, auch für mehrere Personen. Deine Notizen, Zitate und verborgenen Titel sieht niemand.</p>${S.inv ? `<input id="invl" readonly value="${esc(inviteUrl(S.inv))}" aria-label="Einladungslink"><div class="two" style="margin-top:12px"><button class="btn" data-a="share">Link teilen</button><button class="btn s" data-a="inv">Neuer Link</button></div>` : `<button class="btn w" data-a="inv"${S.busy.inv ? ' disabled' : ''}>Einladungslink erstellen</button>`}</section>
@@ -4273,7 +4329,7 @@
     if (f && S.fa) return friendAll(f);
     if (f && S.ff) return fofView(f);
     if (f)
-      return `<div class="top"><button class="ic" data-a="fback" aria-label="Zurück">${ico('back')}</button>${avatar(f.name, 'l')}<h1>${esc(f.name)}</h1>${S.chats ? `<button class="ic nk" data-a="go" data-v="chat-${esc(f.id)}" aria-label="Nachricht an ${esc(f.name)}">${ico('talk')}</button>` : ''}</div><p class="num" style="font-weight:600;margin-bottom:26px">${yearLine(f)}</p>${fofRow(f)}
+      return `<div class="top"><button class="ic" data-a="fback" aria-label="Zurück">${ico('back')}</button>${avatar(f.name, 'l', f.id)}<h1>${esc(f.name)}</h1>${S.chats ? `<button class="ic nk" data-a="go" data-v="chat-${esc(f.id)}" aria-label="Nachricht an ${esc(f.name)}">${ico('talk')}</button>` : ''}</div><p class="num" style="font-weight:600;margin-bottom:26px">${yearLine(f)}</p>${fofRow(f)}
   ${f.now.length ? `<section><h2>Gerade dabei</h2>${KS.map((k) => nowList(f, k)).join('')}</section>` : ''}
   ${
     KS.map((k) => {
@@ -4967,7 +5023,7 @@
   V['m-eingang'] = () => {
     const l = S.fb?.list || [],
       one = (f) =>
-        `<li class="fb${f.done ? ' off' : ''}"><p class="fbx">${esc(f.text)}</p><p class="mut sm">${esc(f.name)}, ${dd(new Date(f.at).toLocaleDateString('sv'))}${f.info ? ' · ' + KEEP(esc(f.info)) : ''}</p>${f.removed ? '<p class="mut sm">Text entfernt</p>' : ''}<button class="fbb" data-a="fbdone" data-v="${esc(f.id)}">${f.done ? 'Wieder öffnen' : 'Erledigt'}</button>${f.review ? `<button class="fbb" data-a="fbrm" data-v="${esc(f.id)}" style="margin-left:24px">${S.fbr === f.id ? 'Wirklich entfernen?' : 'Text entfernen'}</button>` : ''}</li>`,
+        `<li class="fb${f.done ? ' off' : ''}"><p class="fbx">${esc(f.text)}</p><p class="mut sm">${esc(f.name)}, ${dd(new Date(f.at).toLocaleDateString('sv'))}${f.info ? ' · ' + KEEP(esc(f.info)) : ''}</p>${f.removed ? `<p class="mut sm">${/^Meldung: Profilbild\n/.test(f.text) ? 'Bild entfernt' : 'Text entfernt'}</p>` : ''}<button class="fbb" data-a="fbdone" data-v="${esc(f.id)}">${f.done ? 'Wieder öffnen' : 'Erledigt'}</button>${f.review ? `${/^Meldung: Profilbild\n/.test(f.text) ? `<button class="fbb" data-a="bildda" data-v="${esc(f.id)}" style="margin-left:24px">Ansehen</button>` : ''}<button class="fbb" data-a="fbrm" data-v="${esc(f.id)}" style="margin-left:24px">${S.fbr === f.id ? 'Wirklich entfernen?' : /^Meldung: Profilbild\n/.test(f.text) ? 'Bild entfernen' : 'Text entfernen'}</button>` : ''}</li>`,
       done = l.filter((f) => f.done);
     /* gesehen: der Punkt am Menü verschwindet */
     try {
@@ -5409,7 +5465,7 @@
     mpage(
       Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät',
       Store.cloud
-        ? `<p class="mut" style="margin:4px 0 14px">${esc(Store.user?.email)}</p><form id="nf"><label class="lab" for="myname">So sehen dich Freunde</label><div style="display:flex;gap:10px"><input id="myname" maxlength="40" value="${esc(S.name)}"><button class="btn s">Sichern</button></div></form>${S.showfr === null ? '' : `<label class="tog" style="margin-top:20px"><span>Meine Freunde zeigen</span><input type="checkbox" id="showfr" role="switch"${S.showfr ? ' checked' : ''}></label><p class="mut sm" style="margin:10px 0 24px">Freunde deiner Freunde sehen dann deinen Namen und können dich anfragen, und deine Freunde sehen, mit wem du verbunden bist. Deine Titel sieht nur, wen du annimmst.</p>`}${S.bl?.length ? `<section class="blk"><span class="lab">Blockiert</span>${S.bl.map((p) => `<div class="fr fof">${avatar(p.name)}<strong>${esc(p.name)}</strong><button class="btn s" data-a="unblock" data-v="${esc(p.id)}">Freigeben</button></div>`).join('')}</section>` : ''}${S.pwo ? `<form id="pwf" style="margin-top:18px"><input type="email" autocomplete="username" value="${esc(Store.user?.email)}" hidden><label class="lab" for="my-pw">Neues Passwort</label><div style="display:flex;gap:10px"><input id="my-pw" type="password" minlength="8" autocomplete="new-password" required><button class="btn s">Sichern</button></div></form>` : '<p style="margin-top:14px"><button class="btn s w" data-a="pwopen">Passwort ändern</button></p>'}<p style="margin-top:14px"><button class="btn s w" data-a="out">Abmelden</button></p>${S.del === 'konto' ? `<div class="note" style="margin-top:16px"><p style="margin-bottom:12px">Dein Konto und alle Titel, Bewertungen, Notizen und Zitate werden endgültig gelöscht. Sichere sie vorher, wenn du sie behalten willst.</p><span class="two"><button class="btn" data-a="delacc" style="text-decoration:none">Endgültig löschen</button><button class="btn s" data-a="del0" style="text-decoration:none">Behalten</button></span></div>` : '<p style="margin-top:8px"><button class="mut" data-a="askacc" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Konto löschen</button></p>'}`
+        ? `<p class="mut" style="margin:4px 0 14px">${esc(Store.user?.email)}</p>${S.pic ? `<button class="pko" data-a="go" data-v="m-bild">${avatar(S.name || 'Du', '', 'me')}<span>Profilbild${S.pic.me ? '' : ' wählen'}</span>${ico('next')}</button>` : ''}<form id="nf"><label class="lab" for="myname">So sehen dich Freunde</label><div style="display:flex;gap:10px"><input id="myname" maxlength="40" value="${esc(S.name)}"><button class="btn s">Sichern</button></div></form>${S.showfr === null ? '' : `<label class="tog" style="margin-top:20px"><span>Meine Freunde zeigen</span><input type="checkbox" id="showfr" role="switch"${S.showfr ? ' checked' : ''}></label><p class="mut sm" style="margin:10px 0 24px">Freunde deiner Freunde sehen dann deinen Namen und können dich anfragen, und deine Freunde sehen, mit wem du verbunden bist. Deine Titel sieht nur, wen du annimmst.</p>`}${S.bl?.length ? `<section class="blk"><span class="lab">Blockiert</span>${S.bl.map((p) => `<div class="fr fof">${avatar(p.name, '', p.me ? 'me' : p.id)}<strong>${esc(p.name)}</strong><button class="btn s" data-a="unblock" data-v="${esc(p.id)}">Freigeben</button></div>`).join('')}</section>` : ''}${S.pwo ? `<form id="pwf" style="margin-top:18px"><input type="email" autocomplete="username" value="${esc(Store.user?.email)}" hidden><label class="lab" for="my-pw">Neues Passwort</label><div style="display:flex;gap:10px"><input id="my-pw" type="password" minlength="8" autocomplete="new-password" required><button class="btn s">Sichern</button></div></form>` : '<p style="margin-top:14px"><button class="btn s w" data-a="pwopen">Passwort ändern</button></p>'}<p style="margin-top:14px"><button class="btn s w" data-a="out">Abmelden</button></p>${S.del === 'konto' ? `<div class="note" style="margin-top:16px"><p style="margin-bottom:12px">Dein Konto und alle Titel, Bewertungen, Notizen und Zitate werden endgültig gelöscht. Sichere sie vorher, wenn du sie behalten willst.</p><span class="two"><button class="btn" data-a="delacc" style="text-decoration:none">Endgültig löschen</button><button class="btn s" data-a="del0" style="text-decoration:none">Behalten</button></span></div>` : '<p style="margin-top:8px"><button class="mut" data-a="askacc" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Konto löschen</button></p>'}`
         : `<p style="margin-top:8px">Deine Daten liegen zurzeit nur in diesem Browser. Sobald in der Datei config.js deine Supabase-Zugänge stehen, kannst du dich anmelden, Geräte abgleichen und Freunde einladen.</p>`,
     );
   /* Kontakt und Datenschutz steht in datenschutz.html, damit es auch eine Adresse zum Verlinken gibt. Das Impressum erscheint, sobald dort eine Anschrift steht. */
@@ -6010,37 +6066,70 @@
     );
     findPaint();
   }
-  /* Vorschläge: was zu deinen bestbewerteten Titeln passt, häufig Genanntes zuerst */
-  /* gefundene ähnliche Titel am eigenen Titel merken, damit niemand zweimal darauf wartet */
+  /* Vorschläge (neu ab Update 92): Alle eigenen Titel zählen, auch der Merkzettel, siehe saat und Api.mix. */
+  /* gefundene ähnliche Titel am eigenen Titel merken, damit niemand zweimal darauf wartet. vr ist der Vorrat für die Vorschläge: die besten
+     zwölf mit ihrer Güte vs. Anders als similar ändert „Andere zeigen“ ihn nicht. Filme und Serien haben keine eigene Güte, dort zählt der Platz. */
+  const VR = 1,
+    vrOk = (x) => x.vr?.v === VR,
+    vorrat = (x, l) => ({
+      v: VR,
+      l: l
+        .filter((y) => !same(y, x))
+        .slice(0, 12)
+        .map((y, i) => ({ ...strip(y), vs: Math.round(100 * (x.type === 'book' ? clamp(0.05, ((y.score || 0) - 1.3) / 4, 1) : 0.9 / (1 + i / 8))) / 100 })),
+    });
   const keepSim = (x, l) => {
-    const n = l.filter((y) => !same(y, x) && has(y)?.status !== 'done').slice(0, 8);
-    if (S.items[x.id] && !sqOk(S.items[x.id]))
-      patchId(x.id, false, { similar: n.length ? n.map(strip) : undefined, sq: sqNow(x) });
+    const n = l.filter((y) => !same(y, x) && has(y)?.status !== 'done' && !neinHat(y)).slice(0, 8),
+      c = S.items[x.id];
+    if (!c || (sqOk(c) && vrOk(c))) return;
+    patchId(x.id, false, { ...(sqOk(c) ? {} : { similar: n.length ? n.map(strip) : undefined, sq: sqNow(x) }), vr: vorrat(x, l) });
   };
-  function recs() {
+  /* Abgelehntes: liegt als meta-nein im Abgleich, vq sind die eigenen Titel, von denen der Vorschlag kam */
+  const neinL = () => Store.meta('nein')?.l || [],
+    neinHat = (y) => neinL().some((e) => same(e, y)),
+    neinSet = (l) => Store.setMeta('nein', { l: l.slice(-400) });
+  /* eigene Titel mit Gewicht: Sterne im Vergleich zu drei Sternen und zum eigenen Schnitt, Merkzettel und Laufendes zählen halb */
+  const saat = (k) => {
+    const l = list().filter((x) => x.type === k && x.title),
+      t = l.filter(rat),
+      m = t.length ? t.reduce((a, x) => a + x.rating, 0) / t.length : 0;
+    return l
+      .map((x) => ({ x, w: rat(x) ? clamp(-1, (x.rating - 3) / 2 + (x.rating - m) * 0.25, 1.25) : { now: 0.5, want: 0.5, quit: -0.4 }[x.status] ?? 0.25 }))
+      .filter((e) => e.w)
+      .sort((a, b) => b.w - a.w || (b.x.finished || b.x.added || '').localeCompare(a.x.finished || a.x.added || ''));
+  };
+  /* in dieser Reihenfolge sucht die App Ähnliches: reihum je Autor, damit eine lange Reihe nicht alles aufhält, höchstens 70 je Art */
+  const saatOffen = (k) => {
+    const n = {};
+    return saat(k)
+      .map((e) => {
+        const w = k === 'book' ? kt(String(e.x.author || '').split(',')[0]) : e.x.id;
+        return { ...e, o: (e.w > 0 ? e.w : 0.1) / (n[w] = (n[w] || 0) + 1) };
+      })
+      .sort((a, b) => b.o - a.o)
+      .slice(0, 70)
+      .map((e) => e.x)
+      .filter((x) => !vrOk(x));
+  };
+  const vList = (x) => (vrOk(x) ? x.vr.l : x.sq > 1 ? x.similar : null) || [];
+  /* gleich: dieselbe Lage neu rechnen, ohne zuletzt Gezeigtes nach hinten zu stellen */
+  function recs(gleich) {
     const k = S.kind,
-      t = taste(k).filter((x) => x.rating >= 3.5),
-      /* ältere Ergebnisse gelten, bis die App sie im Hintergrund erneuert hat */
-      fresh = t.filter((x) => sqOk(x) && x.similar?.length).length > 4,
-      ready = (x) => (sqOk(x) || (!fresh && x.sq > 2)) && x.similar?.length > 0,
-      mix = t.slice(3, 16).sort(() => Math.random() - 0.5),
-      /* Fertige Vorschläge liegen am Titel und kosten nichts. Den Rest sucht die App nebenbei, siehe unten.
-         Nur wenn noch zu wenig fertig ist, wird hier gesucht. */
-      done = [...t.slice(0, 3), ...mix].filter(ready).slice(0, 9),
-      open = done.length < 3 ? [...t.slice(0, 3), ...mix].filter((x) => !sqOk(x)).slice(0, 3) : [],
-      seeds = [...done, ...open];
-    if (!t.length) {
+      all = saat(k);
+    if (!all.some((e) => e.w > 0)) {
       S.err.rec = `Bewerte zuerst ein paar ${KD[k].many}, dann kann die App etwas vorschlagen.`;
       render();
       return;
     }
+    /* Fertiges liegt am Titel und kostet nichts. Den Rest sucht die App nebenbei, siehe unten. Nur wenn noch zu wenig fertig ist, wird hier gesucht. */
+    const voll = all.filter((e) => e.w > 0 && vList(e.x).length).length,
+      open = voll < 3 && !gleich ? saatOffen(k).slice(0, 3) : [],
+      vor = S.recs[k]?.list || [];
     load(
       'rec',
       'x',
       async () => {
-        const m = new Map(),
-          old = new Set((S.recs[k]?.list || []).map((x) => kt(x.title)));
-        const res = done.map((g) => [g, g.similar]);
+        const neu = new Map();
         if (open.length) {
           const one = async (g) => {
             const l = await simOf(g).catch((e) => {
@@ -6048,7 +6137,7 @@
               return null;
             });
             if (!l) return;
-            res.push([g, l]);
+            neu.set(g.id, vorrat(g, l).l);
             keepSim(g, l);
             if (!l.length) throw new Error('leer');
           };
@@ -6056,69 +6145,73 @@
              der Rest läuft nebenbei weiter und liegt beim nächsten Mal bereit. */
           let last = Promise.resolve();
           const run = open.map((g) => (k === 'book' ? (last = last.catch(() => {}).then(() => one(g))) : one(g)));
-          const all = Promise.allSettled(run);
-          await Promise.race([all, new Promise((ok) => setTimeout(ok, 10000))]);
+          const fertig = Promise.allSettled(run);
+          await Promise.race([fertig, new Promise((ok) => setTimeout(ok, 10000))]);
           /* noch gar nichts da: auf den ersten Fund warten statt „nichts gefunden“ zu melden */
-          if (!res.some(([, l]) => l.length)) await Promise.race([all, Promise.any(run).catch(() => {})]);
-          if (!res.length) {
-            const bad = (await all).find((e) => e.reason?.code === 'no_key');
+          if (![...neu.values()].some((l) => l.length)) await Promise.race([fertig, Promise.any(run).catch(() => {})]);
+          if (!neu.size) {
+            const bad = (await fertig).find((e) => e.reason?.code === 'no_key');
             if (bad) throw bad.reason;
           }
         }
-        /* Genres, die du besser oder schlechter bewertest als deinen Schnitt */
-        const all = taste(k),
-          avg = (l) => l.reduce((s, x) => s + x.rating, 0) / l.length,
-          mean = avg(all),
-          liking = (g) => {
-            const l = all.filter((x) => g && x.genre === g);
-            return l.length < 3 ? 1 : 1 + Math.max(-0.4, Math.min(0.3, (avg(l) - mean) / 2));
-          };
-        for (const [g, l] of res)
-          l.slice(0, 16).forEach((y, i) => {
-            if (has(y) || Api.apart(g, y)) return;
-            const key = y.tmdb || y.ol || kt(y.title),
-              e = m.get(key) || { y, s: 0, g: [] };
-            e.s += ((g.rating - 2) / (i + 4)) * (old.has(kt(y.title)) ? 0.35 : 1) * liking(y.genre);
-            e.g.push(g);
-            m.set(key, e);
-          });
-        /* Abwechslung: ein Buch je Autor, höchstens drei zum selben eigenen Titel. Was darüber liegt, füllt nur auf. */
-        const by = {},
-          of = {},
-          rest = [];
-        return [...m.values()]
-          .sort((a, b) => b.s - a.s)
-          .filter((e) => {
-            const w = k === 'book' && kt(String(e.y.author || '').split(',')[0]),
-              g = e.g[0].id;
-            if ((w && by[w]) || of[g] > 2) {
-              rest.push(e);
-              return false;
-            }
-            by[w] = 1;
-            of[g] = (of[g] || 0) + 1;
-            return true;
-          })
-          .concat(rest)
-          .slice(0, 12)
-          .map((e) => ({
+        const seeds = saat(k).map(({ x, w }) => ({ ...x, w, l: neu.get(x.id) || vList(x) })),
+          alt = gleich ? S.recs[k]?.alt || [] : [...vor.slice(0, 12).map((y) => y.tmdb || y.title), ...(S.recs[k]?.alt || [])].slice(0, 36);
+        const l = Api.mix({ seeds, nein: neinL().filter((e) => e.type === k), alt, weg: has }).map((e) => {
+          const [a, b] = e.g;
+          return {
             ...strip(e.y),
-            reason:
-              e.g.length > 1
-                ? `Passt zu ${KEEP(tn(e.g[0]))} und ${KEEP(tn(e.g[1]))}`
-                : `Weil dir ${KEEP(tn(e.g[0]))} gefallen hat`,
-          }));
+            vq: e.g.slice(0, 3).map((x) => x.id),
+            reason: b
+              ? `Passt zu ${KEEP(tn(a))} und ${KEEP(tn(b))}`
+              : rat(a) >= 3.5
+                ? `Weil dir ${KEEP(tn(a))} gefallen hat`
+                : a.status === 'want'
+                  ? `Passt zu ${KEEP(tn(a))} auf deinem Merkzettel`
+                  : `Passt zu ${KEEP(tn(a))}`,
+          };
+        });
+        return { list: l, alt, n: seeds.filter((x) => x.l.length).length };
       },
-      (l) => {
+      ({ list: l, alt, n }) => {
         if (!l.length) {
           S.err.rec = 'Gerade finde ich nichts Neues. Mehr Bewertungen helfen dabei.';
           return;
         }
-        S.recs[k] = { list: l, at: today() };
+        S.vx = {};
+        S.recs[k] = { v: 2, n, alt, list: l, at: today() };
         Store.setMeta('recs', Object.fromEntries(KS.map((k) => [k, S.recs[k] || null])));
       },
     );
   }
+  /* beim Öffnen von „Für dich“: alte Listen einmal neu rechnen, später wieder, wenn zehn weitere Titel ausgewertet sind. Ohne Suche im Netz. */
+  function recAuto() {
+    const k = S.kind,
+      r = S.recs[k],
+      n = saat(k).filter((e) => e.w > 0 && vList(e.x).length).length;
+    if (S.busy.rec || Object.keys(S.vx).length || n < 3 || (r?.v === 2 && n < (r.n || 0) + 10)) return;
+    recs(true);
+  }
+  /* Zeile eines Vorschlags mit den beiden Antworten. Beantwortetes bleibt als schmale Zeile stehen, unten rückt einer nach. */
+  const vKey = (y) => String(y.tmdb || kt(y.title) + '|' + kt(y.author));
+  const recRow = (x, i) => {
+    const s = S.vx[vKey(x)] || '';
+    if (s === 'nein' || s.startsWith('da:'))
+      return `<div class="vsw"><span class="mut">${s === 'nein' ? `„${tt(x)}“ kommt nicht wieder` : `„${tt(x)}“ steht jetzt in deinem Regal`}</span><button data-a="vzur" data-v="${i}">Rückgängig</button></div>`;
+    const h = has(x);
+    return `<div class="vs">${item(x, i, 'rec')}${
+      h
+        ? ''
+        : s === 'kenn'
+          ? `<div class="vsk" role="group" aria-label="Deine Bewertung"><span class="sm">Wie fandest du ${x.type === 'book' ? 'es' : x.type === 'film' ? 'ihn' : 'sie'}?</span><span class="vst">${[1, 2, 3, 4, 5].map((n) => `<button data-a="vst" data-v="${i}:${n}" aria-label="${n} von 5 Sternen">★</button>`).join('')}</span><button class="mut sm" data-a="vst" data-v="${i}:0">Ohne Sterne</button></div>`
+          : `<div class="vsb"><button data-a="vnein" data-v="${i}" aria-label="${tt(x)}: Nichts für mich">Nichts für mich</button><button data-a="vkenn" data-v="${i}" aria-label="${tt(x)}: Kenne ich schon">Kenne ich schon</button></div>`
+    }</div>`;
+  };
+  const recRows = (l) => {
+    let n = 0;
+    return l
+      .map((x, i) => (n > 11 ? '' : (/^(nein|da:)/.test(S.vx[vKey(x)] || '') || n++, recRow(x, i))))
+      .join('');
+  };
   /* „Gerade beliebt“ (ab Update 72): Die letzte Liste steht sofort da und wird im Hintergrund höchstens einmal am Tag erneuert, die
      neue erscheint beim nächsten Öffnen, damit sich unter dem Finger nichts umsortiert. Ohne gemerkte Liste kommt zuerst ein
      Teil. popAhead rechnet kurz nach dem Start vor. */
@@ -6379,7 +6472,7 @@
       p = (pool[id] ??= { l: null, shown: new Set(sqOk(x) ? (x.similar || []).map(key) : []) });
     const next = () => {
       const part = new Set((x.saga?.parts || []).map((q) => kt(q.title))),
-        all = p.l.filter((y) => !same(y, x) && has(y)?.status !== 'done' && !part.has(kt(y.title)));
+        all = p.l.filter((y) => !same(y, x) && has(y)?.status !== 'done' && !neinHat(y) && !part.has(kt(y.title)));
       let n = all.filter((y) => !p.shown.has(key(y)));
       /* einmal durch: von vorn, aber nicht sofort dieselben */
       if (n.length < 4) {
@@ -6424,6 +6517,7 @@
       () => simOf({ id, ...x }),
       (l) => {
         p.l = l;
+        if (!draft && l.length && S.items[id] && !vrOk(S.items[id])) patchId(id, false, { vr: vorrat(x, l) });
         next();
       },
       bg,
@@ -6761,6 +6855,7 @@
     loadReqs();
     loadRv();
     loadBl();
+    loadPic();
     try {
       const l = await Store.recs(),
         n =
@@ -6778,6 +6873,158 @@
       S.recIn = n;
       if (/^(regal|entdecken|statistik|freunde|[td]-)/.test(route())) soft();
     } catch {}
+  }
+  /* Profilbilder: Das Gerät merkt sich den letzten Stand und fragt nur nach Neuem, höchstens alle fünf Minuten */
+  const picK = () => 'stapel-bild:' + Store.user?.id;
+  let picAt = 0,
+    picWer = '';
+  const picU = (e) => {
+    if (!PICF.test(e.v)) return e;
+    const b = atob(e.v.slice(23)),
+      a = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    return { ...e, u: URL.createObjectURL(new Blob([a], { type: 'image/jpeg' })) };
+  };
+  function picSet(l) {
+    const alt = S.pic || {};
+    S.pic = l;
+    for (const k in alt) if (alt[k].u && alt[k].u !== l[k]?.u) setTimeout(URL.revokeObjectURL, 9000, alt[k].u);
+    try {
+      localStorage.setItem(picK(), JSON.stringify(Object.fromEntries(Object.entries(l).map(([k, e]) => [k, { v: e.v, at: e.at, id: e.id }]))));
+    } catch {}
+  }
+  /* gemerkter Stand, sofort beim Start */
+  function picRead() {
+    const u = Store.user?.id;
+    if (!u || picWer === u) return;
+    picWer = u;
+    picAt = 0;
+    try {
+      const l = JSON.parse(localStorage.getItem(picK()) || 'null');
+      if (l) S.pic = Object.fromEntries(Object.entries(l).filter(([, e]) => PICD.test(e?.v) || PICF.test(e?.v)).map(([k, e]) => [k, picU(e)]));
+    } catch {}
+  }
+  async function loadPic(jetzt) {
+    if (!Store.cloud || !Store.user || !S.ready) return;
+    picRead();
+    if (!jetzt && Date.now() - picAt < 3e5) return;
+    picAt = Date.now();
+    const u = Store.user.id,
+      alt = S.pic || {};
+    try {
+      const l = await Store.pictures(Object.fromEntries(Object.values(alt).map((e) => [e.id, e.at])));
+      if (Store.user?.id !== u) return;
+      if (!l) {
+        S.pic = null;
+        return;
+      }
+      const neu = {};
+      for (const e of l) {
+        const k = e.me ? 'me' : String(e.id),
+          v = typeof e.v === 'string' ? e.v : alt[k]?.at === e.at ? alt[k].v : '';
+        if (alt[k]?.at === e.at && alt[k].v === v) neu[k] = alt[k];
+        else if (PICD.test(v) || PICF.test(v)) neu[k] = picU({ v, at: String(e.at), id: String(e.id) });
+      }
+      const gleich = S.pic && Object.keys(neu).length === Object.keys(alt).length && Object.keys(neu).every((k) => alt[k] === neu[k]);
+      if (gleich) return;
+      picSet(neu);
+      soft();
+    } catch {}
+  }
+  /* neues eigenes Bild, leer heißt Buchstabe */
+  async function picSave(v) {
+    const alt = S.pic || {},
+      { me, ...rest } = alt,
+      u = Store.user.id;
+    picSet(v ? { ...rest, me: picU({ v, at: '0', id: u }) } : rest);
+    render();
+    try {
+      const at = await Store.setPicture(v);
+      if (S.pic?.me?.v === v) picSet({ ...S.pic, me: { ...S.pic.me, at } });
+      return true;
+    } catch (e) {
+      picSet(me ? { ...rest, me } : rest);
+      render();
+      toast(netErr(e));
+    }
+  }
+  /* freigeschaltete Andenken, dazu das gewählte */
+  const picHab = () => {
+    const l = (DKO?.list || []).map((e) => e[0]).filter((k) => dkGot(k) && dkArt(k)),
+      m = PICD.exec(S.pic?.me?.v || '');
+    return m && !l.includes(m[1]) ? [m[1], ...l] : l;
+  };
+  V['m-bild'] = () => {
+    const v = S.pic?.me?.v || '',
+      m = PICD.exec(v),
+      l = picHab();
+    return `<div class="top"><button class="ic" data-a="up" data-v="m-konto" aria-label="Zurück">${ico('back')}</button><h1>Profilbild</h1></div><div style="max-width:600px">${
+      S.pic
+        ? `<div class="pgr">${avatar(S.name || 'Du', '', 'me')}</div><div class="two"><label class="btn" style="cursor:pointer">${m || !v ? 'Foto wählen' : 'Anderes Foto'}<input id="pfo" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="btn s" data-a="pweg"${v ? '' : ' disabled'}>Nur Buchstabe</button></div><p class="mut sm" style="margin-top:14px">Dein Bild sehen nur deine Freunde.</p>${
+            m
+              ? `<section class="sec"><h2>Farbe</h2><div class="pfa" role="group" aria-label="Farbe">${AVC.map((c, i) => `<button data-a="pfarb" data-v="${i}" style="--c:${c}" aria-pressed="${+m[2] === i}" aria-label="Farbe ${i + 1}"></button>`).join('')}</div></section>`
+              : ''
+          }<section class="sec"><h2>Deine Andenken</h2><p class="mut sm" style="margin-top:3px">${l.length ? 'Mit jedem freigeschalteten Stück kommt eins dazu.' : 'Mit dem ersten gelesenen Buch bekommst du die Tasse.'}</p>${
+            l.length ? `<div class="pgi" role="group" aria-label="Andenken">${l.map((k, i) => `<button data-a="pdeko" data-v="${k}" aria-pressed="${m?.[1] === k}" aria-label="${esc(TX(dkDef(k)?.n || ''))}">${picDeko(k, m?.[1] === k ? +m[2] : (i * 3 + 1) % AVC.length)}</button>`).join('')}</div>` : ''
+          }</section>`
+        : '<p class="mut">Das geht gerade noch nicht.</p>'
+    }</div>`;
+  };
+  /* Foto zuschneiden: schieben mit dem Finger, Größe mit dem Regler */
+  let pz = null;
+  async function picCut(f) {
+    try {
+      const u = URL.createObjectURL(f),
+        im = new Image();
+      im.src = u;
+      await im.decode();
+      const k = Math.min(1, 1400 / Math.min(im.width, im.height)),
+        c = document.createElement('canvas');
+      c.width = Math.round(im.width * k);
+      c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      pz = { c, z: 1, x: c.width / 2, y: c.height / 2 };
+      sheet(
+        `<h2>Ausschnitt wählen</h2><p class="mut sm" style="margin:4px 0 16px">Schieb das Foto zurecht.</p><div class="pzu"><canvas id="pzc" width="560" height="560" aria-label="Ausschnitt"></canvas></div><label class="lab" for="pzz" style="margin-top:20px">Größe</label><input id="pzz" type="range" min="1" max="4" step="0.01" value="1" style="--p:0%"><button class="btn w" data-a="pzok" style="margin-top:20px">So übernehmen</button>`,
+        () => (pz = null),
+      );
+      const e = $('#pzc');
+      let t = null;
+      e.addEventListener('pointerdown', (v) => {
+        t = [v.clientX, v.clientY];
+        e.setPointerCapture(v.pointerId);
+      });
+      e.addEventListener('pointermove', (v) => {
+        if (!t || !pz) return;
+        const q = picSeite() / e.clientWidth;
+        pz.x -= (v.clientX - t[0]) * q;
+        pz.y -= (v.clientY - t[1]) * q;
+        t = [v.clientX, v.clientY];
+        picMal();
+      });
+      for (const n of ['pointerup', 'pointercancel']) e.addEventListener(n, () => (t = null));
+      $('#pzz').addEventListener('input', (v) => {
+        pz.z = +v.target.value;
+        v.target.style.setProperty('--p', ((pz.z - 1) / 3) * 100 + '%');
+        picMal();
+      });
+      picMal();
+    } catch {
+      toast('Das Bild konnte nicht verwendet werden. Versuche es mit JPG oder PNG.');
+    }
+  }
+  const picSeite = () => Math.min(pz.c.width, pz.c.height) / pz.z;
+  function picMal(ziel = $('#pzc')) {
+    const s = picSeite(),
+      c = pz.c;
+    pz.x = clamp(s / 2, pz.x, c.width - s / 2);
+    pz.y = clamp(s / 2, pz.y, c.height - s / 2);
+    const g = ziel.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, ziel.width, ziel.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(c, pz.x - s / 2, pz.y - s / 2, s, s, 0, 0, ziel.width, ziel.height);
   }
   /* Kurzrezensionen aller Freunde holen. S.rvs bleibt leer (null), solange die Datenbank das noch nicht kann. */
   let rvAt = 0;
@@ -6895,7 +7142,7 @@
   function meldSheet() {
     const m = S.ml;
     sheet(
-      `<h2>Melden oder blockieren</h2><p class="mut" style="margin:4px 0 14px">${m.r ? `Kurzrezension von ${esc(m.name)}` : m.tx ? (m.tx.k === 'antwort' ? `Antwort von ${esc(m.name)}` : m.tx.k === 'bemerkung' ? `Bemerkung von ${esc(m.name)}` : `Nachricht von ${esc(m.name)}`) : esc(m.name)}</p><div class="rto why" role="group" aria-label="Grund auswählen">${WHY.map(([k, t]) => `<button data-a="mwhy" data-v="${k}" aria-pressed="false"><span>${t}</span><i>${ico('ok')}</i></button>`).join('')}</div><label class="lab" for="mnote" style="margin-top:18px">Ein Satz dazu, wenn du magst</label><input id="mnote" maxlength="300" autocomplete="off"><p class="sm" id="rerr" role="alert"></p><button class="btn w" id="mgo" data-a="msend" style="margin-bottom:10px">Melden</button>${blockBox()}`,
+      `<h2>Melden oder blockieren</h2><p class="mut" style="margin:4px 0 14px">${m.r ? `Kurzrezension von ${esc(m.name)}` : m.tx ? (m.tx.k === 'antwort' ? `Antwort von ${esc(m.name)}` : m.tx.k === 'bemerkung' ? `Bemerkung von ${esc(m.name)}` : `Nachricht von ${esc(m.name)}`) : esc(m.name)}</p><div class="rto why" role="group" aria-label="Grund auswählen">${(!m.r && !m.tx && S.pic?.[m.id]?.u ? [['bild', 'Profilbild'], ...WHY] : WHY).map(([k, t]) => `<button data-a="mwhy" data-v="${k}" aria-pressed="false"><span>${t}</span><i>${ico('ok')}</i></button>`).join('')}</div><label class="lab" for="mnote" style="margin-top:18px">Ein Satz dazu, wenn du magst</label><input id="mnote" maxlength="300" autocomplete="off"><p class="sm" id="rerr" role="alert"></p><button class="btn w" id="mgo" data-a="msend" style="margin-bottom:10px">Melden</button>${blockBox()}`,
     );
   }
   /* überall wegnehmen, wo die Person gerade steht */
@@ -6969,7 +7216,7 @@
     S.rx = x;
     const body = () =>
       S.friends?.length
-        ? `<h2>Empfehlen</h2><p class="mut" style="margin:4px 0 16px">${tt(x)}</p><div class="rto" role="group" aria-label="Freunde auswählen">${S.friends.map((f) => `<button data-a="rto" data-v="${esc(f.id)}" aria-pressed="false">${avatar(f.name)}<span>${esc(f.name)}</span><i>${ico('ok')}</i></button>`).join('')}</div><label class="lab" for="rnote" style="margin-top:18px">Ein Satz dazu, wenn du magst</label><input id="rnote" maxlength="140" autocomplete="off"><p class="sm" id="rerr" role="alert"></p><button class="btn w" id="rgo" data-a="rsend">Senden</button>`
+        ? `<h2>Empfehlen</h2><p class="mut" style="margin:4px 0 16px">${tt(x)}</p><div class="rto" role="group" aria-label="Freunde auswählen">${S.friends.map((f) => `<button data-a="rto" data-v="${esc(f.id)}" aria-pressed="false">${avatar(f.name, '', f.id)}<span>${esc(f.name)}</span><i>${ico('ok')}</i></button>`).join('')}</div><label class="lab" for="rnote" style="margin-top:18px">Ein Satz dazu, wenn du magst</label><input id="rnote" maxlength="140" autocomplete="off"><p class="sm" id="rerr" role="alert"></p><button class="btn w" id="rgo" data-a="rsend">Senden</button>`
         : S.friends
           ? '<h2>Empfehlen</h2><p style="margin:12px 0 20px">Dafür brauchst du erst jemanden hier. Lade einen Freund ein, dann könnt ihr euch Titel empfehlen.</p><button class="btn w" data-a="tofriends">Freunde einladen</button>'
           : '<h2>Empfehlen</h2><p class="load">Freunde werden geladen</p>';
@@ -7241,6 +7488,83 @@
       S.shelf = 'want';
       render();
     },
+    pweg() {
+      picSave('');
+    },
+    pdeko(k) {
+      const m = PICD.exec(S.pic?.me?.v || '');
+      if (m?.[1] === k) return;
+      picSave(`deko:${k}:${(picHab().indexOf(k) * 3 + 1) % AVC.length}`);
+    },
+    pfarb(i) {
+      const m = PICD.exec(S.pic?.me?.v || '');
+      if (m) picSave(`deko:${m[1]}:${i}`);
+    },
+    async pzok(v, b) {
+      if (!pz) return;
+      b.disabled = true;
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      picMal(c);
+      let q = 0.86,
+        u = c.toDataURL('image/jpeg', q);
+      while (u.length > 45000 && q > 0.4) u = c.toDataURL('image/jpeg', (q -= 0.12));
+      unsheet();
+      if (await picSave(u)) toast('Profilbild gespeichert');
+    },
+    async bildda(v) {
+      try {
+        const u = await Store.reportedPicture(v);
+        sheet(`<h2>Gemeldetes Profilbild</h2>${PICF.test(u || '') ? `<div class="pgr" style="margin-top:18px"><span class="av bild"><img src="${u}" alt=""></span></div>` : '<p style="margin-top:10px">Das Bild gibt es nicht mehr.</p>'}`);
+      } catch (e) {
+        toast(netErr(e));
+      }
+    },
+    vnein(i) {
+      const x = recList()?.list[i];
+      if (!x) return;
+      S.vx[vKey(x)] = 'nein';
+      neinSet([...neinL().filter((e) => !same(e, x)), strip2({ type: x.type, title: x.title, titleEn: x.titleEn || undefined, author: x.author || undefined, genre: x.genre || undefined, year: x.year, tmdb: x.tmdb, ol: x.ol, img: x.img, q: x.vq, at: today() })]);
+      render();
+    },
+    vkenn(i) {
+      const x = recList()?.list[i];
+      if (!x) return;
+      S.vx[vKey(x)] = 'kenn';
+      render();
+    },
+    vst(v) {
+      const [i, n] = v.split(':').map(Number),
+        x = recList()?.list[i];
+      if (!x || has(x)) return;
+      const id = nid();
+      S.auto[id] = 1;
+      save(id, strip({ ...x, format: x.type === 'book' ? 'read' : undefined, status: 'done', rating: n || undefined, finished: '', added: today() }));
+      S.vx[vKey(x)] = 'da:' + id;
+      render();
+      details(id, false, S.items[id], true);
+    },
+    vzur(i) {
+      const x = recList()?.list[i],
+        s = x && S.vx[vKey(x)];
+      if (!s) return;
+      if (s === 'nein') neinSet(neinL().filter((e) => !same(e, x)));
+      else if (S.items[s.slice(3)]) save(s.slice(3), null);
+      delete S.vx[vKey(x)];
+      render();
+    },
+    vliste() {
+      const l = neinL().filter((e) => e.type === S.kind).reverse();
+      sheet(
+        `<h2>Abgelehnte Titel</h2><p class="mut sm" style="margin:4px 0 12px">Diese Titel schlägt Stapel nicht mehr vor.</p><div class="vnl">${l.map((e) => `<div>${cover(e)}<span><b>${tt(e)}</b><span class="mut sm">${esc(e.author || e.year || '')}</span></span><button class="btn s" data-a="vhol" data-v="${esc(vKey(e))}">Zurückholen</button></div>`).join('')}</div>`,
+      );
+    },
+    vhol(v) {
+      neinSet(neinL().filter((e) => vKey(e) !== v));
+      delete S.vx[v];
+      unsheet();
+      render();
+    },
     nowfind() {
       unsheet();
       A.newt();
@@ -7331,7 +7655,7 @@
         fall: S.fa && S.fl[S.fr + S.fa.kind]?.list,
         fsh: s === 'fsh' ? friendBooks(S.friends.find((f) => f.id === S.fr)) : 0,
         next: s === 'next' ? nextParts(S.kind) : 0,
-        news: s === 'news' ? news(S.kind).map(({ reason, date, ...y }) => y) : 0,
+        news: s === 'news' ? news(S.kind).map(({ reason, date, kurz, ...y }) => y) : 0,
         sim: S.part['sim' + curItem().id] || x?.similar,
         per: S.per[route()]?.list,
       }[s];
@@ -7448,6 +7772,7 @@
         n = (S.nwp[k] || 0) + NW;
       S.nwp[k] = n < l.length ? n : 0;
       nwSort(k, l.slice(S.nwp[k]));
+      if (S.nwp[k]) l.slice(0, n).forEach((y, i) => nwOhne.set(nwKey(k, y), i - 1e4));
       render();
       if ($('#nwr')) $('#nwr').scrollLeft = 0;
     },
@@ -7693,7 +8018,7 @@
       meldSheet();
     },
     chneu() {
-      sheet(`<h2>Neue Nachricht</h2><div class="rto chw" style="margin-top:12px">${S.friends.map((f) => `<button data-a="chzu" data-v="${esc(f.id)}">${avatar(f.name)}<span>${esc(f.name)}</span></button>`).join('')}</div>`);
+      sheet(`<h2>Neue Nachricht</h2><div class="rto chw" style="margin-top:12px">${S.friends.map((f) => `<button data-a="chzu" data-v="${esc(f.id)}">${avatar(f.name, '', f.id)}<span>${esc(f.name)}</span></button>`).join('')}</div>`);
     },
     chzu(v) {
       unsheet();
@@ -8555,6 +8880,7 @@
       b.textContent = TX('Wird gesendet');
       try {
         if (m.tx) await Store.reportText(m.tx.id, m.tx.k, w, $('#mnote').value.trim());
+        else if (w === 'bild') await Store.reportPicture(m.id, $('#mnote').value.trim());
         else await Store.report(m.id, w, $('#mnote').value.trim(), m.r?.key);
         if (S.ml === m && b.isConnected)
           sheet(`<h2>Danke</h2><p style="margin:8px 0 20px">Deine Meldung ist angekommen und wird geprüft.</p><button class="btn w" data-a="unsheet" style="margin-bottom:10px">Fertig</button>${blockBox()}`);
@@ -10651,6 +10977,9 @@
     S.tk = {};
     S.cd = {};
     S.mjt = {};
+    S.vx = {};
+    S.pic = undefined;
+    picWer = '';
     S.ca = {};
     S.fz = {};
     S.wr = {};
@@ -10664,7 +10993,7 @@
     fbDraft('');
     /* angefangene Kurzrezensionen bleiben nicht auf dem Gerät */
     try {
-      for (const k of Object.keys(localStorage)) if (/^stapel-(rv|freunde|mit):/.test(k)) localStorage.removeItem(k);
+      for (const k of Object.keys(localStorage)) if (/^stapel-(rv|freunde|mit|bild):/.test(k)) localStorage.removeItem(k);
       localStorage.removeItem('stapel-genre');
     } catch {}
     S.fl = {};
@@ -11170,6 +11499,10 @@
     if (t.id === 'note') flush();
     if (t.id === 'rvs') rvDraft(curItem().id, { t: $('#rvt').value, s: t.checked ? 1 : undefined });
     if (t.id === 'cov' && t.files[0]) setCover(t.files[0]);
+    if (t.id === 'pfo' && t.files[0]) {
+      picCut(t.files[0]);
+      t.value = '';
+    }
     if (t.dataset.push && S.push) {
       const k = t.dataset.push,
         on = t.checked;
@@ -11937,6 +12270,7 @@
     const rc = m('recs');
     if (rc) for (const k of KS) if (rc[k] && !S.recs[k]) S.recs[k] = rc[k];
     S.ready = true;
+    picRead();
     soft();
   }
   Store.full = () => toast('Der Speicher auf diesem Gerät ist voll.');
@@ -12310,7 +12644,7 @@
     }
   }
   setInterval(streams, 1000);
-  /* Ähnliche Titel zu den bestbewerteten Titeln vorbereiten, damit „Für dich“ schnell und treffend ist. Einer pro Minute. */
+  /* Ähnliche Titel zu den eigenen Titeln vorbereiten, damit „Für dich“ schnell und treffend ist. Einer alle 40 Sekunden, unter „Entdecken“ alle 15. */
   let likeAt = Date.now() + 4e4;
   setInterval(async () => {
     if (
@@ -12326,13 +12660,10 @@
     )
       return;
     const x = KS.filter((k) => k === 'book' || Api.keys.tmdb)
-      .flatMap((k) =>
-        taste(k)
-          .filter((y) => y.rating >= 3.5)
-          .slice(0, 14),
-      )
-      .find((y) => !sqOk(y) && y.full && !S.auto['s' + y.id]);
-    likeAt = Date.now() + 6e4;
+      .sort((a, b) => (b === S.kind) - (a === S.kind))
+      .flatMap(saatOffen)
+      .find((y) => y.full && !S.auto['s' + y.id]);
+    likeAt = Date.now() + (route() === 'entdecken' ? 15e3 : 4e4);
     if (!x) return;
     S.auto['s' + x.id] = 1;
     try {

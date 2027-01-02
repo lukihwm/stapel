@@ -293,6 +293,11 @@ window.Store = (() => {
     async pushSettings(change) { if (!cloud || !user) return null; const { data, error } = await sb.rpc('push_settings', { change: change || null }); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data; },
     async pushRegister(token, lang) { const { data, error } = await sb.rpc('push_register', { token, lang }); if (error) fail(error); return data === true; },
     async pushForget(token) { await Promise.race([sb.rpc('push_forget', { token }), new Promise(r => setTimeout(r, 2500))]); },
+    /* Profilbilder (ab SQL zu Update 93), eigenes und die der Freunde. null heißt: noch nicht vorhanden. */
+    async pictures(known) { const { data, error } = await sb.rpc('friend_pictures', { known: known || {} }); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data || []; },
+    async setPicture(v) { const { data, error } = await sb.rpc('set_picture', { v }); if (error) fail(error); return data; },
+    async reportPicture(person, message) { const { error } = await sb.rpc('report_picture', { person, message: message || '' }); if (error) fail(error); },
+    async reportedPicture(id) { const { data, error } = await sb.rpc('reported_picture', { feedback_id: id }); if (error) fail(error); return data; },
     async reviewLimit() { const { data, error } = await sb.rpc('review_limit'); return error ? 0 : +data || 0; },
     async unfriend(id) { const { error } = await sb.rpc('remove_friend', { friend: id }); if (error) fail(error); },
     async chart(id) { if (!cloud || !user) return null; const { data } = await sb.from('charts').select('data,updated_at').eq('id', id).maybeSingle(); return data; },

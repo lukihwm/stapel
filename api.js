@@ -775,6 +775,40 @@ window.Api = (() => {
   const NAH = [['Fantasy', 'Science-Fiction'], ['Horror', 'Krimi und Thriller']], fern = (a, b) => NAH.some(n => n.includes(a) && !n.includes(b));
   const apart = (a, b) => a.type === 'book' && !!a.genre && !!b.genre && NONFIC.includes(a.genre) !== NONFIC.includes(b.genre);
   const NONFIC = ['Biografie', 'Sachbuch', 'Geschichte und Politik', 'Wissenschaft und Technik', 'Wirtschaft', 'Psychologie und Ratgeber'];
+  /* Vorschläge „Für dich“ aus allen eigenen Titeln (ab Update 92). seeds: eigene Titel mit Gewicht w und Vorrat l (beste zuerst, vs = Güte
+     von 0 bis 1). Mehrere Treffer stützen sich, jeder weitere zählt weniger. Titel desselben Autors teilen sich ihr Gewicht, damit
+     eine lange Reihe nicht alles bestimmt. nein: Abgelehntes, alt: zuletzt Gezeigtes, weg(y): steht schon da. */
+  function mix({ seeds, nein = [], alt = [], weg = () => false, max = 30 }) {
+    const who = x => lastName(String(x.author || '').split(',')[0]), key = y => y.tmdb || fold(headOf(y.title)) + '|' + who(y);
+    const per = {}; for (const x of seeds) if (x.type === 'book' && who(x)) per[who(x)] = (per[who(x)] || 0) + 1;
+    const no = new Set(nein.map(key)), noWho = new Set(nein.filter(e => e.type === 'book').map(who).filter(Boolean)), quelle = {}; for (const e of nein) for (const g of e.q || []) quelle[g] = (quelle[g] || 0) + 1;
+    const W = x => x.w / Math.sqrt(per[who(x)] || 1) * .75 ** (quelle[x.id] || 0);
+    /* wie viel vom eigenen Regal in welches Genre fällt */
+    const gen = {}, miss = {}; let all = 0; for (const x of seeds) if (x.genre && x.w > 0) { gen[x.genre] = (gen[x.genre] || 0) + W(x); all += W(x); } for (const e of nein) if (e.genre) miss[e.genre] = (miss[e.genre] || 0) + 1;
+    const teil = g => g && all ? (gen[g] || 0) / all : 0, lust = y => (y.genre ? .6 + Math.min(teil(y.genre) * 2.2, .55) : .75) / (1 + .25 * Math.max(0, (miss[y.genre] || 0) - 1));
+    const m = new Map();
+    for (const x of seeds) x.l.forEach((y, i) => {
+      const k = key(y); if (no.has(k) || apart(x, y)) return;
+      const e = m.get(k) || m.set(k, { y, c: [] }).get(k); if (!e.y.img && y.img) e.y = y; const v = W(x) * (y.vs ?? .8 / (1 + i / 5)), d = e.c.find(c => c[1] === x); if (!d) e.c.push([v, x]); else if (Math.abs(v) > Math.abs(d[0])) d[0] = v;
+    });
+    const l = [...m.values()].map(e => {
+      const plus = e.c.filter(c => c[0] > 0).sort((a, b) => b[0] - a[0]), minus = e.c.filter(c => c[0] < 0).reduce((a, c) => a + c[0], 0);
+      return { y: e.y, g: plus.map(c => c[1]), v: (plus.reduce((a, c, i) => a + c[0] / (1 + i * .55), 0) + minus * .7) * lust(e.y) * (noWho.has(who(e.y)) ? .35 : 1) * (alt.includes(e.y.tmdb || e.y.title) ? .3 : 1) };
+    }).filter(e => e.v > 0 && e.g.length);
+    /* der Reihe nach das Beste, aber gemischt: ein Titel je Autor, derselbe Anlass und dasselbe Genre zählen jedes Mal weniger */
+    const out = [], by = {}, of = {}, ge = {};
+    while (l.length && out.length < max) {
+      let b = -1, bv = 0;
+      l.forEach((e, i) => {
+        const w = e.y.type === 'book' && who(e.y), q = teil(e.y.genre), n = ge[e.y.genre] || 0, v = e.v * (w && by[w] ? .15 : 1) * .62 ** (of[e.g[0].id] || 0) * (e.y.genre && n > Math.max(1, q * out.length + 1) ? .7 : 1);
+        if (v > bv) { bv = v; b = i; }
+      });
+      if (b < 0) break;
+      const [e] = l.splice(b, 1); if (weg(e.y)) continue;
+      const w = e.y.type === 'book' && who(e.y); out.push(e); if (w) by[w] = 1; of[e.g[0].id] = (of[e.g[0].id] || 0) + 1; if (e.y.genre) ge[e.y.genre] = (ge[e.y.genre] || 0) + 1;
+    }
+    return out;
+  }
   const thumb = u => u?.replace(/\/\d+x\d+bb/, '/400x400bb');
   /* ---- Liste einlesen (ab Update 79): eingefügter Text oder erkannter Text aus Bildern ----
      Zeilen werden gesäubert, Titel und Autor stehen in einer Zeile („Titel, Autor“, „Titel von Autor“, „Autor: Titel“) oder untereinander.
@@ -1320,7 +1354,7 @@ window.Api = (() => {
     search: (type, q, show, opt = {}) => type === 'book' ? searchBooks(q, show, opt) : searchScreens(type, q, opt),
     find: x => x.type === 'book' ? findBook(x) : findScreen(x),
     details: x => x.type === 'book' ? bookDetails(x) : screenDetails(x),
-    apart, similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
+    apart, mix, similar: x => x.type === 'book' ? similarBooks(x) : similarScreen(x),
     likeMore: shopLike, likeSteps: STEPS,
     best: bestScreen, streams, englishText,
     trendingBooks, crowd, get apple() { return shopOn(); }, get viaRelay() { return !APPLE && !!relay; }, get needRelay() { return !APPLE && !self.STAPEL_OHNE_SHOP; }, setRelay: (f, g) => { relay = f; relayNew = g; }, genreFor, newsFor: g => !!LESE[g], newBooks, newGenre, newTop, listBlocks, listBooks, zeile, newScreens, newFilms, newSeason, inDays, shop: appleOne, covers: coverChoices, isShop, isGoogle, pic, picNow, picKey, isbnIn, text: bookText, german, by: (type, name, x) => type === 'book' ? byAuthor(name, x?.author === name ? x.ol : '') : byMaker(name, x), deTitle, classic,
