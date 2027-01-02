@@ -232,12 +232,15 @@
     up: '<path d="M4 4.500h16M12 20V9M7.500 13.500L12 9l4.500 4.500"/>',
     invite: '<circle cx="10" cy="8" r="3.600"/><path d="M3.500 20c.4-3.800 3-5.800 6.500-5.800s6.100 2 6.500 5.800M19 6v6M16 9h6"/>',
     plant: '<path d="M8 14.500h8l-1 6H9zM12 14.500V9M12 10.500C12 7 9.500 5 5.500 5c0 3.800 2.500 5.500 6.500 5.500zM12 9c0-3.200 2.200-5.500 6-5.500 0 3.800-2.200 5.500-6 5.500z"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.800h.01"/>',
+    bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4"/>',
     turn: '<path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.500 3.500v4.500H15"/>',
   };
   const ico = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
   const S = {
     items: {},
+    fq: {},
     ready: false,
     mode: 'load',
     kind: 'book',
@@ -312,6 +315,9 @@
     /* Kurzrezensionen der Freunde. null heißt: das SQL dazu fehlt, dann ist alles ausgeblendet */
     rvs: null,
     rvo: {},
+    /* angefangene Bemerkungen je Buch und die offene Zeile auf der Buchseite */
+    mjt: {},
+    mjo: '',
     /* wen ich blockiert habe. null heißt: das SQL dazu fehlt, dann gibt es Melden und Blockieren nicht */
     bl: null,
     per: {},
@@ -337,13 +343,30 @@
     moved: {},
   };
   /* bei jeder Änderung hochzählen, daran erkennt die App eine neue Version */
-  const VERSION = '02.01.2027, 11:50 Uhr';
+  const VERSION = '02.01.2027, 14:00 Uhr';
   /* Was ist neu: bei jedem Update oben einen Eintrag ergänzen, n ist die Nummer des Updates.
      Die App zeigt ihn beim nächsten Öffnen einmal, nachlesen geht unter Mehr. Jede Zeile: Symbol, Titel, ein Satz.
      Das Fenster ist nur für neue Funktionen und größere behobene Probleme. Kleinigkeiten bekommen als vierte Angabe 'klein',
      dann stehen sie nur unter „Was ist neu“. 'symbol' steht beim neuen Logo, siehe symOld.
      Die Texte brauchen wie alle anderen eine Übersetzung in en.js. */
   const NEWS = [
+    ...(self.STAPEL_PUSH
+      ? [{ n: 90, d: '2027-01-02', l: [['bell', 'Mitteilungen', 'Dein iPhone sagt Bescheid, wenn dir jemand schreibt, etwas empfiehlt oder antwortet.']] }]
+      : []),
+    {
+      n: 91,
+      d: '2027-01-02',
+      l: [
+        ['edit', 'Was denkst du gerade?', 'Auf der Buchseite schreibst du beim Lesen, Freunde sehen es erst, wenn sie so weit sind.', 'klein'],
+        ['spine', 'Lese ich gerade', 'Steht jetzt auf einem eigenen Brett.', 'klein'],
+        ['people', 'Neuigkeiten', 'Jeder Eintrag liegt auf einer eigenen Karte.', 'klein'],
+      ],
+    },
+    {
+      n: 89,
+      d: '2027-01-02',
+      l: [['edit', 'Kurzrezensionen', 'In den Neuigkeiten klappst du lange Texte mit „Weiterlesen“ auf.', 'klein']],
+    },
     {
       n: 88,
       d: '2027-01-02',
@@ -2025,12 +2048,12 @@
         : `
   ${
     now.length || (S.kind !== 'film' && !beg && all.length)
-      ? `<section class="nowl"><h2>${S.kind === 'book' ? 'Lese ich gerade' : 'Schaue ich gerade'}</h2><div class="nowr">${now
+      ? `<section class="nowl"><h2>${S.kind === 'book' ? 'Lese ich gerade' : 'Schaue ich gerade'}</h2><div class="nowb h${brett()}"><div class="nowr">${now
           .map(
             (x) =>
               `<button class="now" data-a="go" data-v="t-${x.id}" aria-label="${tt(x)}, ${posText(x)}">${cover(x)}<span class="bar"><i style="width:${pct(x)}%;background:${KD[x.type].c}"></i></span></button>`,
           )
-          .join('')}${nowPlus(!now.length)}</div></section>`
+          .join('')}${nowPlus(!now.length)}</div></div></section>`
       : ''
   }${goalLine(S.kind)}
   ${beg ? '' : `<div class="chz"><div class="chips">${ST[S.kind]
@@ -2584,7 +2607,7 @@
   ${own && !now && x.status !== 'want' ? `<div class="rate"><span class="st" id="rate" role="slider" tabindex="0" aria-label="Bewertung" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${x.rating || 0}" aria-valuetext="${nf(x.rating, 2)} von 5 Sternen" style="--r:${(x.rating || 0) * 20}%"></span><output class="num">${x.rating ? nf(x.rating, 2) : ''}</output></div>${x.rating ? `<div class="fine"><button data-a="rless" aria-label="Viertelstern weniger"${x.rating <= 0.25 ? ' disabled' : ''}>−</button><span class="mut sm">Viertelstern</span><button data-a="rplus" aria-label="Viertelstern mehr"${x.rating >= 5 ? ' disabled' : ''}>+</button><button class="mut sm txt" data-a="unrate">Entfernen</button></div>` : ''}` : ''}
   ${own ? rvEdit(x, id) : ''}
   ${own && now ? `<div style="margin:22px 0"><label class="lab num" for="pos" id="posl">${posText(x)}</label><div class="prow"><input id="pos" type="range" min="0" max="${total(x) || 100}" value="${x.pos || 0}" style="--p:${pct(x)}%">${ser ? '' : `<input id="posn" class="num" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" value="${posIn(x)}" aria-label="${inPct(x) ? 'Prozent eintippen' : 'Seite eintippen'}">${inPct(x) ? '<span class="mut">%</span>' : ''}`}</div>${ser ? '' : `<button class="btn w" data-a="finish" style="margin-top:10px">Ausgelesen</button>`}</div>` : ''}
-  ${own && !film ? mitRow(x, id) : ''}
+  ${own && !film ? mjView(x, id) : ''}
   ${
     own && x.status !== 'want'
       ? `<div class="two" style="margin-top:18px">${film ? (ended ? yfield(x.status === 'quit' ? 'quit' : 'finished', x.status === 'quit' ? 'Abgebrochen' : 'Gesehen', x) : '') : dfield('started', 'Begonnen am', x, `max="${x.finished || today()}"`) + (x.status === 'done' ? dfield('finished', 'Beendet am', x, `max="${today()}"`) : x.status === 'quit' ? dfield('quit', 'Abgebrochen am', x, `max="${today()}"`) : '<div></div>')}
@@ -3069,20 +3092,101 @@
       .filter((f) => !seen.has(f.from) && seen.add(f.from));
   };
   /* gelesen hat man nur, was offen war */
-  const mitNew = (l) => {
+  const mitNew = (l, da = []) => {
     const g = mitSeen();
-    return l.some((f) => f.n.some((n) => n.t && !g.has(n.id)));
+    return l.some((f) => f.n.some((n) => n.t && !g.has(n.id) && !da.includes(n.id)));
   };
+  const mitMark = (l) => {
+    const g = mitSeen(),
+      n = g.size;
+    for (const q of l) if (q.t && !q.me) g.add(q.id);
+    if (g.size > n)
+      try {
+        localStorage.setItem(mitKey(), JSON.stringify([...g].slice(-600)));
+      } catch {}
+  };
+  /* alle Bemerkungen zu einem Buch: auf = lesbar, die hinterste zuerst, zu = noch verdeckt, die nächste zuerst */
+  const mitAll = (x, id) => {
+    const l = [...mitOf(x, id).flatMap((f) => f.n.map((n) => ({ ...n, name: f.name, from: f.from }))), ...(S.mit?.[id]?.me || []).map((n) => ({ ...n, me: 1 }))];
+    return { auf: l.filter((n) => n.t).sort((a, b) => b.p - a.p || b.at.localeCompare(a.at)), zu: l.filter((n) => !n.t).sort((a, b) => a.p - b.p) };
+  };
+  const mitAct = (n, offen) =>
+    offen ? `<p class="rpa">${n.me ? `<button data-a="midel" data-v="${esc(n.id)}">Löschen</button>` : `<button data-a="mimeld" data-v="${esc(n.id)}">Melden oder blockieren</button>`}</p>` : '';
   const mitNames = (l) => (l.length > 2 ? `${esc(l[0].name)} und ${l.length - 1} weitere` : l.map((f) => esc(f.name)).join(' und '));
-  const mitRow = (x, id) => {
+  const mitRow = (x, id, nur) => {
     if (!/^(now|done)$/.test(x.status) || S.mit?.[id]?.hold === route()) return '';
     const l = mitOf(x, id),
       a = l.filter((f) => f.now),
       b = l.filter((f) => f.n.length),
-      w = x.status === 'now' && a.length ? a : b;
+      w = nur || (x.status === 'now' && a.length) ? a : b;
     if (!w.length) return '';
-    return `<button class="mit" data-a="mit" data-v="${esc(id)}"><span class="mia">${w.slice(0, 3).map((f) => avatar(f.name)).join('')}</span><span>${w === a ? `${mitNames(w)} ${w.length > 1 ? 'lesen' : 'liest'} mit` : `Bemerkungen von ${mitNames(w)}`}</span>${mitNew(l) ? '<i role="img" aria-label="Neue Bemerkungen"></i>' : ''}${ico('next')}</button>`;
+    return `<button class="mit" data-a="mit" data-v="${esc(id)}"><span class="mia">${w.slice(0, 3).map((f) => avatar(f.name)).join('')}</span><span>${w === a ? `${mitNames(w)} ${w.length > 1 ? 'lesen' : 'liest'} mit` : `Bemerkungen von ${mitNames(w)}`}</span>${mitNew(l, nur) ? '<i role="img" aria-label="Neue Bemerkungen"></i>' : ''}${ico('next')}</button>`;
   };
+  /* Bemerkungen direkt unter dem Lesestand (ab Update 91): Feld, die drei hintersten und was noch verdeckt ist. Den Rest und wer wie weit
+     ist zeigt das Fenster. Nur bei laufenden Büchern und nur, wenn es Freunde gibt, die es lesen könnten. */
+  const MJN = 3;
+  const mjWann = (x) => {
+    const p = mitAt(x);
+    return p >= 0.99999
+      ? 'Freunde lesen es, sobald sie auch am Ende sind.'
+      : !p
+        ? 'Freunde, die das Buch lesen, sehen es gleich.'
+        : `Freunde lesen es, sobald sie auch ${inPct(x) || !total(x) ? 'bei' : 'auf'} ${mitS(x, p)} sind.`;
+  };
+  const mjList = (x, id) => {
+    if (S.mit?.[id]?.hold === route()) return '';
+    const { auf, zu } = mitAll(x, id),
+      l = auf.slice(0, MJN),
+      z = zu.length,
+      ab = z && (zu[0].p >= 0.99999 ? 'am Ende' : `ab ${mitS(x, zu[0].p)}`);
+    return `${l
+      .map(
+        (n) =>
+          `<div class="mjk">${avatar(n.me ? S.name || 'Du' : n.name)}<div><p class="mjh"><b>${n.me ? 'Du' : esc(n.name)}</b><span class="mut num">${mitS(x, n.p)}</span>${n.me || S.bl ? `<button class="rvd" data-a="mjo" data-v="${esc(n.id)}" aria-expanded="${S.mjo === n.id}" aria-label="Mehr zur Bemerkung">${ico('dots')}</button>` : ''}</p><p class="rpt">${esc(n.t)}</p>${mitAct(n, S.mjo === n.id)}</div></div>`,
+      )
+      .join('')}${z ? `<p class="mut mjz">${ico('lock')}<span>${l.length ? (z > 1 ? `${nf(z)} weitere ${ab}` : `Eine weitere ${ab}`) : z > 1 ? `${nf(z)} Bemerkungen ${ab}` : `Eine Bemerkung ${ab}`}</span></p>` : ''}${auf.length > MJN ? `<button class="btn s w mja" data-a="mit" data-v="${esc(id)}">Alle Bemerkungen</button>` : ''}${mitRow(x, id, l.map((n) => n.id))}`;
+  };
+  const mjView = (x, id) =>
+    x.status !== 'now' || !S.mit || !Store.user || !S.friends?.length || x.hidden || !x.title
+      ? mitRow(x, id)
+      : `<section class="mj" id="mj"><h2>Was denkst du gerade?</h2><p class="mut sm" id="mjw">${mjWann(x)}</p><form id="mjf" class="ein"><textarea id="mjt" rows="1" maxlength="500" placeholder="Theorie, Lieblingssatz, Ärger …" aria-label="Deine Bemerkung" aria-describedby="mjw">${esc(S.mjt[id] || '')}</textarea><button class="rund sw" aria-label="Senden">${ico('send')}</button></form><div id="mjl" aria-live="polite">${mjList(x, id)}</div></section>`;
+  /* nur diesen Abschnitt erneuern, das Feld bleibt unberührt */
+  function mjPaint() {
+    const { x, id } = curItem();
+    if (!$('#mj') || !x) return;
+    $('#mjw').textContent = TX(mjWann(x));
+    $('#mjl').innerHTML = HTML(mjList(x, id));
+    mjNach();
+  }
+  function mjNach() {
+    const { x, id } = curItem();
+    if (!$('#mj') || !x) return;
+    grown($('#mjt'));
+    if (S.mit?.[id]?.hold !== route()) mitMark(mitAll(x, id).auf.slice(0, MJN));
+  }
+  async function mjSend() {
+    const { x, id } = curItem(),
+      f = $('#mjt'),
+      t = rvClean(f.value);
+    if (!x || !t || S.busy.mj) return;
+    S.busy.mj = 1;
+    const p = +mitAt(x).toFixed(5);
+    $('#mjf .sw').disabled = true;
+    try {
+      await Store.settle();
+      mitTake(await Store.sendRemark(id, p, t), '');
+      delete S.mjt[id];
+      if (route() === 't-' + id && $('#mjt')) {
+        $('#mjt').value = '';
+        mjPaint();
+      }
+    } catch (e) {
+      toast(miErr(e));
+    }
+    delete S.busy.mj;
+    if ($('#mjf')) $('#mjf .sw').disabled = false;
+  }
+  const miErr = (e) => (/zu viele/.test(e?.message) ? 'Heute hast du schon viel geschrieben. Versuche es morgen noch einmal.' : /nicht sichtbar/.test(e?.message) ? 'Dieses Buch ist noch nicht gesichert. Versuche es gleich noch einmal.' : netErr(e));
   const mitNote = (n) => ({ id: String(n?.id || ''), p: Math.max(0, Math.min(1, +n?.pos || 0)), t: typeof n?.text === 'string' ? rvClean(n.text).slice(0, 500) : '', at: String(n?.at || '') });
   const mitTake = (q, hold) => {
     for (const e of Array.isArray(q) ? q : []) {
@@ -3144,6 +3248,7 @@
         await Store.settle();
         if (await mitLoad([id])) soft();
         if (S.mi?.id === id) miPaint();
+        if (curItem().id === id) mjPaint();
       } catch {}
     }, 1500);
   }
@@ -3182,27 +3287,19 @@
     for (let i = 1; i < at.length; i++) at[i] = Math.max(at[i], at[i - 1] + D);
     if (at.at(-1) > 100) at[at.length - 1] = 100;
     for (let i = at.length - 2; i >= 0; i--) at[i] = Math.min(at[i], at[i + 1] - D);
-    const all = [...l.flatMap((f) => f.n.map((n) => ({ ...n, name: f.name, from: f.from }))), ...(S.mit[o.id]?.me || []).map((n) => ({ ...n, me: 1 }))],
-      auf = all.filter((n) => n.t).sort((a, b) => b.p - a.p || b.at.localeCompare(a.at)),
-      zu = all.filter((n) => !n.t).sort((a, b) => a.p - b.p);
+    const { auf, zu } = mitAll(x, o.id);
     e.innerHTML = HTML(
       `<div class="mis" role="group" aria-label="Wer wie weit ist"><i style="width:${(me * 100).toFixed(1)}%"></i>${k.map((f, i) => `<span style="left:${at[i].toFixed(1)}%" role="img" aria-label="${f.me ? 'Du' : esc(f.name)}, ${mitS(x, f.p)}">${avatar(f.name)}<small class="num">${mitS(x, f.p).replace('Seite ', '')}</small></span>`).join('')}</div>${
         [...auf, ...zu]
           .map(
             (n) =>
-              `<div class="mik"><p>${avatar(n.me ? S.name || 'Du' : n.name)}<b>${n.me ? 'Du' : esc(n.name)}</b><span class="mut num">${mitS(x, n.p)}</span>${n.t && (n.me || S.bl) ? `<button class="rvd" data-a="mio" data-v="${esc(n.id)}" aria-expanded="${o.o === n.id}" aria-label="Mehr zur Bemerkung">${ico('dots')}</button>` : ''}</p>${n.t ? `<p class="rpt">${esc(n.t)}</p>` : `<p class="mut miz">${ico('lock')}<span>Öffnet sich ${n.p >= 0.99999 ? 'am Ende' : `${inPct(x) || !total(x) ? 'bei' : 'auf'} ${mitS(x, n.p)}`}</span></p>`}${o.o === n.id ? `<p class="rpa">${n.me ? `<button data-a="midel" data-v="${esc(n.id)}">Löschen</button>` : `<button data-a="mimeld" data-v="${esc(n.id)}">Melden oder blockieren</button>`}</p>` : ''}</div>`,
+              `<div class="mik"><p>${avatar(n.me ? S.name || 'Du' : n.name)}<b>${n.me ? 'Du' : esc(n.name)}</b><span class="mut num">${mitS(x, n.p)}</span>${n.t && (n.me || S.bl) ? `<button class="rvd" data-a="mio" data-v="${esc(n.id)}" aria-expanded="${o.o === n.id}" aria-label="Mehr zur Bemerkung">${ico('dots')}</button>` : ''}</p>${n.t ? `<p class="rpt">${esc(n.t)}</p>` : `<p class="mut miz">${ico('lock')}<span>Öffnet sich ${n.p >= 0.99999 ? 'am Ende' : `${inPct(x) || !total(x) ? 'bei' : 'auf'} ${mitS(x, n.p)}`}</span></p>`}${mitAct(n, o.o === n.id)}</div>`,
           )
           .join('') || '<p class="mut" style="padding:6px 0 4px">Noch keine Bemerkungen. Was du schreibst, können Freunde erst lesen, wenn sie im Buch so weit sind.</p>'
       }`,
     );
     if (neu) $('#sheet .sbox').scrollTop = 0;
-    const g = mitSeen(),
-      n = g.size;
-    for (const q of auf) if (!q.me) g.add(q.id);
-    if (g.size > n)
-      try {
-        localStorage.setItem(mitKey(), JSON.stringify([...g].slice(-600)));
-      } catch {}
+    mitMark(auf);
   }
   async function miSend() {
     const o = S.mi,
@@ -3221,7 +3318,7 @@
       grown(f);
       miPaint(true);
     } catch (e) {
-      toast(/zu viele/.test(e?.message) ? 'Heute hast du schon viel geschrieben. Versuche es morgen noch einmal.' : /nicht sichtbar/.test(e?.message) ? 'Dieses Buch ist noch nicht gesichert. Versuche es gleich noch einmal.' : netErr(e));
+      toast(miErr(e));
     }
     b.disabled = false;
   }
@@ -3491,6 +3588,109 @@
     `<div class="fdr" id="fdr${i}" role="group" aria-label="${e.n} Titel">${e.xs
       .map(({ x, r, k }, j) => `<button data-a="${k && S.items[k] ? 'go' : 'open'}" data-v="${k && S.items[k] ? 't-' + esc(k) : `feed:${i}:${j}`}" aria-label="${tt(x)}">${cover(x)}${r ? stars(r) : ''}</button>`)
       .join('')}${e.n > e.xs.length ? `<button class="fdm" data-a="${e.me ? 'go' : 'friend'}" data-v="${e.me ? 'regal' : esc(e.from)}" aria-label="Alle ansehen"><span class="num">+${e.n - e.xs.length}</span></button>` : ''}</div>`;
+  /* Kurzrezension im Feed: Die Datenbank schickt höchstens 300 Zeichen mit, der ganze Text steht bei den eigenen Titeln oder in S.rvs.
+     Der Knopf „Weiterlesen“ ist versteckt, bis fdMess sieht, dass mehr als drei Zeilen da sind (ab Update 89). */
+  const fdVoll = (e) => {
+    const t = e.me ? S.items[e.key]?.rev?.t : S.rvs?.find((r) => r.from === e.from && r.key === String(e.key) && !r.s)?.t;
+    return t || (e.t.length > 298 ? e.t.trim() + '…' : e.t);
+  };
+  function fdMess(box) {
+    for (const b of (box || app).querySelectorAll('.fdv[hidden]')) {
+      const q = b.parentElement.querySelector('.fdq');
+      if (q && q.scrollHeight > q.clientHeight + 2) b.hidden = false;
+    }
+  }
+  addEventListener('resize', () => fdMess());
+  document.fonts?.ready.then(() => fdMess());
+  /* Mitteilungen (ab Update 90): nur in der iPhone-App, dort stellt nativ.js self.STAPEL_PUSH bereit. S.push ist null, solange es
+     die App oder das SQL nicht gibt. stand: prompt (noch nicht gefragt), granted, denied. */
+  const PUSH = [
+    ['msg', 'Nachrichten', 'Wenn dir jemand schreibt oder einen Titel schickt'],
+    ['rec', 'Empfehlungen', 'Wenn dir jemand einen Titel empfiehlt'],
+    ['rep', 'Antworten auf Neuigkeiten', 'Auf deine Einträge und dort, wo du selbst geantwortet hast'],
+    ['hrt', 'Herzen', 'Kommen ohne Ton'],
+    ['anf', 'Freundschaftsanfragen', ''],
+  ];
+  async function pushLoad() {
+    const P = self.STAPEL_PUSH;
+    if (!P || !Store.cloud || !Store.user || !S.ready) return;
+    const u = Store.user.id;
+    try {
+      const [stand, set] = await Promise.all([P.stand(), Store.pushSettings()]);
+      if (Store.user?.id !== u) return;
+      S.push = set && stand ? { stand, set } : null;
+      if (S.push?.stand === 'granted') await P.an();
+      pushMeld();
+      if (/^(mehr|m-mitteilungen|freunde)$/.test(route())) soft();
+    } catch (e) {
+      console.warn('push', e);
+    }
+  }
+  /* Kennung des Geräts an das Konto hängen, einmal je Start und Konto */
+  let pushWer = '';
+  async function pushMeld() {
+    const P = self.STAPEL_PUSH,
+      w = Store.user && P?.token ? Store.user.id + P.token + LG : '';
+    if (!w || w === pushWer || S.push?.stand !== 'granted') return;
+    pushWer = w;
+    try {
+      if (!(await Store.pushRegister(P.token, LG ? 'en' : 'de'))) pushWer = '';
+    } catch {
+      pushWer = '';
+    }
+  }
+  addEventListener('stapel-push', pushMeld);
+  /* Mitteilung angetippt: wohin? Die App kann dafür gerade erst gestartet sein. */
+  async function pushZiel() {
+    const P = self.STAPEL_PUSH,
+      z = P?.ziel;
+    if (!z || !S.ready || S.view) return;
+    P.ziel = '';
+    unsheet();
+    const c = /^chat-[\w-]{8,60}$/.test(z),
+      t = /^t-(.+)$/.exec(z)?.[1],
+      e = /^empfehlung-(book|film|series)$/.exec(z)?.[1],
+      a = /^antwort-(.+\|.+)$/.exec(z)?.[1];
+    if (c) return go(z);
+    if (t && S.items[t]) return go(z);
+    if (e) {
+      S.kind = e;
+      S.shelf = 'want';
+      S.find = null;
+      toTop = true;
+      loadRecs?.();
+      if (route() === 'regal') render();
+      return go('regal');
+    }
+    S.fr = null;
+    go('freunde');
+    if (!a) return;
+    await loadFeed();
+    for (let i = 0; i < 20 && route() === 'freunde'; i++) {
+      if (S.feed?.some((x) => x.key && heartId(x) === a)) return A.antw(a);
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+  }
+  addEventListener('stapel-ziel', pushZiel);
+  const pushNein = () => {
+    try {
+      return localStorage.getItem('stapel-push-nein') === '1';
+    } catch {
+      return false;
+    }
+  };
+  const pushKarte = () =>
+    S.push?.stand === 'prompt' && !pushNein()
+      ? `<section class="pkarte"><i>${ico('bell')}</i><div><strong>Mitteilungen einschalten?</strong><p class="mut sm">Dann erfährst du gleich, wenn dir jemand schreibt, etwas empfiehlt oder antwortet.</p><div class="two"><button class="btn" data-a="pushan">Einschalten</button><button class="btn s" data-a="pushnein">Nicht jetzt</button></div></div></section>`
+      : '';
+  const pushView = () => {
+    const p = S.push;
+    if (!p) return '<p class="mut">Mitteilungen gibt es nur in der iPhone-App.</p>';
+    if (p.stand !== 'granted')
+      return `<p style="margin:4px 0 18px">${p.stand === 'denied' ? 'Mitteilungen sind in den Einstellungen deines iPhones ausgeschaltet.' : 'Stapel meldet sich, wenn dir jemand schreibt, etwas empfiehlt oder antwortet.'}</p><button class="btn w" data-a="${p.stand === 'denied' ? 'pushein' : 'pushan'}">${p.stand === 'denied' ? 'Einstellungen öffnen' : 'Einschalten'}</button>`;
+    const z = (k, t, x) => `<label class="tog"><span>${t}${x ? `<small>${x}</small>` : ''}</span><input type="checkbox" data-push="${k}" role="switch"${p.set[k] ? ' checked' : ''}></label>`;
+    return `<div class="ptog">${PUSH.map((e) => z(...e)).join('')}</div><h2 style="margin:34px 0 0">Vorschau</h2><div class="ptog">${z('txt', 'Text zeigen', 'Sonst steht dort nur, von wem etwas kommt und worum es geht')}</div><p class="mut sm" style="margin-top:16px">Mitteilungen laufen über Apple. Ohne Textvorschau verlässt der Wortlaut deiner Nachrichten die Datenbank dafür nicht.</p>`;
+  };
   const feedView = () => {
     const l = S.feed;
     if (!l) return S.err.feed ? `<p class="note">${esc(TX(S.err.feed))}</p>` : skel();
@@ -3508,8 +3708,11 @@
           hs = !e.me && e.x && e.likes != null && !re,
           own = e.me && e.x && S.items[e.key],
           bl = e.xs?.length ? fzKey(e) : '',
-          auf = bl && S.fz[bl];
-        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb${bl ? ' fdz' : ''}"${bl ? ` aria-expanded="${!!auf}"` : ''} data-a="${bl ? 'fdz' : own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${bl ? esc(bl) : own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq">${zit(e.t)}</span>` : ''}${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}</span>${e.x ? cover(own || e.x) : bl ? ico('next') : ''}</button>${auf ? feedRow(e, i) : ''}${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
+          auf = bl && S.fz[bl],
+          lt = e.t && !e.spoiler && !hs,
+          weit = lt && S.fq[heartId(e)],
+          fuss = `${w || hs ? `<span class="mut sm fdw">${w}</span>` : ''}${e.by?.length ? heartBy(e) : ''}`;
+        return `${h !== g ? `<h2 class="fdh">${(g = h)}</h2>` : ''}<div class="fd${hs ? ' hs' : ''}${re ? ' re' : ''}">${e.me ? `<span>${avatar(S.name || e.name)}</span>` : `<button data-a="friend" data-v="${esc(e.from)}" aria-label="${esc(e.name)}">${avatar(e.name)}</button>`}<button class="fdb${bl ? ' fdz' : ''}"${bl ? ` aria-expanded="${!!auf}"` : ''} data-a="${bl ? 'fdz' : own || (e.me && !e.x) ? 'go' : e.x ? 'open' : 'friend'}" data-v="${bl ? esc(bl) : own ? 't-' + esc(e.key) : e.me && !e.x ? 'regal' : e.x ? 'feed:' + i : esc(e.from)}"><span><span class="fdt"><b>${e.me ? 'Du' : esc(e.name)}</b> ${e.me ? feedDid(e).replace(/^hat /, 'hast ') : feedDid(e)}</span>${t ? `<strong>${t}</strong>` : ''}${e.rating ? stars(e.rating) : ''}${e.spoiler ? '<span class="mut sm fdq">Enthält Spoiler</span>' : e.t ? `<span class="mut sm fdq${weit ? ' weit' : ''}">${zit(weit ? fdVoll(e) : e.t)}</span>` : ''}${lt ? '' : fuss}</span>${e.x ? cover(own || e.x) : bl ? ico('next') : ''}</button>${lt ? `<button class="fdv" data-a="fdv" data-v="${esc(heartId(e))}" aria-expanded="${!!weit}"${weit ? '' : ' hidden'}>${weit ? 'Weniger' : 'Weiterlesen'}</button>${fuss ? `<div class="fdu">${fuss}</div>` : ''}` : ''}${auf ? feedRow(e, i) : ''}${hs ? heartBtn(e) : ''}${re ? replyRow(e) : ''}</div>`;
       })
       .join('')}${m.length > (S.fdn || 20) ? '<p style="margin-top:20px"><button class="btn s w" data-a="fdmore">Mehr anzeigen</button></p>' : ''}`;
   };
@@ -3952,22 +4155,23 @@
   document.addEventListener(
     'submit',
     (e) => {
-      if (e.target.id !== 'chf' && e.target.id !== 'awf' && e.target.id !== 'mif') return;
+      if (!/^(chf|awf|mif|mjf)$/.test(e.target.id)) return;
       e.preventDefault();
       e.stopPropagation();
-      e.target.id === 'chf' ? chWrite() : e.target.id === 'mif' ? miSend() : awSend();
+      e.target.id === 'chf' ? chWrite() : e.target.id === 'mif' ? miSend() : e.target.id === 'mjf' ? mjSend() : awSend();
     },
     true,
   );
   document.addEventListener('input', (e) => {
-    if (!/^(cht|awt|mit)$/.test(e.target.id)) return;
+    if (!/^(cht|awt|mit|mjt)$/.test(e.target.id)) return;
     grown(e.target);
     if (e.target.id === 'cht') S.cd[chatId()] = e.target.value;
+    if (e.target.id === 'mjt') S.mjt[curItem().id] = e.target.value;
   });
   /* Senden darf die Tastatur nicht schließen. Am Rechner sendet Enter, mit Umschalttaste gibt es eine neue Zeile. */
   document.addEventListener('pointerdown', (e) => e.target.closest('.ein .sw') && e.preventDefault());
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !/^(cht|awt|mit)$/.test(e.target.id) || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !/^(cht|awt|mit|mjt)$/.test(e.target.id) || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
     e.preventDefault();
     e.target.form.requestSubmit();
   });
@@ -4087,7 +4291,7 @@
   }
   <p class="sec">${S.del === 'freund' ? `<span class="lab">${esc(f.name)} entfernen? Ihr seht euch dann gegenseitig nicht mehr.${S.chats ? ' Eure Nachrichten werden gelöscht.' : ''}</span><span class="two"><button class="btn" data-a="unf">Entfernen</button><button class="btn s" data-a="del0">Behalten</button></span>` : '<button class="mut" data-a="askunf" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">Aus deinen Freunden entfernen</button>'}</p>${S.del === 'freund' || !S.bl ? '' : `<p>${meldLink(f.id, 'mut')}</p>`}`;
     return `<div class="top"><h1>Freunde</h1>${chatBtn()}</div>${fs?.length ? friendRow() : ''}
-  ${reqView()}${recView()}${
+  ${fs?.length ? pushKarte() : ''}${reqView()}${recView()}${
     fs?.length
       ? S.feed === null
         ? inviteBlock()
@@ -4173,6 +4377,14 @@
   const uline = (a, t, m = 6) =>
     `<p style="margin-top:${m}px;text-align:center"><button type="button" data-a="${a}" style="min-height:44px;text-decoration:underline;text-underline-offset:3px">${t}</button></p>`;
   const langLine = () => uline('lang2', KEEP(LG ? 'Deutsch' : 'English'), 0);
+  /* Hinweis hinter einem kleinen i. Aufgeklappt wird ohne Neuzeichnen, damit Getipptes stehen bleibt. */
+  const labI = (f, l, name) =>
+    `<div class="labi"><label class="lab" for="${f}">${l}</label><button type="button" data-a="labi" aria-expanded="false" aria-controls="${f}-i" aria-label="${name}">${ico('info')}</button></div>`;
+  const labT = (f, t) => `<p class="labt mut" id="${f}-i" hidden>${t}</p>`;
+  const apfel = () =>
+    /iPhone|iPad|Macintosh/.test(navigator.userAgent)
+      ? ' Hast du deine Mail beim Anlegen verborgen, steht die Adresse in den Einstellungen von iPhone oder Mac unter deinem Namen, „iCloud“, „E-Mail-Adresse verbergen“.'
+      : '';
   const pwView = () => {
     const err = S.err.auth ? `<p class="note" style="margin:0">${esc(TX(S.err.auth))}</p>` : '',
       btn = (t) => `<button class="btn w"${S.busy.auth ? ' disabled' : ''}>${S.busy.auth ? 'Einen Moment' : t}</button>`,
@@ -4182,8 +4394,8 @@
     if (S.auth === 'link')
       return `<div class="login"><h1>Neues Passwort</h1><p class="lgt">Leg fest, womit du dich ab jetzt anmeldest.</p><form id="lnk" class="fl" style="gap:14px">${neu}${err}${btn('Passwort sichern')}</form>${uline('pwlater', 'Später', 14)}</div>`;
     if (S.auth === 'code')
-      return `<div class="login"><h1>Code eingeben</h1><p class="lgt">Gibt es zu <b>${m}</b> ein Konto, ist dort gleich ein Code. Sieh auch im Spam-Ordner nach.</p><form id="cf" class="fl" style="gap:14px"><input type="email" autocomplete="username" value="${m}" hidden><div><label class="lab" for="p-code">Code aus der Mail</label><input id="p-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></div>${neu}${err}${btn('Passwort sichern')}</form>${uline('pwmail', 'Neuen Code anfordern', 14)}${uline('pwback', 'Zurück zur Anmeldung', 0)}</div>`;
-    return `<div class="login"><h1>Passwort vergessen</h1><p class="lgt">Du bekommst einen Code per Mail und legst damit ein neues Passwort fest.</p><form id="pf" class="fl" style="gap:14px"><div><label class="lab" for="p-mail">E-Mail</label><input id="p-mail" type="email" autocomplete="username" value="${m}" required></div>${err}${btn('Code anfordern')}</form>${uline('pwback', 'Zurück zur Anmeldung', 14)}</div>`;
+      return `<div class="login"><h1>Code eingeben</h1><p class="lgt">Gibt es zu <b>${m}</b> ein Konto, ist dort gleich ein Code. Sieh auch im Spam-Ordner nach.</p><form id="cf" class="fl" style="gap:14px"><input type="email" autocomplete="username" value="${m}" hidden><div>${labI('p-code', 'Code aus der Mail', 'Kein Code angekommen?')}<input id="p-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>${labT('p-code', `Kein Code da? Dann läuft dein Konto vielleicht über eine andere Adresse.${apfel()} <button type="button" data-a="pwmail">Andere Adresse probieren</button>`)}</div>${neu}${err}${btn('Passwort sichern')}</form>${uline('pwmail', 'Neuen Code anfordern', 14)}${uline('pwback', 'Zurück zur Anmeldung', 0)}</div>`;
+    return `<div class="login"><h1>Passwort vergessen</h1><p class="lgt">Du bekommst einen Code per Mail und legst damit ein neues Passwort fest.</p><form id="pf" class="fl" style="gap:14px"><div>${labI('p-mail', 'E-Mail', 'Welche Adresse?')}<input id="p-mail" type="email" autocomplete="username" value="${m}" required>${labT('p-mail', `Nimm die Adresse, mit der du dein Konto angelegt hast.${apfel()}`)}</div>${err}${btn('Code anfordern')}</form>${uline('pwback', 'Zurück zur Anmeldung', 14)}</div>`;
   };
   const loginView = () => {
     if (S.auth === 'info')
@@ -4709,7 +4921,7 @@
   <div class="mg">${row('', 'Jahresrückblick', rueckJ(), 'recap')}${row('zitate', 'Zitate', q || '')}</div>
   <div class="mg">${row('m-dienste', 'Meine Streamingdienste', my.length ? (my.length < 3 ? my.map((k) => DN[k]).join(', ') : my.length + ' gewählt') : 'Auswählen')}${miss().length ? row('m-cover', 'Cover und Angaben ergänzen', S.busy.gen ? 'Läuft' : miss().length + ' Titel') : ''}</div>
   <div class="mg">${row('m-goodreads', 'Goodreads importieren')}${row('m-letterboxd', 'Letterboxd importieren')}${row('m-liste', 'Liste einlesen', S.li?.run ? 'Läuft' : S.li?.l?.length ? S.li.l.length + ' Titel' : '')}${row('m-historie', 'Historie exportieren')}${row('m-sichern', 'Daten sichern')}${canHome() ? row('m-home', 'Auf den Home-Bildschirm') : ''}${symOld() ? row('m-symbol', 'Neues Symbol holen') : ''}</div>
-  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('regal', 'Rundgang', '', 'tour')}${row('m-neues', 'Was ist neu')}${S.fb ? row('m-feedback', 'Feedback senden') : ''}${S.fb?.owner ? row('m-eingang', 'Feedback lesen', fbOpen().length || '') : ''}${row('m-quellen', 'Quellen')}${row('m-regeln', 'Regeln')}${row('m-kontakt', 'Kontakt und Datenschutz')}</div>
+  <div class="mg">${row('m-farbe', 'Erscheinungsbild', themes.find((t) => t[0] === theme())[1])}${S.push ? row('m-mitteilungen', 'Mitteilungen', S.push.stand === 'granted' ? 'An' : 'Aus') : ''}${row('m-sprache', 'Sprache', KEEP(LG ? 'English' : 'Deutsch'))}${row('m-konto', Store.cloud ? 'Dein Konto' : 'Nur auf diesem Gerät', esc(S.name || ''))}${row('regal', 'Rundgang', '', 'tour')}${row('m-neues', 'Was ist neu')}${S.fb ? row('m-feedback', 'Feedback senden') : ''}${S.fb?.owner ? row('m-eingang', 'Feedback lesen', fbOpen().length || '') : ''}${row('m-quellen', 'Quellen')}${row('m-regeln', 'Regeln')}${row('m-kontakt', 'Kontakt und Datenschutz')}</div>
   <p class="mut sm">Version ${VERSION}.${NATIV ? '' : ' Neue Versionen lädt die App von selbst.'}</p></div>`;
   };
   const newsList = (l) =>
@@ -4785,6 +4997,7 @@
           : ''
       }`,
     );
+  V['m-mitteilungen'] = () => mpage('Mitteilungen', pushView());
   V['m-sprache'] = () =>
     mpage(
       'Sprache',
@@ -5553,6 +5766,7 @@
       if (cur) {
         S.edit = S.form = S.del = S.zq = S.qx = S.cv = S.rva = S.rvd = S.fbr = null;
         S.rvo = {};
+        S.mjo = '';
         S.gm = false;
         if (!S.imp?.run) S.imp = null;
         S.zt = S.zp = '';
@@ -5646,6 +5860,7 @@
     if (da?.h === h) app.replaceChildren(...da.box.childNodes);
     else swap(h, app, halt);
     drawn = h;
+    fdMess();
     tp = null;
     dkBind();
     toTop = false;
@@ -5684,6 +5899,7 @@
     if (simNew && $('#simr')) simNew = false;
     if (stx) $('.story').scrollLeft = stx;
     grow();
+    mjNach();
     tray();
     marks();
     document.documentElement.style.overflow = r === 'rueckblick' ? 'hidden' : '';
@@ -7622,22 +7838,27 @@
       S.mi.o = S.mi.o === v ? '' : v;
       miPaint();
     },
+    mjo(v) {
+      S.mjo = S.mjo === v ? '' : v;
+      mjPaint();
+    },
     async midel(v, b) {
       const o = S.mi,
-        e = S.mit?.[o?.id];
+        e = S.mit?.[o ? o.id : curItem().id];
       if (!e) return;
       b.disabled = true;
       try {
         await Store.delRemark(v);
         e.me = e.me.filter((n) => n.id !== v);
         if (S.mi === o) miPaint();
+        mjPaint();
       } catch (err) {
         b.disabled = false;
         toast(netErr(err));
       }
     },
     mimeld(v) {
-      const f = S.mit?.[S.mi?.id]?.l.find((f) => f.n.some((n) => n.id === v));
+      const f = S.mit?.[S.mi ? S.mi.id : curItem().id]?.l.find((f) => f.n.some((n) => n.id === v));
       if (!f) return;
       S.ml = { id: f.from, name: f.name, r: null, tx: { k: 'bemerkung', id: v } };
       meldSheet();
@@ -8127,6 +8348,11 @@
       S.err.ds = S.err.rg = '';
       render();
     },
+    labi(v, b) {
+      const e = document.getElementById(b.getAttribute('aria-controls'));
+      e.hidden = !e.hidden;
+      b.setAttribute('aria-expanded', !e.hidden);
+    },
     authsw() {
       S.auth = S.auth === 'up' ? 'in' : 'up';
       S.err.auth = '';
@@ -8189,6 +8415,39 @@
       scrollTo(0, 0);
       fx = 1;
       render();
+    },
+    async pushan(v, b) {
+      b.disabled = true;
+      try {
+        S.push.stand = await self.STAPEL_PUSH.frag();
+        if (S.push.stand === 'granted') await self.STAPEL_PUSH.an();
+        pushMeld();
+      } catch (e) {
+        console.warn('push', e);
+      }
+      render();
+    },
+    pushnein() {
+      try {
+        localStorage.setItem('stapel-push-nein', '1');
+      } catch {}
+      render();
+      toast('Später geht es unter „Mehr“, „Mitteilungen“.');
+    },
+    pushein() {
+      self.STAPEL_PUSH?.einstellungen();
+    },
+    fdv(v) {
+      const zu = S.fq[v];
+      if (zu) delete S.fq[v];
+      else S.fq[v] = 1;
+      if (!zu && !S.rvs?.length) loadRv();
+      render();
+      const b = document.querySelector(`[data-a="fdv"][data-v="${CSS.escape(v)}"]`),
+        y = b?.parentElement.getBoundingClientRect().top;
+      b?.focus({ preventScroll: true });
+      /* beim Zuklappen eines langen Textes wieder an seinen Anfang */
+      if (zu && y < 90) scrollBy(0, y - 110);
     },
     fdz(v) {
       const auf = !S.fz[v],
@@ -10386,9 +10645,12 @@
     S.friends = S.fr = S.inv = S.fa = S.recIn = S.rq = S.ff = S.showfr = S.rvs = S.rvx = S.bl = S.ml = null;
     S.fof = {};
     S.feed = S.fdn = S.chats = undefined;
+    S.push = null;
+    pushWer = '';
     S.re = false;
     S.tk = {};
     S.cd = {};
+    S.mjt = {};
     S.ca = {};
     S.fz = {};
     S.wr = {};
@@ -10514,6 +10776,7 @@
       e.innerHTML = '<div class="nbi"></div>';
       const box = e.firstChild;
       swap(h, box);
+      requestAnimationFrame(() => fdMess(box));
       document.body.append(e);
       e.scrollTop = scr[z] || 0;
       nb = { e, box, h, z };
@@ -10792,6 +11055,7 @@
       const x = { ...curItem().x, pos: +t.value };
       t.style.setProperty('--p', pct(x) + '%');
       $('#posl').textContent = TX(posText(x));
+      if ($('#mjw')) $('#mjw').textContent = TX(mjWann(x));
       if ($('#posn')) $('#posn').value = posIn(x);
     }
     if (t.id === 'posn') {
@@ -10801,6 +11065,7 @@
       g.value = x.pos;
       g.style.setProperty('--p', pct(x) + '%');
       $('#posl').textContent = TX(posText(x));
+      if ($('#mjw')) $('#mjw').textContent = TX(mjWann(x));
     }
     if (t.id === 'rvt') {
       const n = t.value.length,
@@ -10858,6 +11123,7 @@
       g.value = y.pos || 0;
       g.style.setProperty('--p', pct(y) + '%');
       $('#posl').textContent = TX(posText(y));
+      if ($('#mjw')) $('#mjw').textContent = TX(mjWann(y));
     }
     if (t.dataset.y) {
       const f = t.dataset.y,
@@ -10904,6 +11170,18 @@
     if (t.id === 'note') flush();
     if (t.id === 'rvs') rvDraft(curItem().id, { t: $('#rvt').value, s: t.checked ? 1 : undefined });
     if (t.id === 'cov' && t.files[0]) setCover(t.files[0]);
+    if (t.dataset.push && S.push) {
+      const k = t.dataset.push,
+        on = t.checked;
+      S.push.set[k] = on;
+      try {
+        S.push.set = (await Store.pushSettings({ [k]: on })) || S.push.set;
+      } catch (e) {
+        S.push.set[k] = !on;
+        toast(netErr(e));
+      }
+      t.checked = S.push.set[k];
+    }
     if (t.id === 'showfr') {
       const on = t.checked;
       t.disabled = true;
@@ -12131,6 +12409,25 @@
   };
   setInterval(newYear, 3e4);
   document.addEventListener('visibilitychange', newYear);
+  /* App geöffnet: Was in der Mitteilungszentrale steht, ist damit gesehen. Die Erlaubnis kann sich in den Einstellungen geändert haben. */
+  if (self.STAPEL_PUSH) {
+    const da = () => {
+      if (document.hidden) return;
+      self.STAPEL_PUSH.leer();
+      if (S.ready && Store.user) pushLoad();
+    };
+    document.addEventListener('visibilitychange', da);
+    /* nach dem Start, nach einer neuen Anmeldung und für ein Ziel, das beim Start schon feststeht */
+    let wer = '';
+    setInterval(() => {
+      const u = (S.ready && !S.view && Store.user?.id) || '';
+      if (u && u !== wer) {
+        wer = u;
+        da();
+      } else if (!u) wer = '';
+      if (u && self.STAPEL_PUSH.ziel) pushZiel();
+    }, 700);
+  }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && route() === 'freunde' && Date.now() - feedAt > 2e4) loadFeed();
     if (!document.hidden && Date.now() - recAt > 2e4) {
@@ -12159,6 +12456,7 @@
       !$('#tour') &&
       !Object.keys(S.busy).length &&
       !Object.values(S.cd).some((t) => t?.trim()) &&
+      !Object.values(S.mjt).some((t) => t?.trim()) &&
       !/^(d-|rueckblick)/.test(route()) &&
       !(route() === 'regal' && S.find)
     );

@@ -193,7 +193,7 @@ window.Store = (() => {
     /* dasselbe Passwort wie vorher ist kein Fehler */
     async newPw(password) { const { error } = await sb.auth.updateUser({ password }); if (error && error.code !== 'same_password') fail(error); },
     /* now: vorher wurde schon alles gesendet oder bewusst darauf verzichtet */
-    async signOut(now) { if (!now) { await sync(); for (let i = 0; busy && i < 40; i++) await new Promise(r => setTimeout(r, 100)); } wipe(); await sb.auth.signOut({ scope: 'local' }); },
+    async signOut(now) { if (!now) { await sync(); for (let i = 0; busy && i < 40; i++) await new Promise(r => setTimeout(r, 100)); } const pt = self.STAPEL_PUSH?.token; if (pt) await this.pushForget(pt).catch(() => {}); wipe(); await sb.auth.signOut({ scope: 'local' }); },
     /* eigene Cover liegen getrennt von der Datenbank, deshalb zuerst einzeln löschen */
     async deleteAccount() {
       const box = sb.storage.from('covers');
@@ -289,6 +289,10 @@ window.Store = (() => {
     async block(other) { const { error } = await sb.rpc('block_person', { other }); if (error) fail(error); },
     async unblock(other) { const { error } = await sb.rpc('unblock_person', { other }); if (error) fail(error); },
     async report(other, reason, message, item) { const { error } = await sb.rpc('report_person', { other, reason, message: message || '', item: item || null }); if (error) fail(error); },
+    /* Mitteilungen (ab SQL zu Update 90). null heißt: noch nicht vorhanden. */
+    async pushSettings(change) { if (!cloud || !user) return null; const { data, error } = await sb.rpc('push_settings', { change: change || null }); if (error) { if (error.code === 'PGRST202' || error.code === '42883') return null; fail(error); } return data; },
+    async pushRegister(token, lang) { const { data, error } = await sb.rpc('push_register', { token, lang }); if (error) fail(error); return data === true; },
+    async pushForget(token) { await Promise.race([sb.rpc('push_forget', { token }), new Promise(r => setTimeout(r, 2500))]); },
     async reviewLimit() { const { data, error } = await sb.rpc('review_limit'); return error ? 0 : +data || 0; },
     async unfriend(id) { const { error } = await sb.rpc('remove_friend', { friend: id }); if (error) fail(error); },
     async chart(id) { if (!cloud || !user) return null; const { data } = await sb.from('charts').select('data,updated_at').eq('id', id).maybeSingle(); return data; },

@@ -6170,3 +6170,283 @@ img.lzq { height: auto; aspect-ratio: auto; background: none; }
 .nowg button {
   align-self: start;
 }
+/* Kurzrezension in den Neuigkeiten aufklappen (ab Update 89) */
+.fdb > span:first-child > .fdq.weit {
+  display: block;
+  -webkit-line-clamp: none;
+}
+.fdv {
+  grid-column: 2;
+  justify-self: start;
+  min-height: 40px;
+  margin: -15px 0 -11px;
+  padding-right: 24px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.fdv[hidden] {
+  display: none;
+}
+.fdu {
+  grid-column: 2;
+  margin-top: -9px;
+}
+.fdv:not([hidden]) + .fdu {
+  margin-top: -6px;
+}
+.fdu .fdw {
+  display: block;
+}
+.fdu .fdl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--mut);
+}
+/* kleines i neben einer Beschriftung */
+.labi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -10px 0;
+}
+.labi .lab {
+  margin: 0;
+}
+.labi button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -11px;
+  color: var(--mut);
+}
+.labi button .i {
+  width: 21px;
+  height: 21px;
+}
+.labi button[aria-expanded='true'] {
+  color: var(--ink);
+}
+.labt {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.labt button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Mitteilungen (ab Update 90, nur in der iPhone-App) */
+.pkarte {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 14px;
+  margin: 6px 0 26px;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--field);
+}
+.pkarte strong {
+  font-weight: 650;
+}
+.pkarte p {
+  margin: 4px 0 14px;
+}
+.pkarte .btn.s {
+  background: var(--bg);
+}
+.ptog .tog {
+  margin-top: 0;
+  min-height: 62px;
+  border-top: 0;
+}
+.ptog .tog:first-child {
+  margin-top: 8px;
+}
+.ptog .tog small {
+  display: block;
+  color: var(--mut);
+  font-size: 14px;
+  line-height: 1.35;
+}
+/* ab Update 91 */
+/* Cover als Buch mit Rücken und weichem Schatten, auf dem Brett und in den Neuigkeiten. Filme und Serien bleiben flach. */
+:is(.nowb, .fdb) .cv {
+  box-shadow:
+    0 1px 2px light-dark(#3c280a1f, #0006),
+    0 12px 20px -9px light-dark(#3c280a66, #000c);
+}
+:is(.nowb, .fdb) .cv:not(.f),
+:is(.nowb, .fdb) .cv:not(.f)::after {
+  border-radius: 3px 7px 7px 3px;
+}
+:is(.nowb, .fdb) .cv:not(.f)::after {
+  background:
+    linear-gradient(90deg, #0004 0, #fff6 3%, #0002 6%, #fff0 10%),
+    linear-gradient(115deg, #fff3 0, #fff0 40%);
+}
+/* laufende Titel auf einem Brett in der Holzart des Regals. Es hängt am unteren Rand: 22 Platz für Brett und Balken */
+.nowl h2 {
+  margin-bottom: 14px;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.nowb {
+  position: relative;
+}
+.nowb::after {
+  content: '';
+  position: absolute;
+  left: -14px;
+  right: -14px;
+  bottom: 14px;
+  height: 13px;
+  border-radius: 3px;
+  background:
+    linear-gradient(#fff5, #fff0 25%, #0000 60%, #0003),
+    url(holz/eiche.jpg) 0 40%/520px #c79a63;
+  box-shadow: 0 12px 15px -8px light-dark(#0005, #000a);
+  pointer-events: none;
+}
+.nowb.hD::after {
+  background:
+    linear-gradient(#fff3, #fff0 25%, #0000 60%, #0005),
+    url(holz/nussbaum.jpg) 0 40%/520px #5a3a28;
+}
+.nowb.hE::after {
+  background:
+    linear-gradient(#fff6, #fff0 25%, #0000 60%, #0002),
+    url(holz/birke.jpg) 0 40%/520px #e3cda6;
+}
+.nowb .nowr {
+  align-items: flex-end;
+  gap: 14px;
+  padding-top: 4px;
+}
+.nowb .now {
+  width: 80px;
+}
+.nowb .now .bar {
+  margin: 23px 3px 0;
+}
+.nowb .nown {
+  align-self: flex-end;
+  width: 60px;
+  padding-bottom: 27px;
+}
+.nowb .nown.leer {
+  width: auto;
+}
+.nowb .nowk {
+  width: 60px;
+  height: 90px;
+  border: 2px dashed var(--faint);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: none;
+}
+/* Neuigkeiten als Karten */
+.fd {
+  margin: 0 -6px 12px;
+  padding: 16px 14px;
+  border-bottom: 0;
+  border-radius: 24px;
+  background: light-dark(#fff, #211e2b);
+  box-shadow:
+    0 0 0 1px light-dark(#3c280a0d, #ffffff0a),
+    0 1px 2px light-dark(#3c280a12, #0003),
+    0 16px 30px -18px light-dark(#3c280a4d, #0009);
+}
+.fdh {
+  margin-bottom: 12px;
+}
+.fdb .cv {
+  width: 68px;
+}
+.fdb strong {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.fd > .hrt {
+  right: 88px;
+}
+.fdr {
+  margin: 2px -14px 0;
+  padding: 0 14px 0 70px;
+  scroll-padding-left: 70px;
+}
+/* Bemerkungen auf der Buchseite */
+.mj {
+  margin: 30px 0 26px;
+}
+.mj h2 {
+  margin: 0 0 3px;
+}
+.mj .ein {
+  gap: 4px;
+  margin: 13px 0 4px;
+  padding: 4px;
+  border-radius: 27px;
+  background: var(--field);
+}
+.mj .ein textarea {
+  padding-left: 14px;
+  background: none;
+}
+.mjk {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mjk .av {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+.mjh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mjh b {
+  font-weight: 650;
+}
+.mjh .mut {
+  font-size: 14.5px;
+}
+.mjh .rvd {
+  margin: -10px -8px -10px auto;
+}
+.mjk .rpt {
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.mjz {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 14px 8px;
+}
+.mjz svg {
+  width: 20px;
+  height: 20px;
+}
+.mja {
+  margin-top: 14px;
+}
+.mj .mit {
+  margin: 0;
+  border-top: 0;
+}
+.mjk:last-child,
+.mj .mit:last-child {
+  border-bottom: 0;
+}
